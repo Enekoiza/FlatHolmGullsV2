@@ -1,0 +1,457 @@
+import type { LifeStatus, Species } from '../types';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5297';
+const TOKEN_KEY = 'fhg_token';
+const EXPIRY_KEY = 'fhg_token_expiry';
+
+const SPECIES_ENUM: Record<Species, string> = {
+  'Lesser Black-backed Gull': 'LesserBlackBackedGull',
+  'Herring Gull': 'HerringGull',
+  'Great Black-backed Gull': 'GreatBlackBackedGull',
+};
+
+export class ApiError extends Error {
+  status: number;
+  fieldErrors: Record<string, string[]>;
+
+  constructor(message: string, status: number, fieldErrors: Record<string, string[]> = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+let token: string | null = localStorage.getItem(TOKEN_KEY);
+let expiryUtc: string | null = localStorage.getItem(EXPIRY_KEY);
+
+export function getToken(): string | null {
+  return token;
+}
+
+function setToken(value: string | null, expiresAtUtc: string | null = null): void {
+  token = value;
+  expiryUtc = expiresAtUtc;
+  if (value) {
+    localStorage.setItem(TOKEN_KEY, value);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+  if (expiresAtUtc) {
+    localStorage.setItem(EXPIRY_KEY, expiresAtUtc);
+  } else {
+    localStorage.removeItem(EXPIRY_KEY);
+  }
+}
+
+export function clearToken(): void {
+  setToken(null);
+}
+
+export function isAuthenticated(): boolean {
+  if (!token) return false;
+  if (expiryUtc) {
+    const expiresAt = Date.parse(expiryUtc);
+    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
+      clearToken();
+      return false;
+    }
+  }
+  return true;
+}
+
+let onUnauthorized: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
+async function authedError(res: Response): Promise<ApiError> {
+  if (res.status === 401) {
+    clearToken();
+    onUnauthorized?.();
+  }
+  return await toApiError(res);
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  let body: {
+    detail?: string;
+    title?: string;
+    errors?: Record<string, string[]>;
+  } | null = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const fieldErrors = body?.errors ?? {};
+  const firstFieldError = Object.values(fieldErrors).flat()[0];
+  const message =
+    firstFieldError ?? body?.detail ?? body?.title ?? `Request failed (${res.status}).`;
+  return new ApiError(message, res.status, fieldErrors);
+}
+
+export interface LoginResult {
+  accessToken: string;
+  expiresAtUtc: string;
+  tokenType: string;
+}
+
+export async function login(username: string, password: string): Promise<LoginResult> {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ emailOrUsername: username, password }),
+  });
+  if (!res.ok) throw await toApiError(res);
+  const data: LoginResult = await res.json();
+  setToken(data.accessToken, data.expiresAtUtc);
+  return data;
+}
+
+export interface SubmitSightingInput {
+  ring: string;
+  colour: string;
+  species: Species;
+  date: string;
+  status: LifeStatus;
+  lat: number;
+  lon: number;
+  observer: string;
+  email: string;
+  notes: string;
+  photo: File | null;
+}
+
+export interface SubmitSightingResult {
+  spotId: number;
+  metalRing: string;
+  photoNames: string[];
+}
+
+export interface BirdDetailsDto {
+  metalRing: string;
+  species: string | null;
+  sex: string | null;
+  alive: boolean;
+  age: string | null;
+  colourRingCode: string | null;
+  colourRingColour: string | null;
+  colourRingPosition: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  gridRef: string | null;
+  placeName: string | null;
+  ringedDateUtc: string | null;
+  ringedDateDisplay: string | null;
+}
+
+export interface SightingDto {
+  spotId: number;
+  sightedDateUtc: string;
+  sightedDateDisplay: string;
+  submissionDateUtc: string;
+  latitude: number;
+  longitude: number;
+  status: string;
+  placeName: string | null;
+  gridRef: string | null;
+  age: string | null;
+}
+
+export interface PhotoDto {
+  id: number;
+  photoName: string;
+  url: string;
+}
+
+export interface BirdRecordDto {
+  bird: BirdDetailsDto;
+  sightings: SightingDto[];
+  photos: PhotoDto[];
+}
+
+export interface BirdLookupResponse {
+  birds: BirdRecordDto[];
+}
+
+function authHeaders(): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export interface RecentSighting {
+  spotId: number;
+  dateDisplay: string;
+  latitude: number;
+  longitude: number;
+  placeName: string | null;
+  ring: string | null;
+  observer: string | null;
+}
+
+export interface AdminOverview {
+  ringedGulls: number;
+  totalSightings: number;
+  observers: number;
+  distinctVisitorsLastWeek: number;
+  recent: RecentSighting[];
+}
+
+export interface Observer {
+  name: string | null;
+  email: string | null;
+  sightings: number;
+  lastSubmittedDisplay: string | null;
+}
+
+export interface Subscriber {
+  id: number;
+  ring: string;
+  metalRing: string;
+  name: string | null;
+  email: string;
+  createdDisplay: string;
+  isActive: boolean;
+}
+
+export async function getAdminSubscribers(): Promise<Subscriber[]> {
+  const res = await fetch(`${API_BASE}/admin/subscribers`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function setSubscriberActive(id: number, isActive: boolean): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/subscribers/${id}/active`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ isActive }),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+export async function getAdminOverview(): Promise<AdminOverview> {
+  const res = await fetch(`${API_BASE}/admin/overview`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export interface SightingRow {
+  spotId: number;
+  ring: string | null;
+  species: string | null;
+  dateDisplay: string;
+  sortKey: string;
+  latitude: number;
+  longitude: number;
+  placeName: string | null;
+  observer: string | null;
+  metalRing: string | null;
+  colourRingCode: string | null;
+}
+
+export async function getAdminSightings(): Promise<SightingRow[]> {
+  const res = await fetch(`${API_BASE}/admin/sightings`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export interface ImportFieldMapping {
+  key: string;
+  label: string;
+  required: boolean;
+  detectedColumn: string | null;
+  expectedColumns: string[];
+}
+
+export interface ImportPreview {
+  columns: string[];
+  rowCount: number;
+  sampleRows: string[][];
+  fields: ImportFieldMapping[];
+}
+
+export interface ImportResult {
+  inserted: number;
+  skipped: number;
+  errors: { row: number; message: string }[];
+}
+
+export async function importPreview(file: File): Promise<ImportPreview> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`${API_BASE}/admin/import/preview`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function importCommit(
+  file: File,
+  mapping: Record<string, string>,
+): Promise<ImportResult> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  form.append('mapping', JSON.stringify(mapping));
+  const res = await fetch(`${API_BASE}/admin/import/commit`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function recordVisit(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/visits`, { method: 'POST' });
+  } catch {
+    // Visit tracking is best-effort; never surface errors to the user.
+  }
+}
+
+async function saveResponseAsFile(res: Response, fallbackName: string): Promise<void> {
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const star = disposition.match(/filename\*=(?:UTF-8'')?([^;]+)/i);
+  const plain = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = star
+    ? decodeURIComponent(star[1].trim())
+    : (plain?.[1].trim() ?? fallbackName);
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function exportBirds(since: string, format: 'csv' | 'xlsx'): Promise<void> {
+  const query = new URLSearchParams({ since, format });
+  const res = await fetch(`${API_BASE}/admin/export?${query.toString()}`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  await saveResponseAsFile(res, `gulls-export.${format}`);
+}
+
+export async function exportVisitors(format: 'csv' | 'xlsx'): Promise<void> {
+  const query = new URLSearchParams({ format });
+  const res = await fetch(`${API_BASE}/admin/export/visitors?${query.toString()}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+  await saveResponseAsFile(res, `visitors-export.${format}`);
+}
+
+export async function downloadBirdDocument(
+  metalRing: string,
+  colourRingCode: string | null,
+  format: 'pdf' | 'xlsx',
+): Promise<void> {
+  const query = new URLSearchParams({ format });
+  const res = await fetch(
+    `${API_BASE}/birds/${encodeURIComponent(metalRing)}/document?${query.toString()}`,
+  );
+  if (!res.ok) throw await toApiError(res);
+  const code = (colourRingCode ?? metalRing).replace(/:/g, '');
+  await saveResponseAsFile(res, `${code}-Data.${format}`);
+}
+
+export interface VisitorRow {
+  id: number;
+  ip: string | null;
+  country: string | null;
+  city: string | null;
+  dateDisplay: string;
+  sortKey: string;
+  isMobile: boolean;
+  isDataSubmitted: boolean;
+  isPhotoSubmitted: boolean;
+  isEmailSubmitted: boolean;
+}
+
+export interface VisitorsResponse {
+  total: number;
+  visitors: VisitorRow[];
+}
+
+export async function getAdminVisitors(): Promise<VisitorsResponse> {
+  const res = await fetch(`${API_BASE}/admin/visitors`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function getAdminObservers(): Promise<Observer[]> {
+  const res = await fetch(`${API_BASE}/admin/observers`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function deleteObserver(email: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/observers/${encodeURIComponent(email)}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+export interface RingColourDto {
+  name: string;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export async function getRingColours(): Promise<RingColourDto[]> {
+  const res = await fetch(`${API_BASE}/ring-colours`);
+  if (!res.ok) throw await toApiError(res);
+  return await res.json();
+}
+
+export async function updateRingColour(name: string, enabled: boolean): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/ring-colours/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+export async function lookupBird(params: {
+  metalRing?: string;
+  colourRingCode?: string;
+}): Promise<BirdLookupResponse> {
+  const query = new URLSearchParams();
+  if (params.metalRing) query.set('metalRing', params.metalRing);
+  if (params.colourRingCode) query.set('colourRingCode', params.colourRingCode);
+
+  const res = await fetch(`${API_BASE}/birds/lookup?${query.toString()}`);
+  if (!res.ok) throw await toApiError(res);
+  return await res.json();
+}
+
+export async function submitSighting(input: SubmitSightingInput): Promise<SubmitSightingResult> {
+  const form = new FormData();
+  form.append('ColourRingCode', input.ring.trim());
+  form.append('RingColour', input.colour.trim());
+  form.append('Status', input.status);
+  form.append('Species', SPECIES_ENUM[input.species]);
+  form.append('Date', input.date);
+  form.append('Latitude', String(input.lat));
+  form.append('Longitude', String(input.lon));
+  form.append('ObserverName', input.observer.trim());
+  form.append('Email', input.email.trim());
+  form.append('Notes', input.notes.trim());
+  if (input.photo) form.append('photos', input.photo, input.photo.name);
+
+  const res = await fetch(`${API_BASE}/sightings`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!res.ok) throw await toApiError(res);
+  return await res.json();
+}

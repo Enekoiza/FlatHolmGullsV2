@@ -1,0 +1,12 @@
+import type { AdminTab } from '../types';
+
+export const ADMIN_TABS: { id: AdminTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'sightings', label: 'Sightings' },
+  { id: 'observers', label: 'Observers' },
+  { id: 'subscribers', label: 'Subscribers' },
+  { id: 'visitors', label: 'Visitors' },
+  { id: 'import', label: 'Import' },
+  { id: 'export', label: 'Export' },
+  { id: 'configuration', label: 'Configuration' },
+];

@@ -1,0 +1,196 @@
+namespace Api.Endpoints;
+
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Application.Abstractions;
+using Application.Features.Admin;
+using Application.Features.Admin.Export;
+using Application.Features.Admin.Import;
+using MediatR;
+
+public static class AdminEndpoints
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/admin").WithTags("Admin").RequireAuthorization();
+
+        group.MapGet("/overview", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new AdminOverviewQuery(), ct)))
+            .WithName("AdminOverview")
+            .WithSummary("Dashboard totals and the most recent sightings.")
+            .Produces<AdminOverviewResponse>();
+
+        group.MapGet("/observers", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new ObserversQuery(), ct)))
+            .WithName("AdminObservers")
+            .WithSummary("Observers (name + email) with their sighting counts.")
+            .Produces<IReadOnlyList<ObserverDto>>();
+
+        group.MapGet("/sightings", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new SightingsQuery(), ct)))
+            .WithName("AdminSightings")
+            .WithSummary("All spotlog sightings, most recent first.")
+            .Produces<IReadOnlyList<SightingRowDto>>();
+
+        group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new VisitorsQuery(), ct)))
+            .WithName("AdminVisitors")
+            .WithSummary("Recent page visitors with their IP-derived location and the total count.")
+            .Produces<VisitorsResponse>();
+
+        group.MapGet("/subscribers", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new SubscribersQuery(), ct)))
+            .WithName("AdminSubscribers")
+            .WithSummary("People subscribed to email notifications for each gull.")
+            .Produces<IReadOnlyList<SubscriberDto>>();
+
+        group.MapPut("/subscribers/{id:int}/active", async (
+                int id,
+                SetSubscriberActiveRequest body,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                await sender.Send(new SetSubscriberActiveCommand(id, body.IsActive), ct);
+                return Results.NoContent();
+            })
+            .WithName("SetSubscriberActive")
+            .WithSummary("Enable or disable a per-gull email subscription.")
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapDelete("/observers/{email}", async (string email, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new DeleteObserverCommand(email), ct);
+                return Results.NoContent();
+            })
+            .WithName("DeleteObserver")
+            .WithSummary("Remove an observer's name/email pairing from the contacts table.")
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapPost("/import/preview", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                var (fileName, content) = await ReadUploadAsync(request, ct);
+                var response = await sender.Send(new ImportPreviewCommand(fileName, content), ct);
+                return Results.Ok(response);
+            })
+            .DisableAntiforgery()
+            .WithName("ImportPreview")
+            .WithSummary("Parse an uploaded Excel/CSV file and return its columns and detected field mapping.")
+            .Produces<ImportPreviewResponse>();
+
+        group.MapPost("/import/commit", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                var (fileName, content) = await ReadUploadAsync(request, ct);
+                var form = await request.ReadFormAsync(ct);
+                var mappingJson = form["mapping"].ToString();
+                var mapping = string.IsNullOrWhiteSpace(mappingJson)
+                    ? new Dictionary<string, string>()
+                    : JsonSerializer.Deserialize<Dictionary<string, string>>(mappingJson, JsonOptions) ?? [];
+
+                var response = await sender.Send(new ImportBirdsCommand(fileName, content, mapping), ct);
+                return Results.Ok(response);
+            })
+            .DisableAntiforgery()
+            .WithName("ImportCommit")
+            .WithSummary("Import ringed gulls from the uploaded file into BirdBto using the supplied column mapping.")
+            .Produces<ImportBirdsResponse>();
+
+        group.MapGet("/export", async (
+                string? since,
+                string? format,
+                ISender sender,
+                ISpreadsheetWriter writer,
+                CancellationToken ct) =>
+            {
+                if (!DateOnly.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.None, out var sinceDate))
+                {
+                    return Results.Problem("Provide a valid 'since' date (yyyy-MM-dd).", statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var data = await sender.Send(new ExportBirdsQuery(sinceDate), ct);
+                var stamp = sinceDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+                if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
+                {
+                    var xlsx = writer.WriteXlsx(data.Headers, data.Rows, "Gulls");
+                    return Results.File(
+                        xlsx,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        $"gulls-export-{stamp}.xlsx");
+                }
+
+                var csv = BuildCsv(data);
+                return Results.File(csv, "text/csv", $"gulls-export-{stamp}.csv");
+            })
+            .WithName("ExportBirds")
+            .WithSummary("Export all records of gulls seen since a given date as CSV or Excel.");
+
+        group.MapGet("/export/visitors", async (
+                string? format,
+                ISender sender,
+                ISpreadsheetWriter writer,
+                CancellationToken ct) =>
+            {
+                var data = await sender.Send(new ExportVisitorsQuery(), ct);
+
+                if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
+                {
+                    var xlsx = writer.WriteXlsx(data.Headers, data.Rows, "Visitors");
+                    return Results.File(
+                        xlsx,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "visitors-export.xlsx");
+                }
+
+                var csv = BuildCsv(data);
+                return Results.File(csv, "text/csv", "visitors-export.csv");
+            })
+            .WithName("ExportVisitors")
+            .WithSummary("Export all page visitors (IP records) as CSV or Excel.");
+
+        return app;
+    }
+
+    private static byte[] BuildCsv(ExportData data)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine(string.Join(",", data.Headers.Select(CsvField)));
+        foreach (var row in data.Rows)
+        {
+            builder.AppendLine(string.Join(",", row.Select(CsvField)));
+        }
+
+        return new UTF8Encoding(true).GetBytes(builder.ToString());
+    }
+
+    private static string CsvField(string value)
+    {
+        if (value.Contains('"') || value.Contains(',') || value.Contains('\n') || value.Contains('\r'))
+        {
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+        }
+
+        return value;
+    }
+
+    private static async Task<(string FileName, byte[] Content)> ReadUploadAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (!request.HasFormContentType)
+        {
+            throw new InvalidOperationException("The request must be multipart/form-data.");
+        }
+
+        var form = await request.ReadFormAsync(ct);
+        var file = form.Files.GetFile("file")
+            ?? form.Files.FirstOrDefault()
+            ?? throw new InvalidOperationException("No file was uploaded.");
+
+        using var memory = new MemoryStream();
+        await file.CopyToAsync(memory, ct);
+        return (file.FileName, memory.ToArray());
+    }
+}

@@ -1,0 +1,38 @@
+namespace Infrastructure.Import;
+
+using Application.Abstractions;
+using ClosedXML.Excel;
+
+public sealed class SpreadsheetWriter : ISpreadsheetWriter
+{
+    public byte[] WriteXlsx(
+        IReadOnlyList<string> headers,
+        IReadOnlyList<IReadOnlyList<string>> rows,
+        string sheetName)
+    {
+        using var workbook = new XLWorkbook();
+        var worksheet = workbook.AddWorksheet(sheetName);
+
+        for (var c = 0; c < headers.Count; c++)
+        {
+            worksheet.Cell(1, c + 1).Value = headers[c];
+        }
+
+        worksheet.Row(1).Style.Font.Bold = true;
+
+        for (var r = 0; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            for (var c = 0; c < row.Count; c++)
+            {
+                worksheet.Cell(r + 2, c + 1).Value = row[c];
+            }
+        }
+
+        worksheet.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+}

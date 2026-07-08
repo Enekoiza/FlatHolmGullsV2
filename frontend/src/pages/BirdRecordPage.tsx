@@ -1,0 +1,237 @@
+import { useMemo, useRef, useState } from 'react';
+import type { BirdRecordDto } from '../services/api';
+import * as api from '../services/api';
+import type { MapPoint } from '../maps';
+import { distFromHome, maskMetalRing } from '../utils';
+import { TrackerMap } from '../maps';
+import { CheckIcon, FileDownIcon } from '../components/icons';
+
+interface Entry {
+  id: string;
+  kind: 'original' | 'resighting';
+  dateIso: string;
+  dateDisplay: string;
+  lat: number | null;
+  lon: number | null;
+  place: string | null;
+  isNew: boolean;
+}
+
+export function BirdRecordPage({
+  record,
+  newSpotId,
+  selectedSpotId = null,
+}: {
+  record: BirdRecordDto;
+  newSpotId: number | null;
+  selectedSpotId?: number | null;
+}) {
+  const bird = record.bird;
+  const ring = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing;
+
+  const entries = useMemo<Entry[]>(() => {
+    const resightings: Entry[] = record.sightings
+      .map((s) => ({
+        id: `spot-${s.spotId}`,
+        kind: 'resighting' as const,
+        dateIso: s.sightedDateUtc,
+        dateDisplay: s.sightedDateDisplay,
+        lat: s.latitude,
+        lon: s.longitude,
+        place: s.placeName,
+        isNew: newSpotId != null && s.spotId === newSpotId,
+      }))
+      .sort((a, b) => b.dateIso.localeCompare(a.dateIso));
+
+    const original: Entry = {
+      id: 'original',
+      kind: 'original',
+      dateIso: bird.ringedDateUtc ?? '',
+      dateDisplay: bird.ringedDateDisplay ?? '—',
+      lat: bird.latitude,
+      lon: bird.longitude,
+      place: bird.placeName,
+      isNew: false,
+    };
+
+    return [...resightings, original];
+  }, [record.sightings, bird, newSpotId]);
+
+  const points = useMemo<MapPoint[]>(
+    () =>
+      entries
+        .filter((e): e is Entry & { lat: number; lon: number } => e.lat != null && e.lon != null)
+        .map((e) => ({ id: e.id, date: e.dateIso, lat: e.lat, lon: e.lon })),
+    [entries],
+  );
+
+  const furthest = useMemo(() => {
+    const distances = points.map((p) => distFromHome(p.lat, p.lon));
+    return Math.round(Math.max(0, ...distances)).toLocaleString('en-GB');
+  }, [points]);
+
+  const initialSpotId = newSpotId ?? selectedSpotId;
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSpotId != null ? `spot-${initialSpotId}` : null,
+  );
+
+  const dot = '#2f7d8f';
+
+  const [downloading, setDownloading] = useState<'pdf' | 'xlsx' | null>(null);
+  const [downloadError, setDownloadError] = useState('');
+
+  const download = async (format: 'pdf' | 'xlsx') => {
+    setDownloading(format);
+    setDownloadError('');
+    try {
+      await api.downloadBirdDocument(bird.metalRing, bird.colourRingCode, format);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : 'The download failed.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const mapRef = useRef<HTMLDivElement>(null);
+
+  const selectEntry = (id: string) => {
+    setSelectedId(id);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  return (
+    <div>
+      {newSpotId != null && (
+        <div className="animate-fh-rise mb-4 flex items-center gap-2.5 rounded-xl border border-[#b9d7c5] bg-[#e6f0e9] px-4 py-3 text-[14px] text-[#1c6b4a]">
+          <CheckIcon />
+          <span>Sighting recorded — thank you. It’s highlighted below.</span>
+        </div>
+      )}
+
+      <div className="mb-[18px] flex flex-wrap items-end justify-between gap-3.5 rounded-2xl border border-line bg-cream px-[22px] py-5 shadow-[0_5px_20px_rgba(20,38,47,0.06)]">
+        <div className="min-w-[240px]">
+          <div className="mb-1 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-sand">
+            Individual record
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="m-0 font-serif text-[32px] font-semibold text-ink">{ring}</h1>
+            <span className="font-mono text-[13px] text-[#6b7a7d]">{maskMetalRing(bird.metalRing)}</span>
+            <span
+              className={`rounded-[20px] px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.05em] ${
+                bird.alive
+                  ? 'bg-[#e2f0e8] text-[#1c6b4a]'
+                  : 'bg-[#f7ded7] text-[#b8371f]'
+              }`}
+            >
+              {bird.alive ? 'Alive' : 'Dead'}
+            </span>
+          </div>
+          <div className="mt-[3px] text-[14.5px] text-slate">
+            {bird.species ?? 'Unknown species'}
+            {bird.placeName ? ` · Ringed at ${bird.placeName}` : ''}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-[26px]">
+          <Stat label="Ringed" value={bird.ringedDateDisplay ?? '—'} />
+          <Stat label="Re-sightings" value={String(record.sightings.length)} />
+          <Stat label="Furthest from Flat Holm" value={`${furthest} km`} accent />
+        </div>
+
+        <div className="flex w-full flex-wrap items-center gap-2.5 border-t border-line-3 pt-4">
+          <button
+            onClick={() => download('pdf')}
+            disabled={downloading !== null}
+            className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-rust bg-rust px-[18px] py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FileDownIcon />
+            {downloading === 'pdf' ? 'Preparing…' : 'Download as PDF'}
+          </button>
+          <button
+            onClick={() => download('xlsx')}
+            disabled={downloading !== null}
+            className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[#cdbfa2] bg-white px-[18px] py-2.5 text-[14px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FileDownIcon />
+            {downloading === 'xlsx' ? 'Preparing…' : 'Download as Excel'}
+          </button>
+          {downloadError && <span className="text-[12.5px] text-[#c0392b]">{downloadError}</span>}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-stretch gap-[18px]">
+        <div
+          ref={mapRef}
+          className="min-w-0 flex-[2_1_420px] scroll-mt-[80px] rounded-2xl border border-navy-edge bg-navy-2 p-3 shadow-[0_6px_22px_rgba(20,38,47,0.12)]"
+        >
+          <div className="h-[588px] w-full overflow-hidden rounded-[11px]">
+            <TrackerMap ring={ring} sightings={points} selectedId={selectedId} onSelect={setSelectedId} />
+          </div>
+        </div>
+
+        <div className="flex min-w-0 flex-[1_1_320px] flex-col">
+          <div className="mx-0.5 mb-3 mt-0.5 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
+            Sighting history <span className="text-[#a89a7c]">({entries.length})</span>
+          </div>
+          <div className="flex max-h-[620px] flex-col gap-2.5 overflow-y-auto pr-1">
+            {entries.map((e) => {
+              const selected = e.id === selectedId;
+              const hasCoords = e.lat != null && e.lon != null;
+              return (
+                <button
+                  key={e.id}
+                  onClick={() => selectEntry(e.id)}
+                  className={`block w-full cursor-pointer rounded-xl border p-[13px_15px] text-left transition-all ${
+                    selected
+                      ? 'border-rust bg-[#fff6f2] shadow-[0_5px_16px_rgba(216,69,42,0.15)]'
+                      : 'border-[#e0d3ba] bg-cream shadow-[0_1px_2px_rgba(20,38,47,0.04)]'
+                  }`}
+                >
+                  <div className="mb-[5px] flex items-center gap-2">
+                    <span className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: dot }} />
+                    <span className="font-mono text-[13.5px] font-medium text-ink">{e.dateDisplay}</span>
+                    {e.isNew && (
+                      <span className="rounded-[20px] bg-rust px-[7px] py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                        New
+                      </span>
+                    )}
+                    <span
+                      className={`ml-auto rounded-[20px] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.04em] ${
+                        e.kind === 'original'
+                          ? 'bg-[#e7ddc4] text-[#7a6a44]'
+                          : 'bg-[#dbe9ec] text-[#1a5566]'
+                      }`}
+                    >
+                      {e.kind === 'original' ? 'Original Capture' : 'Resighting'}
+                    </span>
+                  </div>
+                  {e.place && <div className="mb-[3px] text-[14.5px] font-medium text-ink-2">{e.place}</div>}
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[12px] text-[#6b7a7d]">
+                      {hasCoords ? `${e.lat!.toFixed(4)}, ${e.lon!.toFixed(4)}` : 'No coordinates'}
+                    </span>
+                    {hasCoords && (
+                      <span className="text-[11.5px] text-sand">
+                        {Math.round(distFromHome(e.lat!, e.lon!)).toLocaleString('en-GB')} km from colony
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-sand">{label}</div>
+      <div className={`mt-[3px] font-mono text-[18px] ${accent ? 'text-rust' : 'text-ink'}`}>{value}</div>
+    </div>
+  );
+}

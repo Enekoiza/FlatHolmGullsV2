@@ -1,0 +1,1 @@
+ALTER TABLE `email` ADD COLUMN `IsActive` tinyint(1) NOT NULL DEFAULT 1;

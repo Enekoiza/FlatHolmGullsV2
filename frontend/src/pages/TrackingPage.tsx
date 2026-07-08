@@ -1,0 +1,122 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import * as api from '../services/api';
+import type { BirdRecordDto } from '../services/api';
+import { BirdRecordPage } from './BirdRecordPage';
+
+type Mode = 'colour' | 'metal';
+
+const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
+const INPUT =
+  'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-[11px] text-[14px] text-ink outline-none focus:border-teal';
+const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
+
+export function TrackingPage() {
+  const [mode, setMode] = useState<Mode>('colour');
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [record, setRecord] = useState<BirdRecordDto | null>(null);
+
+  const pick = (next: Mode) => {
+    setMode(next);
+    setValue('');
+    setError('');
+  };
+
+  const search = async (e: FormEvent) => {
+    e.preventDefault();
+    const code = value.trim();
+    if (!code) {
+      setError(mode === 'colour' ? 'Enter a colour ring code.' : 'Enter a metal ring code.');
+      return;
+    }
+    setSearching(true);
+    setError('');
+    try {
+      const response = await api.lookupBird(
+        mode === 'colour' ? { colourRingCode: code } : { metalRing: code },
+      );
+      const bird = response.birds[0];
+      if (!bird) {
+        setRecord(null);
+        setError('No bird found for that ring.');
+      } else {
+        setRecord(bird);
+      }
+    } catch (err) {
+      setRecord(null);
+      setError(err instanceof Error ? err.message : 'Search failed. Please try again.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="mb-5">
+        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#7a6a4c]">
+          Ring tracker
+        </div>
+        <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Tracking</h1>
+        <p className="mt-2 max-w-[640px] text-[15px] text-slate">
+          Look up a ringed bird and its full sighting history. Search by either its colour ring
+          code or its metal ring code — one or the other.
+        </p>
+      </div>
+
+      <form
+        onSubmit={search}
+        className="mb-6 rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]"
+      >
+        <div className="mb-4 inline-flex rounded-[10px] border border-line-2 bg-white p-1">
+          <button
+            type="button"
+            onClick={() => pick('colour')}
+            className={`cursor-pointer rounded-[7px] px-4 py-2 text-[13px] font-semibold ${
+              mode === 'colour' ? 'bg-teal text-white' : 'text-slate-2'
+            }`}
+          >
+            Colour ring code
+          </button>
+          <button
+            type="button"
+            onClick={() => pick('metal')}
+            className={`cursor-pointer rounded-[7px] px-4 py-2 text-[13px] font-semibold ${
+              mode === 'metal' ? 'bg-teal text-white' : 'text-slate-2'
+            }`}
+          >
+            Metal ring code
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[240px] flex-1">
+            <label className={LABEL}>
+              {mode === 'colour' ? 'Colour ring code' : 'Metal ring code'}
+            </label>
+            <input
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value.toUpperCase());
+                if (error) setError('');
+              }}
+              placeholder={mode === 'colour' ? 'e.g. F:J64' : 'e.g. GBT·FH12345'}
+              className={`${INPUT} font-mono`}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={searching}
+            className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {searching ? 'Searching…' : 'Track'}
+          </button>
+        </div>
+        {error && <div className={ERROR}>{error}</div>}
+      </form>
+
+      {record && <BirdRecordPage record={record} newSpotId={null} />}
+    </div>
+  );
+}

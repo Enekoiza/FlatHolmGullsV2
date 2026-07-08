@@ -1,0 +1,83 @@
+namespace Infrastructure;
+
+using Application.Abstractions;
+using Infrastructure.Audit;
+using Infrastructure.Documents;
+using Infrastructure.Email;
+using Infrastructure.Geocoding;
+using Infrastructure.Identity;
+using Infrastructure.Import;
+using Infrastructure.Persistence;
+using Infrastructure.Storage;
+using Infrastructure.Time;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+public static class DependencyInjection
+{
+    public const string ConnectionStringName = "FlatHolmGulls";
+
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<PhotoStorageOptions>(configuration.GetSection(PhotoStorageOptions.SectionName));
+
+        var uploadOptions = new PhotoUploadOptions();
+        configuration.GetSection(PhotoUploadOptions.SectionName).Bind(uploadOptions);
+        services.AddSingleton(uploadOptions);
+
+        var connectionString = configuration.GetConnectionString(ConnectionStringName)
+            ?? throw new InvalidOperationException(
+                $"Missing connection string 'ConnectionStrings:{ConnectionStringName}'.");
+
+        var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
+
+        services.AddDbContext<FlatHolmGullsDbContext>(options =>
+            options.UseMySql(connectionString, serverVersion, mySql => mySql.EnableRetryOnFailure()));
+
+        services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<FlatHolmGullsDbContext>());
+
+        services.AddIdentityCore<IdentityUser>(options =>
+            {
+                options.User.RequireUniqueEmail = false;
+            })
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<FlatHolmGullsDbContext>();
+
+        services.Configure<GoogleGeocodingOptions>(options => options.ApiKey = configuration["GoogleGeoLocApiKey"]);
+        services.AddHttpClient<IReverseGeocoder, GoogleReverseGeocoder>(client =>
+        {
+            client.BaseAddress = new Uri("https://maps.googleapis.com/");
+            client.Timeout = TimeSpan.FromSeconds(8);
+        });
+
+        services.AddHttpClient<IIpGeolocator, IpApiGeolocator>(client =>
+        {
+            client.BaseAddress = new Uri("http://ip-api.com/");
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+
+        services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddScoped<IPhotoStorage, FileSystemPhotoStorage>();
+        services.AddScoped<IAuditLogger, DatabaseAuditLogger>();
+        services.AddSingleton<ISpreadsheetReader, SpreadsheetReader>();
+        services.AddSingleton<ISpreadsheetWriter, SpreadsheetWriter>();
+        services.AddSingleton<IBirdPdfGenerator, BirdPdfGenerator>();
+
+        services.Configure<ResendOptions>(configuration.GetSection(ResendOptions.SectionName));
+        services.AddSingleton<EmailQueue>();
+        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddHttpClient<IEmailSender, ResendEmailSender>(client =>
+        {
+            client.BaseAddress = new Uri("https://api.resend.com/");
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
+        services.AddHostedService<EmailQueueProcessor>();
+
+        return services;
+    }
+}

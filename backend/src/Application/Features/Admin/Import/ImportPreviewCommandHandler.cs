@@ -1,0 +1,32 @@
+namespace Application.Features.Admin.Import;
+
+using Application.Abstractions;
+using MediatR;
+
+public sealed class ImportPreviewCommandHandler : IRequestHandler<ImportPreviewCommand, ImportPreviewResponse>
+{
+    private readonly ISpreadsheetReader reader;
+
+    public ImportPreviewCommandHandler(ISpreadsheetReader reader)
+    {
+        this.reader = reader;
+    }
+
+    public Task<ImportPreviewResponse> Handle(ImportPreviewCommand request, CancellationToken cancellationToken)
+    {
+        var data = this.reader.Read(request.FileName, request.Content);
+
+        var fields = ImportFields.All
+            .Select(f => new ImportFieldMapping(
+                f.Key,
+                f.Label,
+                f.Required,
+                ImportFields.Detect(f, data.Headers),
+                f.AutoDetect))
+            .ToList();
+
+        var sample = data.Rows.Take(5).ToList();
+
+        return Task.FromResult(new ImportPreviewResponse(data.Headers, data.Rows.Count, sample, fields));
+    }
+}

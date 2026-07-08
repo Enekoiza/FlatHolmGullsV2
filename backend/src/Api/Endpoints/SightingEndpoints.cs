@@ -1,0 +1,149 @@
+namespace Api.Endpoints;
+
+using System.Globalization;
+using Api.Common;
+using Application.Features.Sightings.Submit;
+using Application.Features.Visitors;
+using Domain.Enums;
+using FluentValidation;
+using FluentValidation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+public static class SightingEndpoints
+{
+    private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd/MM/yyyy"];
+
+    public static IEndpointRouteBuilder MapSightingEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/sightings", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                if (!request.HasFormContentType)
+                {
+                    throw new ValidationException(
+                        [new ValidationFailure("Form", "The request must be multipart/form-data.")]);
+                }
+
+                var form = await request.ReadFormAsync(ct);
+                var command = BuildCommand(form, out var failures);
+
+                if (failures.Count > 0)
+                {
+                    throw new ValidationException(failures);
+                }
+
+                var response = await sender.Send(command!, ct);
+
+                var (ip, isMobile) = VisitorContext.From(request.HttpContext);
+                try
+                {
+                    await sender.Send(
+                        new MarkVisitorSubmissionCommand(
+                            ip,
+                            isMobile,
+                            HasPhoto: command!.Photos.Count > 0,
+                            HasEmail: !string.IsNullOrWhiteSpace(command.Email)),
+                        ct);
+                }
+                catch
+                {
+                    // Visitor tracking is best-effort; never fail the submission because of it.
+                }
+
+                return Results.Created($"/sightings/{response.SpotId}", response);
+            })
+            .AllowAnonymous()
+            .DisableAntiforgery()
+            .RequireRateLimiting(RateLimiting.SightingsPolicy)
+            .WithTags("Sightings")
+            .WithName("SubmitSighting")
+            .WithSummary("Submit a public sighting with one or more photos (multipart/form-data).")
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<SubmitSightingResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        return app;
+    }
+
+    private static SubmitSightingCommand? BuildCommand(IFormCollection form, out List<ValidationFailure> failures)
+    {
+        failures = [];
+
+        var colourRingCode = form["ColourRingCode"].ToString();
+        var ringColour = form["RingColour"].ToString();
+
+        var observerName = NullIfBlank(form["ObserverName"].ToString());
+        var email = NullIfBlank(form["Email"].ToString());
+        var notes = NullIfBlank(form["Notes"].ToString());
+
+        var status = ParseEnum<SightingStatus>(form["Status"].ToString(), "Status", "status", failures);
+        var species = ParseEnum<GullSpecies>(form["Species"].ToString(), "Species", "species", failures);
+        var date = ParseDate(form["Date"].ToString(), failures);
+        var latitude = ParseDecimal(form["Latitude"].ToString(), "Latitude", failures);
+        var longitude = ParseDecimal(form["Longitude"].ToString(), "Longitude", failures);
+
+        var photos = new List<UploadedPhoto>();
+        foreach (var file in form.Files)
+        {
+            using var memory = new MemoryStream();
+            file.CopyTo(memory);
+            photos.Add(new UploadedPhoto(file.FileName, file.ContentType, memory.ToArray()));
+        }
+
+        if (failures.Count > 0)
+        {
+            return null;
+        }
+
+        return new(
+            colourRingCode,
+            ringColour,
+            status,
+            species,
+            date,
+            latitude,
+            longitude,
+            observerName,
+            email,
+            notes,
+            photos);
+    }
+
+    private static string? NullIfBlank(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static TEnum ParseEnum<TEnum>(string value, string property, string label, List<ValidationFailure> failures)
+        where TEnum : struct, Enum
+    {
+        if (Enum.TryParse<TEnum>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+        {
+            return parsed;
+        }
+
+        failures.Add(new ValidationFailure(property, $"Please select a valid {label}."));
+        return default;
+    }
+
+    private static DateOnly ParseDate(string value, List<ValidationFailure> failures)
+    {
+        if (DateOnly.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            return date;
+        }
+
+        failures.Add(new ValidationFailure("Date", "Please provide a valid date (dd/MM/yyyy)."));
+        return default;
+    }
+
+    private static decimal ParseDecimal(string value, string property, List<ValidationFailure> failures)
+    {
+        if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number))
+        {
+            return number;
+        }
+
+        failures.Add(new ValidationFailure(property, $"{property} must be a valid number."));
+        return default;
+    }
+}

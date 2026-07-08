@@ -1,0 +1,1 @@
+ALTER TABLE `email` DROP FOREIGN KEY `FK_Email_BirdBto`;

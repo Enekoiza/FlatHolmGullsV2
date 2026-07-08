@@ -1,0 +1,81 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600;700&family=Spectral:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-parchment: #e9dfca;
+  --color-cream: #fbf7ee;
+  --color-cream-2: #f6f0e4;
+  --color-cream-3: #fffdf8;
+
+  --color-navy: #0d2430;
+  --color-navy-2: #0f2c38;
+  --color-navy-3: #12333d;
+  --color-navy-edge: #0b232c;
+
+  --color-ink: #16282f;
+  --color-ink-2: #28383e;
+  --color-slate: #54636a;
+  --color-slate-2: #5b6b6e;
+
+  --color-rust: #d8452a;
+  --color-teal: #2f7d8f;
+  --color-teal-deep: #1a5566;
+  --color-mist: #7fa2a4;
+  --color-sand: #8a7a5c;
+
+  --color-line: #ddd0b6;
+  --color-line-2: #d6c9ae;
+  --color-line-3: #ece1c8;
+
+  --font-sans: 'Public Sans', system-ui, sans-serif;
+  --font-serif: 'Spectral', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+  body {
+    margin: 0;
+    background: var(--color-navy);
+    color: var(--color-ink);
+  }
+}
+
+/* Leaflet look-and-feel to match the design */
+.leaflet-container {
+  background: #12333d !important;
+  font-family: var(--font-sans) !important;
+}
+.leaflet-control-attribution {
+  background: rgba(246, 240, 228, 0.75) !important;
+  font-size: 10px !important;
+}
+
+@keyframes fh-pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fh-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fh-rise {
+  animation: fh-rise 0.4s ease;
+}

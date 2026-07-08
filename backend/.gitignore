@@ -1,0 +1,13 @@
+# Build output
+bin/
+obj/
+artifacts/
+
+# Local uploads and logs
+App_Data/
+logs/
+*.log
+
+# Local-only config
+appsettings.*.local.json
+*.user

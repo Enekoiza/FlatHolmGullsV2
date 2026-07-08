@@ -1,0 +1,1103 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
+import type { AdminTab, RingColourOption } from '../types';
+import { todayIso } from '../utils';
+import { AdminMap } from '../maps';
+import type { AdminMapPoint } from '../maps';
+import { RING_COLOUR_HEX } from '../data/ringColours';
+import * as api from '../services/api';
+import type {
+  AdminOverview,
+  ImportPreview,
+  ImportResult,
+  Observer,
+  SightingRow,
+  Subscriber,
+  VisitorRow,
+} from '../services/api';
+import { FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
+
+interface AdminPageProps {
+  tab: AdminTab;
+  onOpenSighting: (row: SightingRow) => void | Promise<void>;
+  ringColours: RingColourOption[];
+  onToggleColour: (name: string) => void;
+}
+
+const TH = 'px-4 py-3 text-left text-[11.5px] font-semibold uppercase tracking-[0.06em]';
+
+export function AdminPage({
+  tab,
+  onOpenSighting,
+  ringColours,
+  onToggleColour,
+}: AdminPageProps) {
+  return (
+    <div className="mx-auto max-w-[1320px] px-[22px] pb-12 pt-[26px]">
+      {tab === 'overview' && <Overview />}
+      {tab === 'sightings' && <Sightings onOpenSighting={onOpenSighting} />}
+      {tab === 'observers' && <Observers />}
+      {tab === 'subscribers' && <Subscribers />}
+      {tab === 'visitors' && <Visitors />}
+      {tab === 'import' && <Import />}
+      {tab === 'export' && <Export />}
+      {tab === 'configuration' && <Configuration colours={ringColours} onToggle={onToggleColour} />}
+    </div>
+  );
+}
+
+/* ---------------------------- Overview ---------------------------- */
+
+function Overview() {
+  const [data, setData] = useState<AdminOverview | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api
+      .getAdminOverview()
+      .then((d) => {
+        if (active) {
+          setData(d);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load the overview.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading) return <PanelMessage>Loading…</PanelMessage>;
+  if (error) return <PanelMessage error>{error}</PanelMessage>;
+  if (!data) return null;
+
+  const cards = [
+    { label: 'Ringed gulls', value: data.ringedGulls, sub: 'in the ringing register', color: 'text-ink' },
+    { label: 'Total sightings', value: data.totalSightings, sub: 're-sightings logged', color: 'text-ink' },
+    { label: 'Observers', value: data.observers, sub: 'contributing spotters', color: 'text-teal-deep' },
+    {
+      label: 'Visitors this week',
+      value: data.distinctVisitorsLastWeek,
+      sub: 'unique IPs in the last 7 days',
+      color: 'text-teal-deep',
+    },
+  ];
+
+  const points: AdminMapPoint[] = data.recent.map((r) => ({
+    id: r.spotId,
+    lat: r.latitude,
+    lon: r.longitude,
+    title: r.ring,
+    subtitle: r.placeName,
+  }));
+
+  return (
+    <div>
+      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Overview</h1>
+      <p className="m-0 mb-5 text-[14.5px] text-slate">Ringing scheme activity across the Flat Holm colony.</p>
+
+      <div className="mb-[22px] grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
+        {cards.map((c) => (
+          <div key={c.label} className="rounded-[14px] border border-line bg-cream px-5 py-[18px] shadow-[0_4px_14px_rgba(20,38,47,0.05)]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-sand">{c.label}</div>
+            <div className={`mt-1 font-serif text-[34px] font-semibold ${c.color}`}>{c.value}</div>
+            <div className="mt-0.5 text-[12.5px] text-[#6b7a7d]">{c.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-stretch gap-[18px]">
+        <div className="flex min-w-0 flex-[1_1_380px] flex-col rounded-2xl bg-navy-2 p-3 shadow-[0_6px_22px_rgba(20,38,47,0.12)]">
+          <div className="px-2 pb-2.5 pt-1.5 text-[13px] font-semibold text-cream-2">Recent re-sightings</div>
+          <div className="min-h-[340px] w-full flex-1 overflow-hidden rounded-[11px]">
+            <AdminMap points={points} />
+          </div>
+        </div>
+
+        <div className="min-w-0 flex-[1_1_340px] rounded-2xl border border-line bg-cream px-5 py-[18px]">
+          <div className="mb-3 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">Recent activity</div>
+          <div className="flex flex-col">
+            {data.recent.map((r) => (
+              <div key={r.spotId} className="flex items-center gap-3 border-b border-line-3 py-[11px]">
+                <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[9px] bg-[#eae0c8] text-center font-mono text-[11px] font-semibold leading-tight text-teal-deep">
+                  {r.ring ?? '—'}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-medium text-ink">{r.placeName ?? 'Unknown location'}</div>
+                  <div className="text-[12px] text-[#7a8688]">
+                    {r.ring && <span className="font-mono">{r.ring}</span>}
+                    {r.ring && r.observer ? ' · ' : ''}
+                    {r.observer}
+                  </div>
+                </div>
+                <div className="flex-none text-right">
+                  <div className="font-mono text-[12.5px] text-slate">{r.dateDisplay}</div>
+                </div>
+              </div>
+            ))}
+            {data.recent.length === 0 && (
+              <div className="py-3 text-[13px] text-sand">No sightings yet.</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PanelMessage({ children, error }: { children: ReactNode; error?: boolean }) {
+  return (
+    <div
+      className={`rounded-[14px] border px-5 py-8 text-center text-[14px] ${
+        error ? 'border-[#e0b4a8] bg-[#fbeae5] text-[#9c3a24]' : 'border-line bg-cream text-slate'
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/* ---------------------------- Sightings ---------------------------- */
+
+function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => void | Promise<void> }) {
+  const [data, setData] = useState<SightingRow[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api
+      .getAdminSightings()
+      .then((r) => {
+        if (active) {
+          setData(r);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load sightings.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const all = data ?? [];
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const sorted = [...all].sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+    if (!q) return sorted;
+    return sorted.filter((s) =>
+      `${s.ring ?? ''} ${s.placeName ?? ''} ${s.observer ?? ''} ${s.species ?? ''}`
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [all, search]);
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Sightings</h1>
+          <p className="m-0 mt-0.5 text-[14px] text-slate">
+            {rows.length} of {all.length} records shown
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <input
+            value={search}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+            placeholder="Search ring, place, observer…"
+            className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+          />
+        </div>
+      </div>
+
+      {loading ? (
+        <PanelMessage>Loading…</PanelMessage>
+      ) : error ? (
+        <PanelMessage error>{error}</PanelMessage>
+      ) : (
+        <div className="overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-[13.5px]">
+              <thead>
+                <tr className="bg-navy-2 text-[#cfe0e0]">
+                  <th className={TH}>Ring</th>
+                  <th className={TH}>Species</th>
+                  <th className={TH}>Date</th>
+                  <th className={TH}>Location</th>
+                  <th className={TH}>Observer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((s, i) => (
+                  <tr
+                    key={s.spotId}
+                    onClick={s.ring ? () => onOpenSighting(s) : undefined}
+                    className={`border-t border-line-3 transition-colors ${i % 2 ? 'bg-[#f7f1e4]' : ''} ${
+                      s.ring ? 'cursor-pointer hover:bg-[#eae0c8]' : ''
+                    }`}
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-ink">{s.ring ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate">{s.species ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-slate">{s.dateDisplay}</td>
+                    <td className="px-4 py-3 text-ink-2">
+                      {s.placeName ?? 'Unknown location'}
+                      <div className="font-mono text-[11.5px] text-[#9aa6a8]">
+                        {s.latitude.toFixed(3)}, {s.longitude.toFixed(3)}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate">{s.observer ?? ''}</td>
+                  </tr>
+                ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-[13px] text-sand">
+                      No sightings yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------- Observers ---------------------------- */
+
+function Observers() {
+  const [rows, setRows] = useState<Observer[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api
+      .getAdminObservers()
+      .then((r) => {
+        if (active) {
+          setRows(r);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load observers.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleDelete(email: string | null) {
+    if (!email) return;
+    if (!window.confirm(`Remove ${email} from the observers list?`)) return;
+    setDeleting(email);
+    try {
+      await api.deleteObserver(email);
+      setRows((current) => (current ?? []).filter((o) => o.email !== email));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete the observer.');
+    } finally {
+      setDeleting(null);
+    }
+  }
+
+
+  return (
+    <div>
+      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Observers</h1>
+      <p className="m-0 mb-[18px] text-[14.5px] text-slate">People who have submitted re-sightings to the scheme.</p>
+
+      {loading ? (
+        <PanelMessage>Loading…</PanelMessage>
+      ) : error ? (
+        <PanelMessage error>{error}</PanelMessage>
+      ) : (
+        <div className="overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <table className="w-full border-collapse text-[14px]">
+            <thead>
+              <tr className="bg-navy-2 text-[#cfe0e0]">
+                <th className="px-[18px] py-3 text-left text-[11.5px] font-semibold uppercase tracking-[0.06em]">Observer</th>
+                <th className="px-[18px] py-3 text-left text-[11.5px] font-semibold uppercase tracking-[0.06em]">Email</th>
+                <th className="px-[18px] py-3 text-right text-[11.5px] font-semibold uppercase tracking-[0.06em]">Sightings</th>
+                <th className="px-[18px] py-3 text-right text-[11.5px] font-semibold uppercase tracking-[0.06em]">Last submitted</th>
+                <th className="px-[18px] py-3 text-right text-[11.5px] font-semibold uppercase tracking-[0.06em]">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(rows ?? []).map((o, i) => (
+                <tr key={`${o.email ?? o.name ?? i}`} className="border-t border-line-3">
+                  <td className="px-[18px] py-[13px] font-medium text-ink">{o.name ?? '—'}</td>
+                  <td className="px-[18px] py-[13px] font-mono text-[12.5px] text-[#6b7a7d]">{o.email ?? '—'}</td>
+                  <td className="px-[18px] py-[13px] text-right font-mono text-ink">{o.sightings}</td>
+                  <td className="px-[18px] py-[13px] text-right font-mono text-slate">{o.lastSubmittedDisplay ?? '—'}</td>
+                  <td className="px-[18px] py-2.5">
+                    <div className="flex justify-end gap-1.5">
+                      <a
+                        href={o.email ? `mailto:${o.email}` : undefined}
+                        title={o.email ? `Email ${o.email}` : 'No email'}
+                        aria-label="Email observer"
+                        aria-disabled={!o.email}
+                        className={`rounded-lg border px-[9px] py-1.5 ${
+                          o.email
+                            ? 'cursor-pointer border-[#bcd3c4] bg-[#eaf3ec] text-[#1c6b4a]'
+                            : 'pointer-events-none border-line-2 bg-[#efe8d7] text-[#b0b4b6]'
+                        }`}
+                      >
+                        <MailIcon />
+                      </a>
+                      <button
+                        onClick={() => handleDelete(o.email)}
+                        disabled={!o.email || deleting === o.email}
+                        title="Delete observer"
+                        aria-label="Delete observer"
+                        className="cursor-pointer rounded-lg border border-[#e6bcb2] bg-[#fdf0ec] px-[9px] py-1.5 text-[#b8371f] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {rows && rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-[18px] py-6 text-center text-[13px] text-sand">
+                    No observers yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------- Subscribers -------------------------- */
+
+function Subscribers() {
+  const [rows, setRows] = useState<Subscriber[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api
+      .getAdminSubscribers()
+      .then((r) => {
+        if (active) {
+          setRows(r);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load subscribers.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function toggle(id: number, next: boolean) {
+    setRows((current) => (current ?? []).map((s) => (s.id === id ? { ...s, isActive: next } : s)));
+    try {
+      await api.setSubscriberActive(id, next);
+    } catch (e) {
+      setRows((current) => (current ?? []).map((s) => (s.id === id ? { ...s, isActive: !next } : s)));
+      setError(e instanceof Error ? e.message : 'Could not update the subscription.');
+    }
+  }
+
+  const all = rows ?? [];
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((s) =>
+      `${s.ring} ${s.name ?? ''} ${s.email}`.toLowerCase().includes(q),
+    );
+  }, [all, search]);
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Subscribers</h1>
+          <p className="m-0 mt-0.5 text-[14px] text-slate">
+            People who get an email when a new sighting is logged for a gull they left their email on.
+            Disable a row to stop those emails.
+          </p>
+        </div>
+        <input
+          value={search}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+          placeholder="Search ring, name, email…"
+          className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+        />
+      </div>
+
+      {loading ? (
+        <PanelMessage>Loading…</PanelMessage>
+      ) : error ? (
+        <PanelMessage error>{error}</PanelMessage>
+      ) : (
+        <div className="overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-[13.5px]">
+              <thead>
+                <tr className="bg-navy-2 text-[#cfe0e0]">
+                  <th className={TH}>Gull</th>
+                  <th className={TH}>Name</th>
+                  <th className={TH}>Email</th>
+                  <th className={TH}>Subscribed</th>
+                  <th className={`${TH} text-center`}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((s, i) => (
+                  <tr key={s.id} className={`border-t border-line-3 ${i % 2 ? 'bg-[#f7f1e4]' : ''}`}>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-ink">{s.ring}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate">{s.name ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[12.5px] text-[#6b7a7d]">{s.email}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-slate">{s.createdDisplay}</td>
+                    <td className="px-4 py-2.5 text-center">
+                      <button
+                        onClick={() => toggle(s.id, !s.isActive)}
+                        title={s.isActive ? 'Click to disable notifications' : 'Click to enable notifications'}
+                        className={`cursor-pointer rounded-[20px] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.04em] ${
+                          s.isActive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
+                        }`}
+                      >
+                        {s.isActive ? 'Active' : 'Disabled'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-[13px] text-sand">
+                      No subscribers yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ----------------------------- Visitors ---------------------------- */
+
+type VisitorSortKey = 'ip' | 'country' | 'city' | 'when' | 'mobile' | 'sighting' | 'photo' | 'email';
+
+const VISITOR_COLUMNS: { key: VisitorSortKey; label: string }[] = [
+  { key: 'ip', label: 'IP address' },
+  { key: 'country', label: 'Country' },
+  { key: 'city', label: 'City' },
+  { key: 'when', label: 'When' },
+  { key: 'mobile', label: 'Mobile' },
+  { key: 'sighting', label: 'Sighting' },
+  { key: 'photo', label: 'Photo' },
+  { key: 'email', label: 'Email' },
+];
+
+function visitorValue(v: VisitorRow, key: VisitorSortKey): string | boolean {
+  switch (key) {
+    case 'ip':
+      return v.ip ?? '';
+    case 'country':
+      return v.country ?? '';
+    case 'city':
+      return v.city ?? '';
+    case 'when':
+      return v.sortKey;
+    case 'mobile':
+      return v.isMobile;
+    case 'sighting':
+      return v.isDataSubmitted;
+    case 'photo':
+      return v.isPhotoSubmitted;
+    case 'email':
+      return v.isEmailSubmitted;
+  }
+}
+
+function YesNo({ value }: { value: boolean }) {
+  return (
+    <span
+      className={`rounded-[20px] px-[9px] py-[3px] text-[11px] font-semibold uppercase tracking-[0.04em] ${
+        value ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#efe8d7] text-[#9aa0a2]'
+      }`}
+    >
+      {value ? 'Yes' : 'No'}
+    </span>
+  );
+}
+
+function Visitors() {
+  const [rows, setRows] = useState<VisitorRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api
+      .getAdminVisitors()
+      .then((r) => {
+        if (active) {
+          setRows(r.visitors);
+          setTotal(r.total);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load visitors.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const [sort, setSort] = useState<{ key: VisitorSortKey; dir: 'asc' | 'desc' }>({
+    key: 'when',
+    dir: 'desc',
+  });
+
+  const toggleSort = (key: VisitorSortKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
+
+  const sorted = useMemo(() => {
+    const arr = [...(rows ?? [])];
+    arr.sort((a, b) => {
+      const av = visitorValue(a, sort.key);
+      const bv = visitorValue(b, sort.key);
+      let cmp: number;
+      if (typeof av === 'boolean' && typeof bv === 'boolean') {
+        cmp = av === bv ? 0 : av ? 1 : -1;
+      } else {
+        cmp = String(av).localeCompare(String(bv), undefined, { numeric: true });
+      }
+      return sort.dir === 'asc' ? cmp : -cmp;
+    });
+    return arr;
+  }, [rows, sort]);
+
+  return (
+    <div>
+      <div className="mb-[18px] flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Visitors</h1>
+          <p className="m-0 text-[14.5px] text-slate">
+            People who have opened the public site, with the location derived from their IP address.
+            Click a column header to sort.
+          </p>
+        </div>
+        <div className="flex flex-none flex-col items-end rounded-[12px] border border-line bg-cream px-4 py-2.5 shadow-[0_3px_10px_rgba(20,38,47,0.05)]">
+          <span className="font-mono text-[24px] font-semibold text-teal-deep">
+            {total.toLocaleString('en-GB')}
+          </span>
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-sand">
+            IP records
+          </span>
+        </div>
+      </div>
+
+      {loading ? (
+        <PanelMessage>Loading…</PanelMessage>
+      ) : error ? (
+        <PanelMessage error>{error}</PanelMessage>
+      ) : (
+        <div className="overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] border-collapse text-[13.5px]">
+              <thead>
+                <tr className="bg-navy-2 text-[#cfe0e0]">
+                  {VISITOR_COLUMNS.map((c) => (
+                    <th
+                      key={c.key}
+                      onClick={() => toggleSort(c.key)}
+                      className={`${TH} cursor-pointer select-none hover:text-cream-2`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {c.label}
+                        <span className="text-[9px] text-rust">
+                          {sort.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
+                        </span>
+                      </span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((v, i) => (
+                  <tr key={v.id} className={`border-t border-line-3 ${i % 2 ? 'bg-[#f7f1e4]' : ''}`}>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-ink">{v.ip ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate">{v.country ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate">{v.city ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-slate">{v.dateDisplay}</td>
+                    <td className="px-4 py-3"><YesNo value={v.isMobile} /></td>
+                    <td className="px-4 py-3"><YesNo value={v.isDataSubmitted} /></td>
+                    <td className="px-4 py-3"><YesNo value={v.isPhotoSubmitted} /></td>
+                    <td className="px-4 py-3"><YesNo value={v.isEmailSubmitted} /></td>
+                  </tr>
+                ))}
+                {rows && rows.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-6 text-center text-[13px] text-sand">
+                      No visitors recorded yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------ Import ----------------------------- */
+
+function Import() {
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [analysing, setAnalysing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ImportResult | null>(null);
+
+  function reset() {
+    setPreview(null);
+    setMapping({});
+    setResult(null);
+    setError('');
+  }
+
+  function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0] ?? null;
+    setFile(f);
+    reset();
+  }
+
+  async function analyse() {
+    if (!file) return;
+    setAnalysing(true);
+    setError('');
+    setResult(null);
+    try {
+      const p = await api.importPreview(file);
+      setPreview(p);
+      const initial: Record<string, string> = {};
+      p.fields.forEach((f) => {
+        initial[f.key] = f.detectedColumn ?? '';
+      });
+      setMapping(initial);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read the file.');
+    } finally {
+      setAnalysing(false);
+    }
+  }
+
+  const missingColumns = preview?.fields.filter((f) => !f.detectedColumn) ?? [];
+
+  const requiredMissing =
+    preview?.fields.some((f) => f.required && !mapping[f.key]) ?? true;
+
+  async function runImport() {
+    if (!file || requiredMissing) return;
+    setImporting(true);
+    setError('');
+    try {
+      const cleaned: Record<string, string> = {};
+      Object.entries(mapping).forEach(([k, v]) => {
+        if (v) cleaned[k] = v;
+      });
+      const r = await api.importCommit(file, cleaned);
+      setResult(r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The import failed.');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  return (
+    <div className="max-w-[900px]">
+      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Import gulls</h1>
+      <p className="m-0 mb-5 text-[14.5px] text-slate">
+        Upload an Excel (.xlsx) or CSV file of ringed gulls. Columns the app can’t recognise are left
+        for you to map before importing into the ringing register.
+      </p>
+
+      <div className="mb-5 rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d]">
+            <FileDownIcon />
+            <span>{file ? file.name : 'Choose a .xlsx or .csv file'}</span>
+            <input type="file" accept=".xlsx,.xlsm,.csv" onChange={onFile} className="hidden" />
+          </label>
+          <button
+            onClick={analyse}
+            disabled={!file || analysing}
+            className="cursor-pointer rounded-[10px] border border-teal bg-teal px-5 py-2.5 text-[14px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {analysing ? 'Analysing…' : 'Analyse file'}
+          </button>
+        </div>
+        {error && (
+          <div className="mt-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
+            {error}
+          </div>
+        )}
+      </div>
+
+      {preview && missingColumns.length > 0 && (
+        <div className="mb-5 rounded-2xl border border-[#e6cfa8] bg-[#fbf1dc] px-5 py-4 text-[#8a6d2f]">
+          <div className="mb-1 text-[13.5px] font-bold">Some columns weren’t found in your file</div>
+          <p className="m-0 mb-2 text-[13px]">
+            Rename the columns in your document to match, or pick the right column in the mapping
+            below. Required fields must be set before importing.
+          </p>
+          <ul className="m-0 list-disc pl-5 text-[13px]">
+            {missingColumns.map((f) => (
+              <li key={f.key}>
+                <span className="font-semibold">{f.label}</span>
+                {f.required && <span className="text-rust"> *</span>} — expected a column named{' '}
+                {f.expectedColumns.map((c, i) => (
+                  <span key={c}>
+                    {i > 0 ? ' or ' : ''}
+                    <code className="rounded bg-[#efe1c2] px-1 py-0.5 font-mono text-[12px]">{c}</code>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {preview && (
+        <>
+          <div className="mb-5 rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+            <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
+              Column mapping
+            </div>
+            <p className="m-0 mb-4 text-[13px] text-sand">
+              {preview.rowCount} rows found. Match each field to a column from your file. Fields marked{' '}
+              <span className="text-rust">*</span> are required.
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {preview.fields.map((f) => (
+                <div key={f.key}>
+                  <label className="mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2">
+                    {f.label} {f.required && <span className="text-rust">*</span>}
+                  </label>
+                  <select
+                    value={mapping[f.key] ?? ''}
+                    onChange={(e) => setMapping((m) => ({ ...m, [f.key]: e.target.value }))}
+                    className={`w-full rounded-[10px] border bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal ${
+                      f.required && !mapping[f.key] ? 'border-[#e0b4a8]' : 'border-line-2'
+                    }`}
+                  >
+                    <option value="">— Not in file —</option>
+                    {preview.columns.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5 flex items-center gap-3">
+              <button
+                onClick={runImport}
+                disabled={requiredMissing || importing}
+                className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-3 text-[14.5px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {importing ? 'Importing…' : `Import ${preview.rowCount} rows`}
+              </button>
+              {requiredMissing && (
+                <span className="text-[12.5px] text-sand">Map the required fields to continue.</span>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+            <div className="px-4 pt-3 text-[12px] font-semibold uppercase tracking-[0.05em] text-sand">
+              File preview (first {preview.sampleRows.length} rows)
+            </div>
+            <div className="overflow-x-auto p-3">
+              <table className="w-full border-collapse text-[12.5px]">
+                <thead>
+                  <tr className="bg-navy-2 text-[#cfe0e0]">
+                    {preview.columns.map((c) => (
+                      <th key={c} className="whitespace-nowrap px-3 py-2 text-left font-semibold">
+                        {c}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.sampleRows.map((row, i) => (
+                    <tr key={i} className={`border-t border-line-3 ${i % 2 ? 'bg-[#f7f1e4]' : ''}`}>
+                      {preview.columns.map((_, j) => (
+                        <td key={j} className="whitespace-nowrap px-3 py-1.5 text-ink-2">
+                          {row[j] ?? ''}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {result && (
+        <div className="mt-5 rounded-2xl border border-[#b9d7c5] bg-[#e6f0e9] p-5">
+          <div className="text-[15px] font-semibold text-[#1c6b4a]">
+            Imported {result.inserted} gulls · {result.skipped} skipped
+          </div>
+          {result.skipped > 0 && (
+            <div className="mt-1 text-[13px] text-[#3d6b54]">
+              Skipped rows had no metal ring or already exist in the register.
+            </div>
+          )}
+          {result.errors.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-[13px] text-[#9c3a24]">
+              {result.errors.map((er, i) => (
+                <li key={i}>
+                  Row {er.row}: {er.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------- Configuration -------------------------- */
+
+function Configuration({
+  colours,
+  onToggle,
+}: {
+  colours: RingColourOption[];
+  onToggle: (name: string) => void;
+}) {
+  const enabledCount = colours.filter((c) => c.enabled).length;
+
+  return (
+    <div className="max-w-[720px]">
+      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Configuration</h1>
+      <p className="m-0 mb-5 text-[14.5px] text-slate">
+        Enable or disable the ring colours offered in the public sighting form. Disabled colours are
+        hidden from the colour selector.
+      </p>
+
+      <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+        <div className="mb-4 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
+          Ring colours{' '}
+          <span className="text-[#a89a7c]">
+            ({enabledCount} of {colours.length} enabled)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2.5">
+          {colours.map((c) => (
+            <button
+              key={c.name}
+              onClick={() => onToggle(c.name)}
+              aria-pressed={c.enabled}
+              className={`flex cursor-pointer items-center gap-2 rounded-[20px] border px-3.5 py-2 text-[13.5px] font-medium transition-colors ${
+                c.enabled
+                  ? 'border-teal bg-white text-ink'
+                  : 'border-dashed border-line-2 bg-[#efe8d7] text-[#9aa0a2]'
+              }`}
+            >
+              <span
+                className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
+                style={{ background: RING_COLOUR_HEX[c.name] ?? '#999999', opacity: c.enabled ? 1 : 0.4 }}
+              />
+              <span className={c.enabled ? '' : 'line-through'}>{c.name}</span>
+              <span
+                className={`ml-1 text-[11px] font-semibold uppercase tracking-[0.04em] ${
+                  c.enabled ? 'text-teal-deep' : 'text-[#b0b4b6]'
+                }`}
+              >
+                {c.enabled ? 'On' : 'Off'}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <p className="mt-4 text-[12.5px] text-sand">Click a colour to toggle it on or off.</p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------ Export ----------------------------- */
+
+const FORMAT_SELECT =
+  'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal';
+const EXPORT_LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
+const EXPORT_BTN =
+  'flex cursor-pointer items-center gap-2 rounded-[10px] border border-rust bg-rust px-[22px] py-3 text-[14.5px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50';
+
+function Export() {
+  const [since, setSince] = useState('');
+  const [format, setFormat] = useState<'csv' | 'xlsx'>('xlsx');
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState('');
+
+  const [visitorFormat, setVisitorFormat] = useState<'csv' | 'xlsx'>('xlsx');
+  const [visitorDownloading, setVisitorDownloading] = useState(false);
+  const [visitorError, setVisitorError] = useState('');
+
+  async function download() {
+    if (!since) {
+      setError('Pick a date first.');
+      return;
+    }
+    setError('');
+    setDownloading(true);
+    try {
+      await api.exportBirds(since, format);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The export failed.');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function downloadVisitors() {
+    setVisitorError('');
+    setVisitorDownloading(true);
+    try {
+      await api.exportVisitors(visitorFormat);
+    } catch (e) {
+      setVisitorError(e instanceof Error ? e.message : 'The export failed.');
+    } finally {
+      setVisitorDownloading(false);
+    }
+  }
+
+  return (
+    <div className="max-w-[640px]">
+      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Export data</h1>
+      <p className="m-0 mb-5 text-[14.5px] text-slate">Download scheme data as a spreadsheet.</p>
+
+      <div className="mb-5 rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+        <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">Gull records</div>
+        <p className="m-0 mb-4 text-[13px] text-sand">
+          The original ringing capture plus all re-sightings for each gull seen since a date.
+        </p>
+        <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className={EXPORT_LABEL}>
+              Seen since <span className="text-rust">*</span>
+            </label>
+            <input
+              type="date"
+              value={since}
+              max={todayIso()}
+              onChange={(e) => setSince(e.target.value)}
+              className={FORMAT_SELECT}
+            />
+          </div>
+          <div>
+            <label className={EXPORT_LABEL}>Format</label>
+            <select value={format} onChange={(e) => setFormat(e.target.value as 'csv' | 'xlsx')} className={FORMAT_SELECT}>
+              <option value="xlsx">Excel (.xlsx)</option>
+              <option value="csv">CSV (.csv)</option>
+            </select>
+          </div>
+        </div>
+
+        <button onClick={download} disabled={downloading || !since} className={EXPORT_BTN}>
+          <FileDownIcon />
+          {downloading ? 'Preparing…' : `Download ${format === 'xlsx' ? 'Excel' : 'CSV'}`}
+        </button>
+
+        {error && (
+          <div className="mt-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
+            {error}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+        <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">Visitors</div>
+        <p className="m-0 mb-4 text-[13px] text-sand">
+          Every page visitor (IP records) with their IP-derived location and submission flags.
+        </p>
+        <div className="mb-5 max-w-[300px]">
+          <label className={EXPORT_LABEL}>Format</label>
+          <select
+            value={visitorFormat}
+            onChange={(e) => setVisitorFormat(e.target.value as 'csv' | 'xlsx')}
+            className={FORMAT_SELECT}
+          >
+            <option value="xlsx">Excel (.xlsx)</option>
+            <option value="csv">CSV (.csv)</option>
+          </select>
+        </div>
+
+        <button onClick={downloadVisitors} disabled={visitorDownloading} className={EXPORT_BTN}>
+          <FileDownIcon />
+          {visitorDownloading ? 'Preparing…' : `Download ${visitorFormat === 'xlsx' ? 'Excel' : 'CSV'}`}
+        </button>
+
+        {visitorError && (
+          <div className="mt-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
+            {visitorError}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

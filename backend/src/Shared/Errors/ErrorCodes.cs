@@ -1,0 +1,16 @@
+namespace Shared.Errors;
+
+public static class ErrorCodes
+{
+    public const string ColourRingNotFound = "colour_ring_not_found";
+
+    public const string SpeciesMismatch = "species_mismatch";
+
+    public const string BirdNotFound = "bird_not_found";
+
+    public const string ValidationFailed = "validation_failed";
+
+    public const string InvalidCredentials = "invalid_credentials";
+
+    public const string Unexpected = "unexpected_error";
+}
