@@ -327,8 +327,13 @@ function Observers() {
 
   return (
     <div>
-      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Observers</h1>
-      <p className="m-0 mb-[18px] text-[14.5px] text-slate">People who have submitted re-sightings to the scheme.</p>
+      <div className="mb-[18px] flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Observers</h1>
+          <p className="m-0 text-[14.5px] text-slate">People who have submitted re-sightings to the scheme.</p>
+        </div>
+        <CountBadge value={(rows ?? []).length} label="Observers" />
+      </div>
 
       {loading ? (
         <PanelMessage>Loading…</PanelMessage>
@@ -455,12 +460,15 @@ function Subscribers() {
             Disable a row to stop those emails.
           </p>
         </div>
-        <input
-          value={search}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-          placeholder="Search ring, name, email…"
-          className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
-        />
+        <div className="flex items-center gap-3">
+          <input
+            value={search}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+            placeholder="Search ring, name, email…"
+            className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+          />
+          <CountBadge value={all.length} label="Subscribers" />
+        </div>
       </div>
 
       {loading ? (
@@ -552,6 +560,17 @@ function visitorValue(v: VisitorRow, key: VisitorSortKey): string | boolean {
   }
 }
 
+function CountBadge({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="flex flex-none flex-col items-end rounded-[12px] border border-line bg-cream px-4 py-2.5 shadow-[0_3px_10px_rgba(20,38,47,0.05)]">
+      <span className="font-mono text-[24px] font-semibold text-teal-deep">
+        {value.toLocaleString('en-GB')}
+      </span>
+      <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-sand">{label}</span>
+    </div>
+  );
+}
+
 function YesNo({ value }: { value: boolean }) {
   return (
     <span
@@ -627,14 +646,7 @@ function Visitors() {
             Click a column header to sort.
           </p>
         </div>
-        <div className="flex flex-none flex-col items-end rounded-[12px] border border-line bg-cream px-4 py-2.5 shadow-[0_3px_10px_rgba(20,38,47,0.05)]">
-          <span className="font-mono text-[24px] font-semibold text-teal-deep">
-            {total.toLocaleString('en-GB')}
-          </span>
-          <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-sand">
-            IP records
-          </span>
-        </div>
+        <CountBadge value={total} label="IP records" />
       </div>
 
       {loading ? (
