@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
 import { FH, todayIso } from '../utils';
@@ -56,6 +56,17 @@ export function RecordPage({
   const [flyTo, setFlyTo] = useState<{ lat: number; lon: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [blinkMap, setBlinkMap] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+
+  const alertMissingPin = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      setBlinkMap(false);
+      requestAnimationFrame(() => setBlinkMap(true));
+    }
+  };
 
   useEffect(() => {
     if (!navigator.geolocation) return;
@@ -102,6 +113,7 @@ export function RecordPage({
     if (!hasPin) next.coords = 'Click the map to drop a pin on the location.';
     if (Object.keys(next).length || ringFormatInvalid) {
       setErrors(next);
+      if (!hasPin) alertMissingPin();
       return;
     }
 
@@ -295,7 +307,13 @@ export function RecordPage({
           </div>
         </form>
 
-        <div className="sticky top-[130px] rounded-2xl border border-navy-edge bg-navy-2 p-3.5 shadow-[0_6px_22px_rgba(20,38,47,0.12)]">
+        <div
+          ref={mapRef}
+          onAnimationEnd={() => setBlinkMap(false)}
+          className={`sticky top-[130px] scroll-mt-[80px] rounded-2xl border border-navy-edge bg-navy-2 p-3.5 shadow-[0_6px_22px_rgba(20,38,47,0.12)] ${
+            blinkMap ? 'animate-fh-blink' : ''
+          }`}
+        >
           <div className="flex items-center justify-between px-2 pb-3 pt-1">
             <div className="text-[13.5px] font-semibold text-cream-2">Click the map to drop a pin</div>
             <div className="font-mono text-[12px] text-mist">{coordText}</div>
