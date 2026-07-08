@@ -1,0 +1,63 @@
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-backend.yml'
+      - 'deploy/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish API
+        run: >
+          dotnet publish backend/src/Api/Api.csproj
+          -c Release -r linux-x64 --self-contained true
+          -o publish/api
+
+      - name: Publish DbMigrator
+        run: >
+          dotnet publish backend/src/DbMigrator/DbMigrator.csproj
+          -c Release -r linux-x64 --self-contained true
+          -o publish/migrator
+
+      - name: Package release
+        run: |
+          mkdir -p publish/systemd
+          cp deploy/flatholmgulls-api.service deploy/flatholmgulls-migrate.service publish/systemd/
+          tar -czf release.tar.gz -C publish .
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload release
+        run: >
+          scp -i ~/.ssh/deploy_key -P "${SSH_PORT:-22}"
+          release.tar.gz "$SSH_USER@$SSH_HOST:/tmp/flatholmgulls-release.tar.gz"
+
+      - name: Install units, run migrations and restart the API
+        run: >
+          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT:-22}"
+          "$SSH_USER@$SSH_HOST" "bash -s -- '$SSH_USER'" < deploy/release.sh

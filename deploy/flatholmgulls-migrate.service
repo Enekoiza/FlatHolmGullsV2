@@ -1,0 +1,10 @@
+[Unit]
+Description=Flat Holm Gulls database migrations (DbUp)
+After=network.target mysql.service
+
+[Service]
+Type=oneshot
+User=${DEPLOY_USER}
+WorkingDirectory=/opt/flatholmgulls/migrator
+ExecStart=/opt/flatholmgulls/migrator/DbMigrator
+EnvironmentFile=/opt/flatholmgulls/api.env

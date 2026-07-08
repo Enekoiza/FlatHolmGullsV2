@@ -1,0 +1,17 @@
+[Unit]
+Description=Flat Holm Gulls API
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=${DEPLOY_USER}
+WorkingDirectory=/opt/flatholmgulls/api
+ExecStart=/opt/flatholmgulls/api/Api
+EnvironmentFile=/opt/flatholmgulls/api.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

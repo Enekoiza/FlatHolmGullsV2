@@ -1,0 +1,137 @@
+# Deploying the backend to a Linux server
+
+The GitHub Actions workflow (`.github/workflows/deploy-backend.yml`) builds the API and the
+DbUp migrator, ships them to the server over SSH, runs the database migrations, and restarts
+the API — all on every push to `main` that touches `backend/**`.
+
+The **frontend is deployed separately to Vercel** (see the last section).
+
+## Architecture on the server
+
+```
+/opt/flatholmgulls/
+├── api/          # published .NET API (self-contained, runs under systemd)
+├── migrator/     # published DbMigrator (DbUp) — run as a one-shot before each start
+├── photos/       # uploaded photos (PhotoStorage:RootPath)
+└── api.env       # secrets, read by both the API and the migrator (NOT in git)
+```
+
+- `flatholmgulls-api.service` — long-running Kestrel API bound to `127.0.0.1:5000`.
+- `flatholmgulls-migrate.service` — one-shot unit that runs DbUp using the same `api.env`.
+- A reverse proxy (nginx/Caddy) terminates TLS and forwards to `127.0.0.1:5000`.
+
+The same Linux user is used for everything: the SSH deploy login, the owner of
+`/opt/flatholmgulls`, and the `User=` the systemd services run as. You do **not** hardcode it —
+the `.service` files use a `${DEPLOY_USER}` placeholder that the deploy fills in from the
+`SSH_USER` GitHub secret, so the service always runs as whoever you deploy as.
+
+## One-time server setup
+
+Run these once on the server (as root / with sudo).
+
+1. **Create the app directory** (owned by the deploy/service user `eneko`)
+
+   ```bash
+   sudo mkdir -p /opt/flatholmgulls/photos
+   sudo chown -R "$SSH_USER":"$SSH_USER" /opt/flatholmgulls   # your deploy user
+   ```
+
+2. **MySQL** — create the database and a user (localhost only)
+
+   ```sql
+   CREATE DATABASE flatholmgulls CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+   CREATE USER 'flatholm'@'localhost' IDENTIFIED BY 'a-strong-password';
+   GRANT ALL PRIVILEGES ON flatholmgulls.* TO 'flatholm'@'localhost';
+   FLUSH PRIVILEGES;
+   ```
+
+3. **Secrets** — create `/opt/flatholmgulls/api.env`
+
+   Copy `deploy/api.env.example`, fill in the real values, then:
+
+   ```bash
+   sudo cp api.env.example /opt/flatholmgulls/api.env
+   sudo chown "$SSH_USER":"$SSH_USER" /opt/flatholmgulls/api.env
+   sudo chmod 600 /opt/flatholmgulls/api.env
+   ```
+
+4. **The deploy SSH user + sudoers**
+
+   The workflow logs in as `SSH_USER` and **installs the systemd units itself** on every
+   deploy (rendering `${DEPLOY_USER}` from `SSH_USER`), so you don't copy them by hand.
+   That user must own `/opt/flatholmgulls` and have passwordless sudo for the specific
+   commands the deploy runs.
+
+   Make it own the app dir (replace `SSH_USER` with your actual user):
+
+   ```bash
+   sudo chown -R "$SSH_USER":"$SSH_USER" /opt/flatholmgulls
+   ```
+
+   Add a sudoers rule (`sudo visudo -f /etc/sudoers.d/flatholmgulls`):
+
+   ```
+   <SSH_USER> ALL=(root) NOPASSWD: \
+     /usr/bin/tee /etc/systemd/system/flatholmgulls-api.service, \
+     /usr/bin/tee /etc/systemd/system/flatholmgulls-migrate.service, \
+     /usr/bin/systemctl daemon-reload, \
+     /usr/bin/systemctl enable flatholmgulls-api, \
+     /usr/bin/systemctl start flatholmgulls-api, \
+     /usr/bin/systemctl stop flatholmgulls-api, \
+     /usr/bin/systemctl start flatholmgulls-migrate
+   ```
+
+   The very first deploy installs the units, runs the migrations and starts the API — no
+   manual `systemctl` needed.
+
+5. **Reverse proxy + TLS** (nginx example)
+
+   ```nginx
+   server {
+     server_name api.your-domain;
+     location / {
+       proxy_pass http://127.0.0.1:5000;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+     }
+   }
+   ```
+
+   Then `certbot --nginx -d api.your-domain` for HTTPS. The `X-Forwarded-For`
+   header is what makes visitor IP tracking work behind the proxy.
+
+## GitHub repository secrets
+
+Add these under **Settings → Secrets and variables → Actions**:
+
+| Secret     | Value                                             |
+|------------|---------------------------------------------------|
+| `SSH_HOST` | server hostname or IP                             |
+| `SSH_USER` | the deploy user                                   |
+| `SSH_KEY`  | private SSH key (the matching public key is in the server's `~/.ssh/authorized_keys`) |
+| `SSH_PORT` | SSH port (optional; defaults to 22)               |
+
+No app secrets (DB password, JWT key, API keys) live in GitHub — they stay in
+`/opt/flatholmgulls/api.env` on the server.
+
+## What each deploy does
+
+1. Build & publish the API and DbMigrator (self-contained `linux-x64`), plus the unit templates.
+2. `scp` the tarball to the server.
+3. `release.sh` on the server:
+   - installs/refreshes the systemd units, filling `${DEPLOY_USER}` from `SSH_USER`;
+   - runs `flatholmgulls-migrate` (DbUp) **while the old API is still up** — a failed
+     migration aborts the deploy without downtime;
+   - stops the API, swaps in the new binaries, starts the API.
+
+## Frontend (Vercel)
+
+Deploy the `frontend/` folder to Vercel:
+
+- **Root directory:** `frontend`
+- **Build command:** `pnpm build` · **Output:** `dist`
+- **Environment variable:** `VITE_API_URL=https://api.your-domain`
+
+Then add the Vercel URL to `Cors__AllowedOrigins__0` in `api.env` and restart the API
+so the browser is allowed to call it.
