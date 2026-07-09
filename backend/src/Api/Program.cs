@@ -93,6 +93,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapReferenceEndpoints();
 app.MapSightingEndpoints();
