@@ -9,7 +9,7 @@ WorkingDirectory=/opt/flatholmgulls/api
 ExecStart=/opt/flatholmgulls/api/Api
 EnvironmentFile=/opt/flatholmgulls/api.env
 Environment=ASPNETCORE_ENVIRONMENT=Production
-Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5090
 Restart=on-failure
 RestartSec=5
 

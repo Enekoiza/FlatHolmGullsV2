@@ -16,9 +16,9 @@ The **frontend is deployed separately to Vercel** (see the last section).
 └── api.env       # secrets, read by both the API and the migrator (NOT in git)
 ```
 
-- `flatholmgulls-api.service` — long-running Kestrel API bound to `127.0.0.1:5000`.
+- `flatholmgulls-api.service` — long-running Kestrel API bound to `127.0.0.1:5090`.
 - `flatholmgulls-migrate.service` — one-shot unit that runs DbUp using the same `api.env`.
-- A reverse proxy (nginx/Caddy) terminates TLS and forwards to `127.0.0.1:5000`.
+- A reverse proxy (nginx/Caddy) terminates TLS and forwards to `127.0.0.1:5090`.
 
 The same Linux user is used for everything: the SSH deploy login, the owner of
 `/opt/flatholmgulls`, and the `User=` the systemd services run as. You do **not** hardcode it —
@@ -84,22 +84,23 @@ Run these once on the server (as root / with sudo).
    The very first deploy installs the units, runs the migrations and starts the API — no
    manual `systemctl` needed.
 
-5. **Reverse proxy + TLS** (nginx example)
+5. **Reverse proxy (Caddy)**
 
-   ```nginx
-   server {
-     server_name api.your-domain;
-     location / {
-       proxy_pass http://127.0.0.1:5000;
-       proxy_set_header Host $host;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-       proxy_set_header X-Forwarded-Proto $scheme;
-     }
+   This server uses Caddy. Add a site to the `Caddyfile` (`/etc/caddy/Caddyfile`)
+   pointing the API subdomain at the app:
+
+   ```
+   api.flatholmgulls.com {
+       reverse_proxy 127.0.0.1:5090
    }
    ```
 
-   Then `certbot --nginx -d api.your-domain` for HTTPS. The `X-Forwarded-For`
-   header is what makes visitor IP tracking work behind the proxy.
+   Then `sudo systemctl reload caddy`. Caddy forwards `X-Forwarded-For`, which is what
+   makes visitor IP tracking work.
+
+   > Public exposure is via **Cloudflare Tunnel** (`cloudflared`), so TLS is handled by
+   > Cloudflare / Caddy — no certbot needed. Route `api.flatholmgulls.com` through the same
+   > tunnel your other apps use so it reaches Caddy.
 
 ## GitHub repository secrets
 
@@ -131,7 +132,9 @@ Deploy the `frontend/` folder to Vercel:
 
 - **Root directory:** `frontend`
 - **Build command:** `pnpm build` · **Output:** `dist`
-- **Environment variable:** `VITE_API_URL=https://api.your-domain`
+- **Environment variable:** `VITE_API_URL=https://api.flatholmgulls.com`
+- **Domains:** `flatholmgulls.com` + `www.flatholmgulls.com`
 
-Then add the Vercel URL to `Cors__AllowedOrigins__0` in `api.env` and restart the API
-so the browser is allowed to call it.
+The API subdomain `api.flatholmgulls.com` points (A record) at the server's public IP;
+the apex + `www` point at Vercel. Keep the frontend origins in `Cors__AllowedOrigins__*`
+(in `api.env`) in sync and restart the API after changing them.
