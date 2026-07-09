@@ -19,20 +19,23 @@ public sealed class EmailQueueProcessor : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var message in this.queue.Reader.ReadAllAsync(stoppingToken))
+        try
         {
-            try
+            await foreach (var message in this.queue.Reader.ReadAllAsync(stoppingToken))
             {
-                await this.sender.SendAsync(message, stoppingToken);
+                try
+                {
+                    await this.sender.SendAsync(message, stoppingToken);
+                }
+                catch (Exception exception)
+                {
+                    this.logger.LogWarning(exception, "Failed to send queued email to {To}.", message.To);
+                }
             }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception exception)
-            {
-                this.logger.LogWarning(exception, "Failed to send queued email to {To}.", message.To);
-            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal shutdown — the host is stopping.
         }
     }
 }
