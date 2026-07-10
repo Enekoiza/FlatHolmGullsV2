@@ -1,4 +1,5 @@
 import { SightingsMap } from '../components/SightingsMap';
+import { PageMeta } from '../components/PageMeta';
 
 const P = 'mb-4 text-[15px] leading-relaxed text-slate';
 const H2 = 'mb-3 font-serif text-[26px] font-semibold text-ink';
@@ -22,13 +23,27 @@ const TEAM_2025 = [
   'Tom Koszak',
 ];
 
-function Figure({ src, alt, caption }: { src?: string; alt: string; caption: string }) {
+function Figure({
+  src,
+  alt,
+  caption,
+  width,
+  height,
+}: {
+  src?: string;
+  alt: string;
+  caption: string;
+  width?: number;
+  height?: number;
+}) {
   return (
     <figure className="my-6">
       {src ? (
         <img
           src={src}
           alt={alt}
+          width={width}
+          height={height}
           loading="lazy"
           className="max-h-[540px] w-full rounded-xl border border-line object-cover shadow-[0_4px_16px_rgba(20,38,47,0.1)]"
         />
@@ -45,6 +60,11 @@ function Figure({ src, alt, caption }: { src?: string; alt: string; caption: str
 export function AboutPage() {
   return (
     <div>
+      <PageMeta
+        title="About the project"
+        description="Learn about the Flat Holm Island seabird ringing scheme in the Bristol Channel: nest counts, chick ringing, the volunteer team, and the colour-ringing project."
+        path="/about"
+      />
       <div className="mb-5">
         <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#7a6a4c]">
           The project
@@ -94,9 +114,11 @@ export function AboutPage() {
         </p>
 
         <Figure
-          src="/about/gull.jpeg"
+          src="/about/gull.webp"
           alt="Oldest Lesser black-backed gull of the Flat Holm colony"
           caption="Photo by Thijs Horst / Oldest Lesser black-backed gull of the Flat Holm Gull colony"
+          width={1200}
+          height={800}
         />
 
         <p className={P}>
@@ -127,7 +149,7 @@ export function AboutPage() {
           count the nests.
         </p>
 
-        <Figure src="/about/eggs.jpeg" alt="Collection of nests" caption="Collection of nests in 2024" />
+        <Figure src="/about/eggs.webp" alt="Collection of nests" caption="Collection of nests in 2024" width={1200} height={1200} />
 
         <h3 className={H3}>Chick ringing</h3>
 
@@ -155,7 +177,7 @@ export function AboutPage() {
 
         <h3 className={H3}>Ringing trip 2025</h3>
 
-        <Figure src="/about/group.jpeg" alt="Ringing team 2025" caption="Ringing team 2025" />
+        <Figure src="/about/group.webp" alt="Ringing team 2025" caption="Ringing team 2025" width={1200} height={900} />
 
         <p className={P}>
           At the heart of the project lies the brilliant volunteers and bird ringers, who without we
@@ -188,7 +210,13 @@ export function AboutPage() {
 
         <p className={P}>The information gathered, and what it helps us understand is worth it’s weight in gold.</p>
 
-        <Figure src="/about/wing.jpeg" alt="Adult Lesser black-backed gull wing" caption="Adult Lesser black-backed gull wing" />
+        <Figure
+          src="/about/wing.webp"
+          alt="Adult Lesser black-backed gull wing"
+          caption="Adult Lesser black-backed gull wing"
+          width={1200}
+          height={900}
+        />
 
         <h3 className={H3}>Wider regional context</h3>
 

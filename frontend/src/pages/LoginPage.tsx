@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { PageMeta } from '../components/PageMeta';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -37,6 +38,7 @@ export function LoginPage({
 
   return (
     <div className="mx-auto flex max-w-[440px] flex-col pt-6">
+      <PageMeta title="Admin sign in" path="/login" noindex />
       <div className="mb-5 text-center">
         <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#7a6a4c]">
           Restricted area

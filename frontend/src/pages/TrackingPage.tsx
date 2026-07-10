@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import * as api from '../services/api';
 import type { BirdRecordDto } from '../services/api';
+import { PageMeta } from '../components/PageMeta';
 import { BirdRecordPage } from './BirdRecordPage';
 
 type Mode = 'colour' | 'metal';
@@ -54,6 +55,11 @@ export function TrackingPage() {
 
   return (
     <div>
+      <PageMeta
+        title="Track a ring"
+        description="Look up a colour-ringed or metal-ringed Lesser Black-backed Gull from Flat Holm Island and see its full sighting history."
+        path="/tracking"
+      />
       <div className="mb-5">
         <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#7a6a4c]">
           Ring tracker
