@@ -47,7 +47,9 @@ Run these once on the server (as root / with sudo).
 
 3. **Secrets** — create `/opt/flatholmgulls/api.env`
 
-   Copy `deploy/api.env.example`, fill in the real values, then:
+   Copy `deploy/api.env.example`, fill in the real values (including
+   `Admin__UserName` / `Admin__Password` — the admin account is seeded on the
+   first start if it doesn't exist yet; log in with that username), then:
 
    ```bash
    sudo cp api.env.example /opt/flatholmgulls/api.env

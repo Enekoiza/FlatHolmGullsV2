@@ -85,6 +85,8 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 var app = builder.Build();
 
+await app.Services.SeedAdminAsync();
+
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 
