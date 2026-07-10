@@ -1,0 +1,44 @@
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { ADMIN_TABS } from '../data/adminTabs';
+import { AdminPage } from '../pages/AdminPage';
+import { PageMeta } from '../components/PageMeta';
+import type { AdminTab, RingColourOption } from '../types';
+import type { SightingRow } from '../services/api';
+
+interface AdminRouteProps {
+  signedIn: boolean;
+  ringColours: RingColourOption[];
+  onToggleColour: (name: string) => void;
+}
+
+export function AdminRoute({ signedIn, ringColours, onToggleColour }: AdminRouteProps) {
+  const { tab } = useParams();
+  const navigate = useNavigate();
+
+  if (!signedIn) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const validTab: AdminTab = ADMIN_TABS.some((t) => t.id === tab) ? (tab as AdminTab) : 'overview';
+  if (tab !== validTab) {
+    return <Navigate to={`/admin/${validTab}`} replace />;
+  }
+
+  const onOpenSighting = (row: SightingRow) => {
+    const ringParam = row.colourRingCode ?? row.metalRing ?? row.ring ?? '';
+    if (!ringParam) return;
+    navigate(`/bird/${encodeURIComponent(ringParam)}`, { state: { selectedSpotId: row.spotId } });
+  };
+
+  return (
+    <>
+      <PageMeta title={`Admin · ${validTab}`} path={`/admin/${validTab}`} noindex />
+      <AdminPage
+        tab={validTab}
+        onOpenSighting={onOpenSighting}
+        ringColours={ringColours}
+        onToggleColour={onToggleColour}
+      />
+    </>
+  );
+}

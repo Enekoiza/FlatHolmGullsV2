@@ -34,7 +34,6 @@ export interface FlatSighting extends Sighting {
   species: Species;
 }
 
-export type Page = 'record' | 'tracker' | 'admin' | 'login' | 'bird' | 'tracking' | 'about';
 export type AdminTab =
   | 'overview'
   | 'sightings'

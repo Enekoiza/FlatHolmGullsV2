@@ -1,17 +1,9 @@
-import type { AdminTab, Page } from '../types';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ADMIN_TABS } from '../data/adminTabs';
 import { LogoMark, SignOutIcon } from './icons';
 
 interface HeaderProps {
-  page: Page;
   signedIn: boolean;
-  adminTab: AdminTab;
-  onAdminTab: (t: AdminTab) => void;
-  onRecord: () => void;
-  onTracking: () => void;
-  onAbout: () => void;
-  onAdmin: () => void;
-  onLogin: () => void;
   onLogout: () => void;
 }
 
@@ -20,24 +12,14 @@ const NAV_OUTLINE =
 const RECORD_BTN =
   'cursor-pointer rounded-[9px] border border-rust bg-rust px-[18px] py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.32)]';
 
-export function Header({
-  page,
-  signedIn,
-  adminTab,
-  onAdminTab,
-  onRecord,
-  onTracking,
-  onAbout,
-  onAdmin,
-  onLogin,
-  onLogout,
-}: HeaderProps) {
-  const inAdmin = signedIn && page === 'admin';
+export function Header({ signedIn, onLogout }: HeaderProps) {
+  const location = useLocation();
+  const inAdmin = signedIn && location.pathname.startsWith('/admin');
 
   return (
     <header className="sticky top-0 z-[1200] flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button onClick={onRecord} className="flex cursor-pointer items-center gap-3 bg-transparent">
+        <Link to="/" className="flex cursor-pointer items-center gap-3 bg-transparent">
           <LogoMark />
           <span className="text-left leading-none">
             <span className="block font-serif text-xl font-semibold tracking-[0.01em] text-cream-2">
@@ -47,52 +29,48 @@ export function Header({
               Gull ringing · Bristol Channel
             </span>
           </span>
-        </button>
+        </Link>
 
         {inAdmin ? (
           <nav className="flex items-center gap-1 overflow-x-auto">
-            {ADMIN_TABS.map((t) => {
-              const active = adminTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => onAdminTab(t.id)}
-                  className={`cursor-pointer whitespace-nowrap rounded-[9px] px-3 py-2 text-[14px] ${
-                    active
+            {ADMIN_TABS.map((t) => (
+              <NavLink
+                key={t.id}
+                to={`/admin/${t.id}`}
+                className={({ isActive }) =>
+                  `cursor-pointer whitespace-nowrap rounded-[9px] px-3 py-2 text-[14px] ${
+                    isActive
                       ? 'bg-white/[0.09] font-semibold text-cream-2'
                       : 'font-medium text-[#8fb0b1] hover:text-cream-2'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
+                  }`
+                }
+              >
+                {t.label}
+              </NavLink>
+            ))}
           </nav>
         ) : (
           <>
-            <button onClick={onRecord} className={RECORD_BTN}>
+            <Link to="/" className={RECORD_BTN}>
               Record a sighting
-            </button>
+            </Link>
 
-            <button onClick={onTracking} className={NAV_OUTLINE}>
+            <Link to="/tracking" className={NAV_OUTLINE}>
               Tracking
-            </button>
+            </Link>
 
-            <button onClick={onAbout} className={NAV_OUTLINE}>
+            <Link to="/about" className={NAV_OUTLINE}>
               About
-            </button>
+            </Link>
           </>
         )}
       </div>
 
       {inAdmin ? (
         <div className="flex items-center gap-3.5">
-          <button
-            onClick={onRecord}
-            className="cursor-pointer rounded-[9px] border border-white/20 px-3.5 py-2 text-[13px] text-[#cfe0e0]"
-          >
+          <Link to="/" className="cursor-pointer rounded-[9px] border border-white/20 px-3.5 py-2 text-[13px] text-[#cfe0e0]">
             Visit public site
-          </button>
+          </Link>
           <button
             onClick={onLogout}
             className="flex cursor-pointer items-center gap-2 rounded-[9px] border border-white/20 px-[15px] py-[9px] text-[14px] font-medium text-[#cfe0e0]"
@@ -103,9 +81,9 @@ export function Header({
         </div>
       ) : signedIn ? (
         <nav className="flex items-center gap-2">
-          <button onClick={onAdmin} className={NAV_OUTLINE}>
+          <Link to="/admin/overview" className={NAV_OUTLINE}>
             Admin
-          </button>
+          </Link>
           <button onClick={onLogout} className={`${NAV_OUTLINE} flex items-center gap-2`}>
             <SignOutIcon />
             Logout
@@ -113,9 +91,9 @@ export function Header({
         </nav>
       ) : (
         <nav className="flex items-center gap-2">
-          <button onClick={onLogin} className={NAV_OUTLINE}>
+          <Link to="/login" className={NAV_OUTLINE}>
             Login
-          </button>
+          </Link>
         </nav>
       )}
     </header>
