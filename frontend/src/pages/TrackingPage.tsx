@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
-import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
-import { BirdRecordPage } from './BirdRecordPage';
 
 type Mode = 'colour' | 'metal';
 
@@ -13,11 +12,11 @@ const INPUT =
 const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
 
 export function TrackingPage() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>('colour');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [searching, setSearching] = useState(false);
-  const [record, setRecord] = useState<BirdRecordDto | null>(null);
 
   const pick = (next: Mode) => {
     setMode(next);
@@ -35,18 +34,19 @@ export function TrackingPage() {
     setSearching(true);
     setError('');
     try {
+      // Validate the ring exists before routing, so a typo stays on the form
+      // with a helpful message instead of landing on an empty bird page.
       const response = await api.lookupBird(
         mode === 'colour' ? { colourRingCode: code } : { metalRing: code },
       );
-      const bird = response.birds[0];
-      if (!bird) {
-        setRecord(null);
+      if (!response.birds[0]) {
         setError('No bird found for that ring.');
-      } else {
-        setRecord(bird);
+        return;
       }
+      // Route to the shareable, deep-linkable record page. /bird/:ring loads the
+      // bird from the URL alone, so the link can be copied and sent to anyone.
+      navigate(`/bird/${encodeURIComponent(code)}`);
     } catch (err) {
-      setRecord(null);
       setError(err instanceof Error ? err.message : 'Search failed. Please try again.');
     } finally {
       setSearching(false);
@@ -121,8 +121,6 @@ export function TrackingPage() {
         </div>
         {error && <div className={ERROR}>{error}</div>}
       </form>
-
-      {record && <BirdRecordPage record={record} newSpotId={null} />}
     </div>
   );
 }
