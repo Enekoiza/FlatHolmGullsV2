@@ -42,7 +42,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     <>
       <PageMeta
         title="Record a sighting"
-        description="Report a sighting of a colour-ringed Lesser Black-backed Gull from the Flat Holm Island ringing scheme in the Bristol Channel."
+        description="Report a sighting of a colour-ringed Lesser Black-backed Gull from the Flat Holm Ringing Group in the Bristol Channel."
         path="/"
       />
       <RecordPage onSubmit={submitSighting} colours={colours} />

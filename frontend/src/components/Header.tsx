@@ -26,7 +26,7 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
               Flat Holm Gulls
             </span>
             <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.16em] text-mist">
-              Gull ringing · Bristol Channel
+              Flat Holm Ringing Group
             </span>
           </span>
         </Link>

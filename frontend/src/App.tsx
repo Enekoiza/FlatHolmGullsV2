@@ -116,7 +116,7 @@ export function App() {
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 bg-navy px-[26px] py-[22px] text-[12.5px] text-mist">
-        <span>Flat Holm Gulls · Bristol Channel seabird ringing scheme</span>
+        <span>Flat Holm Gulls · Flat Holm Ringing Group</span>
       </footer>
     </div>
   );

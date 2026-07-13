@@ -62,7 +62,7 @@ export function AboutPage() {
     <div>
       <PageMeta
         title="About the project"
-        description="Learn about the Flat Holm Island seabird ringing scheme in the Bristol Channel: nest counts, chick ringing, the volunteer team, and the colour-ringing project."
+        description="Learn about the Flat Holm Ringing Group in the Bristol Channel: nest counts, chick ringing, the volunteer team, and the colour-ringing project."
         path="/about"
       />
       <div className="mb-5">
