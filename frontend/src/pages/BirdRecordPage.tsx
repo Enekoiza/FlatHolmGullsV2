@@ -134,7 +134,7 @@ export function BirdRecordPage({
           </div>
         </div>
         <div className="flex flex-wrap gap-[26px]">
-          <Stat label="Age" value={bird.age ?? '—'} />
+          <Stat label="Age when ringed" value={bird.age ?? '—'} />
           <Stat label="Ringed" value={bird.ringedDateDisplay ?? '—'} />
           <Stat label="Re-sightings" value={String(record.sightings.length)} />
           <Stat label="Furthest from Flat Holm" value={`${furthest} km`} accent />
