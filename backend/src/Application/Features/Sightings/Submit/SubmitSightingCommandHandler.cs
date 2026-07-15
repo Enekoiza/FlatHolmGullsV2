@@ -39,6 +39,7 @@ public sealed class SubmitSightingCommandHandler
         VerifySpecies(bird, request.Species);
 
         var isAlive = request.Status == SightingStatus.Alive;
+        VerifyNotAlreadyDead(bird, isAlive);
         bird.Alive = isAlive;
 
         var sightingUtc = DateTime.SpecifyKind(request.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
@@ -168,6 +169,21 @@ public sealed class SubmitSightingCommandHandler
             Address = email,
             Name = name,
         });
+    }
+
+    /// <summary>
+    /// Death is final: once a gull is recorded as dead it cannot be reported alive again.
+    /// A reused colour ring resolves to a newer <see cref="BirdBto"/> row, so this only
+    /// blocks resurrecting the same bird.
+    /// </summary>
+    private static void VerifyNotAlreadyDead(BirdBto bird, bool isAlive)
+    {
+        if (isAlive && !bird.Alive)
+        {
+            throw new SightingRuleException(
+                ErrorCodes.BirdMarkedDead,
+                "This gull was marked as dead and cannot be reported as alive.");
+        }
     }
 
     private static void VerifySpecies(BirdBto bird, GullSpecies selected)

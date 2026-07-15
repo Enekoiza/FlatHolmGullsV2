@@ -6,6 +6,8 @@ public static class ErrorCodes
 
     public const string SpeciesMismatch = "species_mismatch";
 
+    public const string BirdMarkedDead = "bird_marked_dead";
+
     public const string BirdNotFound = "bird_not_found";
 
     public const string ValidationFailed = "validation_failed";
