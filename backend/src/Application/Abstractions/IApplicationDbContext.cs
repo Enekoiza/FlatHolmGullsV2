@@ -19,5 +19,9 @@ public interface IApplicationDbContext
 
     DbSet<RingSubscriber> RingSubscribers { get; }
 
+    DbSet<Notification> Notifications { get; }
+
+    DbSet<NotificationRead> NotificationReads { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

@@ -1,5 +1,6 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ADMIN_TABS } from '../data/adminTabs';
+import { NotificationBell } from './NotificationBell';
 import { LogoMark, SignOutIcon } from './icons';
 
 interface HeaderProps {
@@ -71,6 +72,7 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
           <Link to="/" className="cursor-pointer rounded-[9px] border border-white/20 px-3.5 py-2 text-[13px] text-[#cfe0e0]">
             Visit public site
           </Link>
+          <NotificationBell />
           <button
             onClick={onLogout}
             className="flex cursor-pointer items-center gap-2 rounded-[9px] border border-white/20 px-[15px] py-[9px] text-[14px] font-medium text-[#cfe0e0]"
@@ -84,6 +86,7 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
           <Link to="/admin/overview" className={NAV_OUTLINE}>
             Admin
           </Link>
+          <NotificationBell />
           <button onClick={onLogout} className={`${NAV_OUTLINE} flex items-center gap-2`}>
             <SignOutIcon />
             Logout

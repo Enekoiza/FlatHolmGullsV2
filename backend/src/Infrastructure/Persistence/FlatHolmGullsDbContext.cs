@@ -23,6 +23,10 @@ public sealed class FlatHolmGullsDbContext(DbContextOptions<FlatHolmGullsDbConte
 
     public DbSet<RingSubscriber> RingSubscribers => Set<RingSubscriber>();
 
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<NotificationRead> NotificationReads => Set<NotificationRead>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)

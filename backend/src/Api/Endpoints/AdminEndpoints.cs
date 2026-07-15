@@ -1,13 +1,16 @@
 namespace Api.Endpoints;
 
 using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Application.Abstractions;
 using Application.Features.Admin;
 using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
+using Application.Features.Admin.Notifications;
 using MediatR;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 public static class AdminEndpoints
 {
@@ -58,6 +61,36 @@ public static class AdminEndpoints
             })
             .WithName("SetSubscriberActive")
             .WithSummary("Enable or disable a per-gull email subscription.")
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapGet("/notifications", async (ClaimsPrincipal user, ISender sender, CancellationToken ct) =>
+            {
+                var userId = UserId(user);
+                return userId is null
+                    ? Results.Unauthorized()
+                    : Results.Ok(await sender.Send(new NotificationsQuery(userId), ct));
+            })
+            .WithName("AdminNotifications")
+            .WithSummary("Notifications this admin has not read yet.")
+            .Produces<NotificationsResponse>();
+
+        group.MapPost("/notifications/read", async (
+                MarkNotificationsReadRequest body,
+                ClaimsPrincipal user,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                var userId = UserId(user);
+                if (userId is null)
+                {
+                    return Results.Unauthorized();
+                }
+
+                await sender.Send(new MarkNotificationsReadCommand(userId, body.Ids ?? []), ct);
+                return Results.NoContent();
+            })
+            .WithName("MarkNotificationsRead")
+            .WithSummary("Mark the given notifications as read for this admin; no ids marks all pending ones.")
             .Produces(StatusCodes.Status204NoContent);
 
         group.MapDelete("/observers/{email}", async (string email, ISender sender, CancellationToken ct) =>
@@ -166,6 +199,14 @@ public static class AdminEndpoints
 
         return new UTF8Encoding(true).GetBytes(builder.ToString());
     }
+
+    /// <summary>
+    /// The admin's Identity id. JwtBearer maps the token's "sub" claim onto
+    /// NameIdentifier by default, so fall back to the raw claim if that mapping is off.
+    /// </summary>
+    private static string? UserId(ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? user.FindFirstValue(JwtRegisteredClaimNames.Sub);
 
     private static string CsvField(string value)
     {

@@ -39,7 +39,9 @@ public sealed class SubmitSightingCommandHandler
         VerifySpecies(bird, request.Species);
 
         var isAlive = request.Status == SightingStatus.Alive;
-        VerifyNotAlreadyDead(bird, isAlive);
+        await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
+
+        var wasAlive = bird.Alive;
         bird.Alive = isAlive;
 
         var sightingUtc = DateTime.SpecifyKind(request.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
@@ -65,6 +67,22 @@ public sealed class SubmitSightingCommandHandler
         await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
 
         await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        // Only the alive -> dead transition is newsworthy; re-reporting a known
+        // dead gull is not. SpotId is only known once the spotlog is saved.
+        if (wasAlive && !isAlive)
+        {
+            this.dbContext.Notifications.Add(new Notification
+            {
+                Type = NotificationType.BirdReportedDead,
+                MetalRing = metalRing,
+                Ring = DisplayRing(bird),
+                SpotId = spotlog.SpotId,
+                CreatedTs = this.clock.UtcNow,
+            });
+
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
 
@@ -124,12 +142,7 @@ public sealed class SubmitSightingCommandHandler
             .Select(r => r.Email)
             .ToListAsync(cancellationToken);
 
-        var ring = string.Join(" ", new[] { bird.ColourRingColour, bird.ColourRingCode }
-            .Where(part => !string.IsNullOrWhiteSpace(part)));
-        if (string.IsNullOrWhiteSpace(ring))
-        {
-            ring = bird.MetalRing;
-        }
+        var ring = DisplayRing(bird);
 
         var subject = $"New sighting logged for gull {ring}";
         var html =
@@ -174,16 +187,39 @@ public sealed class SubmitSightingCommandHandler
     /// <summary>
     /// Death is final: once a gull is recorded as dead it cannot be reported alive again.
     /// A reused colour ring resolves to a newer <see cref="BirdBto"/> row, so this only
-    /// blocks resurrecting the same bird.
+    /// blocks resurrecting the same bird. The attempt is worth telling the admin about,
+    /// so it is saved before the request is rejected — at this point the change tracker
+    /// holds only the untouched bird, so this persists the notification and nothing else.
     /// </summary>
-    private static void VerifyNotAlreadyDead(BirdBto bird, bool isAlive)
+    private async Task VerifyNotAlreadyDeadAsync(BirdBto bird, bool isAlive, CancellationToken cancellationToken)
     {
-        if (isAlive && !bird.Alive)
+        if (!isAlive || bird.Alive)
         {
-            throw new SightingRuleException(
-                ErrorCodes.BirdMarkedDead,
-                "This gull was marked as dead and cannot be reported as alive.");
+            return;
         }
+
+        this.dbContext.Notifications.Add(new Notification
+        {
+            Type = NotificationType.DeadBirdReportedAlive,
+            MetalRing = bird.MetalRing,
+            Ring = DisplayRing(bird),
+            CreatedTs = this.clock.UtcNow,
+        });
+
+        await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        throw new SightingRuleException(
+            ErrorCodes.BirdMarkedDead,
+            "This gull was marked as dead and cannot be reported as alive.");
+    }
+
+    /// <summary>The colour ring if the bird has one, otherwise the metal ring.</summary>
+    private static string DisplayRing(BirdBto bird)
+    {
+        var ring = string.Join(" ", new[] { bird.ColourRingColour, bird.ColourRingCode }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
+
+        return string.IsNullOrWhiteSpace(ring) ? bird.MetalRing : ring;
     }
 
     private static void VerifySpecies(BirdBto bird, GullSpecies selected)

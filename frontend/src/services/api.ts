@@ -236,6 +236,37 @@ export async function getAdminOverview(): Promise<AdminOverview> {
   return await res.json();
 }
 
+export interface Notification {
+  id: number;
+  type: 'BirdReportedDead' | 'DeadBirdReportedAlive';
+  message: string;
+  ring: string | null;
+  metalRing: string | null;
+  spotId: number | null;
+  createdDisplay: string;
+}
+
+export interface NotificationsResponse {
+  notifications: Notification[];
+  total: number;
+}
+
+export async function getNotifications(): Promise<NotificationsResponse> {
+  const res = await fetch(`${API_BASE}/admin/notifications`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+/** Marks the given notifications as read. An empty list marks every pending one. */
+export async function markNotificationsRead(ids: number[] = []): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/notifications/read`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
 export interface SightingRow {
   spotId: number;
   ring: string | null;
