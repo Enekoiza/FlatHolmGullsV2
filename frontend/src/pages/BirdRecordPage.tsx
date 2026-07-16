@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import type { BirdRecordDto } from '../services/api';
+import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
 import { distFromHome, maskMetalRing } from '../utils';
 import { TrackerMap } from '../maps';
-import { CheckIcon, FileDownIcon } from '../components/icons';
+import { PhotoModal } from '../components/PhotoModal';
+import { CheckIcon, FileDownIcon, ImageIcon } from '../components/icons';
 
 interface Entry {
   id: string;
@@ -15,6 +16,8 @@ interface Entry {
   lon: number | null;
   place: string | null;
   isNew: boolean;
+  /** Only resightings can have photos — they are linked to a spotlog's SpotId. */
+  spotId: number | null;
 }
 
 export function BirdRecordPage({
@@ -40,6 +43,7 @@ export function BirdRecordPage({
         lon: s.longitude,
         place: s.placeName,
         isNew: newSpotId != null && s.spotId === newSpotId,
+        spotId: s.spotId,
       }))
       .sort((a, b) => b.dateIso.localeCompare(a.dateIso));
 
@@ -52,6 +56,7 @@ export function BirdRecordPage({
       lon: bird.longitude,
       place: bird.placeName,
       isNew: false,
+      spotId: null,
     };
 
     return [...resightings, original];
@@ -74,6 +79,22 @@ export function BirdRecordPage({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialSpotId != null ? `spot-${initialSpotId}` : null,
   );
+
+  const photosBySpotId = useMemo(() => {
+    const map = new Map<number, PhotoDto[]>();
+    for (const photo of record.photos) {
+      if (photo.spotId == null) continue;
+      const existing = map.get(photo.spotId);
+      if (existing) {
+        existing.push(photo);
+      } else {
+        map.set(photo.spotId, [photo]);
+      }
+    }
+    return map;
+  }, [record.photos]);
+
+  const [viewingPhotos, setViewingPhotos] = useState<PhotoDto[] | null>(null);
 
   const dot = '#2f7d8f';
 
@@ -179,10 +200,19 @@ export function BirdRecordPage({
             {entries.map((e) => {
               const selected = e.id === selectedId;
               const hasCoords = e.lat != null && e.lon != null;
+              const photos = e.spotId != null ? photosBySpotId.get(e.spotId) : undefined;
               return (
-                <button
+                <div
                   key={e.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => selectEntry(e.id)}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Enter' || ev.key === ' ') {
+                      ev.preventDefault();
+                      selectEntry(e.id);
+                    }
+                  }}
                   className={`block w-full cursor-pointer rounded-xl border p-[13px_15px] text-left transition-all ${
                     selected
                       ? 'border-rust bg-[#fff6f2] shadow-[0_5px_16px_rgba(216,69,42,0.15)]'
@@ -218,12 +248,26 @@ export function BirdRecordPage({
                       </span>
                     )}
                   </div>
-                </button>
+                  {photos && photos.length > 0 && (
+                    <button
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setViewingPhotos(photos);
+                      }}
+                      className="mt-2.5 flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-teal bg-white px-2.5 py-1.5 text-[12px] font-semibold text-teal"
+                    >
+                      <ImageIcon width={14} height={14} />
+                      {photos.length > 1 ? `View photos (${photos.length})` : 'View photo'}
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
         </div>
       </div>
+
+      {viewingPhotos && <PhotoModal photos={viewingPhotos} onClose={() => setViewingPhotos(null)} />}
     </div>
   );
 }

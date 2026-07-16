@@ -136,5 +136,5 @@ public sealed class LookupBirdQueryHandler
         s.GridRef,
         s.Age);
 
-    private static PhotoDto MapPhoto(Photo p) => new(p.Id, p.PhotoName, $"/photos/{Uri.EscapeDataString(p.PhotoName)}");
+    private static PhotoDto MapPhoto(Photo p) => new(p.Id, p.PhotoName, $"/photos/{Uri.EscapeDataString(p.PhotoName)}", p.SpotId);
 }

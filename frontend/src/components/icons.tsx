@@ -52,6 +52,13 @@ export const BellIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" {...base} strokeWidth={2} {...p}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+);
+
 export const ExternalIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg width="14" height="14" viewBox="0 0 24 24" {...base} {...p}>
     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />

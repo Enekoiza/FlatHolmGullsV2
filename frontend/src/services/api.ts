@@ -164,6 +164,12 @@ export interface PhotoDto {
   id: number;
   photoName: string;
   url: string;
+  spotId: number | null;
+}
+
+/** Prefixes a photo's relative /photos/... URL with the API origin. */
+export function photoUrl(photo: PhotoDto): string {
+  return `${API_BASE}${photo.url}`;
 }
 
 export interface BirdRecordDto {
