@@ -9,7 +9,7 @@ public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSig
     {
         RuleFor(x => x.ColourRingCode)
             .NotEmpty().WithMessage("Please enter the colour ring code.")
-            .Matches("^[A-Za-z]:[A-Za-z][0-9][0-9]$")
+            .Matches("^[A-Za-z]:[A-Za-z0-9][0-9][0-9]$")
             .WithMessage("The format of the Colour Ring Code is not correct.");
 
         RuleFor(x => x.RingColour)

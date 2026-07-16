@@ -10,7 +10,7 @@ const INPUT =
   'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-[11px] text-[14px] text-ink outline-none focus:border-teal';
 const MONO_INPUT = `${INPUT} font-mono`;
 const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
-const RING_CODE_RE = /^[A-Za-z]:[A-Za-z][0-9][0-9]$/;
+const RING_CODE_RE = /^[A-Za-z]:[A-Za-z0-9][0-9][0-9]$/;
 
 export interface SubmitPayload {
   ring: string;
@@ -182,7 +182,7 @@ export function RecordPage({
                 </label>
                 {ringFormatInvalid && (
                   <div className="absolute bottom-full left-0 z-20 mb-2 w-max max-w-[260px] rounded-lg bg-navy px-3 py-2 text-[12.5px] font-medium text-cream-2 shadow-[0_6px_18px_rgba(6,20,26,0.35)]">
-                    Please follow a format similar to this: F:J64
+                    Please follow a format similar to this: F:J64 or F:645
                     <span className="absolute left-6 top-full -mt-[5px] h-2.5 w-2.5 rotate-45 bg-navy" />
                   </div>
                 )}
