@@ -96,7 +96,7 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
                 Latitude = Latitude,
                 Ts = ParseDate(Value(row, dateIndex)),
                 Age = ageIndex is null ? null : NullIfBlank(AgeDefiner.GetAge(Value(row, ageIndex))),
-                Specie = NullIfBlank(Value(row, speciesIndex)),
+                Specie = speciesIndex is null ? null : NullIfBlank(SpeciesDefiner.GetSpecies(Value(row, speciesIndex))),
             };
 
             ApplyColourRing(bird, Value(row, leftIndex), Value(row, rightIndex));
