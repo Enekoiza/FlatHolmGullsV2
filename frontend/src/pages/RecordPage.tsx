@@ -77,6 +77,15 @@ export function RecordPage({
     );
   }, []);
 
+  // `colours` starts as a hardcoded all-enabled list and is replaced once the real list loads
+  // from the server — if the form's selected colour isn't in that real list (e.g. an admin
+  // disabled it), the <select> would render with no matching <option> and show blank while
+  // still silently submitting the stale value. Reconcile onto a valid choice when that happens.
+  useEffect(() => {
+    if (colours.length === 0) return;
+    setForm((f) => (colours.includes(f.colour) ? f : { ...f, colour: colours.includes('Blue') ? 'Blue' : colours[0] }));
+  }, [colours]);
+
   const set = (k: keyof SightingForm) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const v = e.target.value;
     setForm((f) => ({ ...f, [k]: v }));
@@ -109,9 +118,10 @@ export function RecordPage({
     const next: Errors = {};
     if (!form.colour.trim()) next.colour = 'Please enter the ring colour.';
     if (!form.ring.trim()) next.ring = 'Please enter the ring code.';
+    else if (ringFormatInvalid) next.ring = 'Please follow a format similar to this: F:J64 or F:645.';
     if (!form.date) next.date = 'Please enter the date seen.';
     if (!hasPin) next.coords = 'Click the map to drop a pin on the location.';
-    if (Object.keys(next).length || ringFormatInvalid) {
+    if (Object.keys(next).length) {
       setErrors(next);
       if (!hasPin) alertMissingPin();
       return;
@@ -232,11 +242,24 @@ export function RecordPage({
             <div className="grid grid-cols-1 gap-[13px] sm:grid-cols-2">
               <div>
                 <label className={LABEL}>Observer name</label>
-                <input value={form.observer} onChange={set('observer')} placeholder="Your name" className={INPUT} />
+                <input
+                  value={form.observer}
+                  onChange={set('observer')}
+                  placeholder="Your name"
+                  maxLength={255}
+                  className={INPUT}
+                />
               </div>
               <div>
                 <label className={LABEL}>Email</label>
-                <input value={form.email} onChange={set('email')} placeholder="you@example.com" className={INPUT} />
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={set('email')}
+                  placeholder="you@example.com"
+                  maxLength={255}
+                  className={INPUT}
+                />
               </div>
             </div>
 
@@ -272,6 +295,7 @@ export function RecordPage({
                 value={form.notes}
                 onChange={set('notes')}
                 rows={3}
+                maxLength={2000}
                 placeholder="Plumage, behaviour, company, any injuries…"
                 className={`${INPUT} resize-y`}
               />
