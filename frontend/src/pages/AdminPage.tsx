@@ -15,7 +15,7 @@ import type {
   Subscriber,
   VisitorRow,
 } from '../services/api';
-import { FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
+import { CloseIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
 
 interface AdminPageProps {
   tab: AdminTab;
@@ -165,6 +165,24 @@ function PanelMessage({ children, error }: { children: ReactNode; error?: boolea
   );
 }
 
+/** A dismissible banner for a failed row action (delete/toggle/…) — shown
+ * above the table instead of replacing it, so one failed action doesn't
+ * hide data that already loaded successfully. */
+function ActionErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-4 py-2.5 text-[13.5px] text-[#9c3a24]">
+      <span>{message}</span>
+      <button
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        className="flex-none cursor-pointer rounded-full p-0.5 text-[#9c3a24] hover:bg-[#f3d9d0]"
+      >
+        <CloseIcon width={14} height={14} />
+      </button>
+    </div>
+  );
+}
+
 /* ---------------------------- Sightings ---------------------------- */
 
 function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => void | Promise<void> }) {
@@ -285,6 +303,7 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
 function Observers() {
   const [rows, setRows] = useState<Observer[] | null>(null);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
 
@@ -314,11 +333,12 @@ function Observers() {
     if (!email) return;
     if (!window.confirm(`Remove ${email} from the observers list?`)) return;
     setDeleting(email);
+    setActionError('');
     try {
       await api.deleteObserver(email);
       setRows((current) => (current ?? []).filter((o) => o.email !== email));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete the observer.');
+      setActionError(e instanceof Error ? e.message : 'Could not delete the observer.');
     } finally {
       setDeleting(null);
     }
@@ -334,6 +354,10 @@ function Observers() {
         </div>
         <CountBadge value={(rows ?? []).length} label="Observers" />
       </div>
+
+      {actionError && (
+        <ActionErrorBanner message={actionError} onDismiss={() => setActionError('')} />
+      )}
 
       {loading ? (
         <PanelMessage>Loading…</PanelMessage>
@@ -406,6 +430,7 @@ function Observers() {
 function Subscribers() {
   const [rows, setRows] = useState<Subscriber[] | null>(null);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
@@ -433,11 +458,12 @@ function Subscribers() {
 
   async function toggle(id: number, next: boolean) {
     setRows((current) => (current ?? []).map((s) => (s.id === id ? { ...s, isActive: next } : s)));
+    setActionError('');
     try {
       await api.setSubscriberActive(id, next);
     } catch (e) {
       setRows((current) => (current ?? []).map((s) => (s.id === id ? { ...s, isActive: !next } : s)));
-      setError(e instanceof Error ? e.message : 'Could not update the subscription.');
+      setActionError(e instanceof Error ? e.message : 'Could not update the subscription.');
     }
   }
 
@@ -470,6 +496,10 @@ function Subscribers() {
           <CountBadge value={all.length} label="Subscribers" />
         </div>
       </div>
+
+      {actionError && (
+        <ActionErrorBanner message={actionError} onDismiss={() => setActionError('')} />
+      )}
 
       {loading ? (
         <PanelMessage>Loading…</PanelMessage>
