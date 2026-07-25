@@ -96,7 +96,15 @@ export function downloadCsv(rows: FlatSighting[], filename = 'flat-holm-gulls.cs
   setTimeout(() => URL.revokeObjectURL(url), 500);
 }
 
-export const todayIso = (): string => new Date().toISOString().slice(0, 10);
+/** Today's date as yyyy-MM-dd in the browser's local timezone (not UTC — a UTC "today"
+ * falls on the wrong calendar day for part of every day east of UTC). */
+export const todayIso = (): string => {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 /**
  * Masks a metal ring by hiding the 3 middle digits with `*` and showing the rest,

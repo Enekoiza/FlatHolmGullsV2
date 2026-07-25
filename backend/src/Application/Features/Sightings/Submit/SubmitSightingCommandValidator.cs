@@ -24,7 +24,10 @@ public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSig
 
         RuleFor(x => x.Date)
             .NotEqual(default(DateOnly)).WithMessage("Please provide the date of the sighting.")
-            .Must(date => date <= DateOnly.FromDateTime(DateTime.UtcNow))
+            // Allow one extra day of slack: the client picks "today" in its own local
+            // timezone, which can already be tomorrow in UTC for observers east of UTC
+            // (this scheme gets sightings from across Europe and North Africa).
+            .Must(date => date <= DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
             .WithMessage("The date of the sighting cannot be in the future.");
 
         RuleFor(x => x.Latitude)
