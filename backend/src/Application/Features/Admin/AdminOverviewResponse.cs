@@ -5,4 +5,5 @@ public sealed record AdminOverviewResponse(
     int TotalSightings,
     int Observers,
     int DistinctVisitorsLastWeek,
+    int SightingsLast30Days,
     IReadOnlyList<RecentSightingDto> Recent);

@@ -29,6 +29,10 @@ public sealed class AdminOverviewQueryHandler : IRequestHandler<AdminOverviewQue
             .Distinct()
             .CountAsync(cancellationToken);
 
+        var monthAgo = this.clock.UtcNow.AddDays(-30);
+        var sightingsLast30Days = await this.dbContext.Spotlogs
+            .CountAsync(s => s.SubmissionTs >= monthAgo, cancellationToken);
+
         var recentRaw = await this.dbContext.Spotlogs.AsNoTracking()
             .OrderByDescending(s => s.SubmissionTs)
             .Take(8)
@@ -72,9 +76,11 @@ public sealed class AdminOverviewQueryHandler : IRequestHandler<AdminOverviewQue
 
         var recent = recentRaw.Select(r =>
         {
+            string? colourRingCode = null;
             string? ring = null;
             if (r.MetalRing != null && birdMap.TryGetValue(r.MetalRing, out var bird))
             {
+                colourRingCode = bird.ColourRingCode;
                 var colour = new[] { bird.ColourRingColour, bird.ColourRingCode }
                     .Where(part => !string.IsNullOrWhiteSpace(part));
                 ring = string.Join(" ", colour);
@@ -100,9 +106,11 @@ public sealed class AdminOverviewQueryHandler : IRequestHandler<AdminOverviewQue
                 r.Longitude,
                 r.PlaceName,
                 ring,
-                observer);
+                observer,
+                r.MetalRing,
+                colourRingCode);
         }).ToList();
 
-        return new(ringedGulls, totalSightings, observers, distinctVisitorsLastWeek, recent);
+        return new(ringedGulls, totalSightings, observers, distinctVisitorsLastWeek, sightingsLast30Days, recent);
     }
 }

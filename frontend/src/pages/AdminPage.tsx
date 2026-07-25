@@ -11,6 +11,7 @@ import type {
   ImportPreview,
   ImportResult,
   Observer,
+  SightingRef,
   SightingRow,
   Subscriber,
   VisitorRow,
@@ -19,7 +20,7 @@ import { CloseIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icon
 
 interface AdminPageProps {
   tab: AdminTab;
-  onOpenSighting: (row: SightingRow) => void | Promise<void>;
+  onOpenSighting: (row: SightingRef) => void | Promise<void>;
   ringColours: RingColourOption[];
   onToggleColour: (name: string) => void;
 }
@@ -34,7 +35,7 @@ export function AdminPage({
 }: AdminPageProps) {
   return (
     <div className="mx-auto max-w-[1320px] px-[22px] pb-12 pt-[26px]">
-      {tab === 'overview' && <Overview />}
+      {tab === 'overview' && <Overview onOpenSighting={onOpenSighting} />}
       {tab === 'sightings' && <Sightings onOpenSighting={onOpenSighting} />}
       {tab === 'observers' && <Observers />}
       {tab === 'subscribers' && <Subscribers />}
@@ -48,7 +49,7 @@ export function AdminPage({
 
 /* ---------------------------- Overview ---------------------------- */
 
-function Overview() {
+function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => void | Promise<void> }) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -89,6 +90,12 @@ function Overview() {
       sub: 'unique IPs in the last 7 days',
       color: 'text-teal-deep',
     },
+    {
+      label: 'Sightings this month',
+      value: data.sightingsLast30Days,
+      sub: 'reported in the last 30 days',
+      color: 'text-teal-deep',
+    },
   ];
 
   const points: AdminMapPoint[] = data.recent.map((r) => ({
@@ -125,24 +132,45 @@ function Overview() {
         <div className="min-w-0 flex-[1_1_340px] rounded-2xl border border-line bg-cream px-5 py-[18px]">
           <div className="mb-3 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">Recent activity</div>
           <div className="flex flex-col">
-            {data.recent.map((r) => (
-              <div key={r.spotId} className="flex items-center gap-3 border-b border-line-3 py-[11px]">
-                <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[9px] bg-[#eae0c8] text-center font-mono text-[11px] font-semibold leading-tight text-teal-deep">
-                  {r.ring ?? '—'}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-medium text-ink">{r.placeName ?? 'Unknown location'}</div>
-                  <div className="text-[12px] text-[#7a8688]">
-                    {r.ring && <span className="font-mono">{r.ring}</span>}
-                    {r.ring && r.observer ? ' · ' : ''}
-                    {r.observer}
+            {data.recent.map((r) => {
+              const clickable = Boolean(r.colourRingCode || r.metalRing || r.ring);
+              return (
+                <div
+                  key={r.spotId}
+                  role={clickable ? 'button' : undefined}
+                  tabIndex={clickable ? 0 : undefined}
+                  onClick={clickable ? () => onOpenSighting(r) : undefined}
+                  onKeyDown={
+                    clickable
+                      ? (ev) => {
+                          if (ev.key === 'Enter' || ev.key === ' ') {
+                            ev.preventDefault();
+                            onOpenSighting(r);
+                          }
+                        }
+                      : undefined
+                  }
+                  className={`flex items-center gap-3 border-b border-line-3 py-[11px] ${
+                    clickable ? 'cursor-pointer hover:bg-[#f7f1e4]' : ''
+                  }`}
+                >
+                  <div className="flex h-[38px] w-[38px] flex-none items-center justify-center rounded-[9px] bg-[#eae0c8] text-center font-mono text-[11px] font-semibold leading-tight text-teal-deep">
+                    {r.ring ?? '—'}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-medium text-ink">{r.placeName ?? 'Unknown location'}</div>
+                    <div className="text-[12px] text-[#7a8688]">
+                      {r.ring && <span className="font-mono">{r.ring}</span>}
+                      {r.ring && r.observer ? ' · ' : ''}
+                      {r.observer}
+                    </div>
+                  </div>
+                  <div className="flex-none text-right">
+                    <div className="font-mono text-[12.5px] text-slate">{r.dateDisplay}</div>
                   </div>
                 </div>
-                <div className="flex-none text-right">
-                  <div className="font-mono text-[12.5px] text-slate">{r.dateDisplay}</div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {data.recent.length === 0 && (
               <div className="py-3 text-[13px] text-sand">No sightings yet.</div>
             )}

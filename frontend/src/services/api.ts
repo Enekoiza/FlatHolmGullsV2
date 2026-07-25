@@ -214,13 +214,19 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export interface RecentSighting {
+/** Enough to resolve which bird a sighting belongs to and jump to its record page. */
+export interface SightingRef {
   spotId: number;
+  ring: string | null;
+  metalRing: string | null;
+  colourRingCode: string | null;
+}
+
+export interface RecentSighting extends SightingRef {
   dateDisplay: string;
   latitude: number;
   longitude: number;
   placeName: string | null;
-  ring: string | null;
   observer: string | null;
 }
 
@@ -229,6 +235,7 @@ export interface AdminOverview {
   totalSightings: number;
   observers: number;
   distinctVisitorsLastWeek: number;
+  sightingsLast30Days: number;
   recent: RecentSighting[];
 }
 
@@ -301,9 +308,7 @@ export async function markNotificationsRead(ids: number[] = []): Promise<void> {
   if (!res.ok) throw await authedError(res);
 }
 
-export interface SightingRow {
-  spotId: number;
-  ring: string | null;
+export interface SightingRow extends SightingRef {
   species: string | null;
   dateDisplay: string;
   sortKey: string;
@@ -311,8 +316,6 @@ export interface SightingRow {
   longitude: number;
   placeName: string | null;
   observer: string | null;
-  metalRing: string | null;
-  colourRingCode: string | null;
 }
 
 export async function getAdminSightings(): Promise<SightingRow[]> {

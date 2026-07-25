@@ -7,4 +7,6 @@ public sealed record RecentSightingDto(
     decimal Longitude,
     string? PlaceName,
     string? Ring,
-    string? Observer);
+    string? Observer,
+    string? MetalRing,
+    string? ColourRingCode);

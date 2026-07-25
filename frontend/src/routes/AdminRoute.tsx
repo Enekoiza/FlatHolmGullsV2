@@ -3,7 +3,7 @@ import { ADMIN_TABS } from '../data/adminTabs';
 import { AdminPage } from '../pages/AdminPage';
 import { PageMeta } from '../components/PageMeta';
 import type { AdminTab, RingColourOption } from '../types';
-import type { SightingRow } from '../services/api';
+import type { SightingRef } from '../services/api';
 
 interface AdminRouteProps {
   signedIn: boolean;
@@ -24,7 +24,7 @@ export function AdminRoute({ signedIn, ringColours, onToggleColour }: AdminRoute
     return <Navigate to={`/admin/${validTab}`} replace />;
   }
 
-  const onOpenSighting = (row: SightingRow) => {
+  const onOpenSighting = (row: SightingRef) => {
     const ringParam = row.colourRingCode ?? row.metalRing ?? row.ring ?? '';
     if (!ringParam) return;
     navigate(`/bird/${encodeURIComponent(ringParam)}`, { state: { selectedSpotId: row.spotId } });
