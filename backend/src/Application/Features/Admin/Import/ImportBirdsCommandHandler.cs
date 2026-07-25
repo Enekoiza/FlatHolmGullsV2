@@ -73,17 +73,26 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
             var row = data.Rows[r];
             var rowNumber = r + 2;
 
-            var metalRing = Value(row, metalRingIndex);
+            var metalRing = Value(row, metalRingIndex).Trim();
             if (string.IsNullOrWhiteSpace(metalRing))
             {
+                errors.Add(new ImportRowError(rowNumber, "The metal ring is blank."));
                 skipped++;
                 continue;
             }
 
             if (existingRings.Contains(metalRing) || !seen.Add(metalRing))
             {
+                errors.Add(new ImportRowError(rowNumber, $"Metal ring '{metalRing}' already exists or is duplicated in this file."));
                 skipped++;
                 continue;
+            }
+
+            var rawDate = Value(row, dateIndex);
+            var parsedDate = ParseDate(rawDate);
+            if (dateIndex is not null && !string.IsNullOrWhiteSpace(rawDate) && parsedDate is null)
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Could not parse date '{rawDate}'; the ringing date was left blank."));
             }
 
             var bird = new BirdBto
@@ -94,7 +103,7 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
                 PlaceName = Place,
                 Longitude = Longitude,
                 Latitude = Latitude,
-                Ts = ParseDate(Value(row, dateIndex)),
+                Ts = parsedDate,
                 Age = ageIndex is null ? null : NullIfBlank(AgeDefiner.GetAge(Value(row, ageIndex))),
                 Specie = speciesIndex is null ? null : NullIfBlank(SpeciesDefiner.GetSpecies(Value(row, speciesIndex))),
             };
