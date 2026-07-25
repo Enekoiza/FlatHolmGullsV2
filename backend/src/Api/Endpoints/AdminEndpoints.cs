@@ -210,6 +210,14 @@ public static class AdminEndpoints
 
     private static string CsvField(string value)
     {
+        // Neutralise formula-leading characters (=, +, -, @, tab, CR) so a value like
+        // "=cmd|'/c calc'!A1" can't be interpreted as a formula when the CSV is opened in
+        // Excel/Sheets — this data can originate from an anonymous public sighting submission.
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+        {
+            value = "'" + value;
+        }
+
         if (value.Contains('"') || value.Contains(',') || value.Contains('\n') || value.Contains('\r'))
         {
             return $"\"{value.Replace("\"", "\"\"")}\"";
