@@ -1,0 +1,38 @@
+namespace Api.IntegrationTests.Fakes;
+
+using System.Collections.Concurrent;
+using Application.Abstractions;
+
+/// <summary>Replaces disk-backed photo storage with an in-memory dictionary.</summary>
+public sealed class InMemoryPhotoStorage : IPhotoStorage
+{
+    private readonly ConcurrentDictionary<string, PhotoContent> photos = new();
+    private int callCount;
+
+    /// <summary>1-based call number of SaveAsync that should throw, to simulate storage failing partway through a submission. Null (default) never fails.</summary>
+    public int? FailOnCall { get; set; }
+
+    public Task<string> SaveAsync(PhotoContent photo, CancellationToken cancellationToken)
+    {
+        var call = Interlocked.Increment(ref this.callCount);
+        if (this.FailOnCall == call)
+        {
+            throw new IOException($"Simulated storage failure on call #{call}.");
+        }
+
+        var storedName = $"{Guid.NewGuid():N}_{photo.OriginalFileName}";
+        this.photos[storedName] = photo;
+        return Task.FromResult(storedName);
+    }
+
+    public Task<StoredPhoto?> OpenAsync(string fileName, CancellationToken cancellationToken)
+    {
+        if (!this.photos.TryGetValue(fileName, out var photo))
+        {
+            return Task.FromResult<StoredPhoto?>(null);
+        }
+
+        Stream stream = new MemoryStream(photo.Content);
+        return Task.FromResult<StoredPhoto?>(new StoredPhoto(stream, photo.ContentType, photo.OriginalFileName));
+    }
+}

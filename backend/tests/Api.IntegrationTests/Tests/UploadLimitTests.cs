@@ -1,0 +1,76 @@
+namespace Api.IntegrationTests.Tests;
+
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Api.IntegrationTests.Harness;
+using Api.IntegrationTests.Support;
+using Shouldly;
+using Xunit;
+
+/// <summary>
+/// The test factory sets Upload:MaxFileCount=3 / MaxFileSizeBytes=2000, so the multipart body
+/// length limit (FormOptions, kept in sync with Kestrel's MaxRequestBodySize in Program.cs) is
+/// (3+1)*2000 = 8000 bytes — small enough to exceed without megabytes of test data.
+/// </summary>
+public sealed class UploadLimitTests : IntegrationTestBase
+{
+    public UploadLimitTests(FlatHolmGullsWebAppFactory factory) : base(factory)
+    {
+    }
+
+    [Fact]
+    public async Task A_multipart_body_exceeding_the_configured_limit_returns_400_not_500()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJUPLOAD1", "F:U01", "Orange"));
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent("F:U01"), "ColourRingCode" },
+            { new StringContent("Orange"), "RingColour" },
+            { new StringContent("Alive"), "Status" },
+            { new StringContent("HerringGull"), "Species" },
+            { new StringContent("2026-01-10"), "Date" },
+            { new StringContent("51.38"), "Latitude" },
+            { new StringContent("-3.13"), "Longitude" },
+        };
+
+        // One oversized photo — well past the 8000-byte multipart limit configured above.
+        var oversizedPhoto = new byte[20_000];
+        byte[] jpegMagic = [0xFF, 0xD8, 0xFF, 0xE0];
+        Array.Copy(jpegMagic, oversizedPhoto, jpegMagic.Length);
+        var photoContent = new ByteArrayContent(oversizedPhoto);
+        photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(photoContent, "Photos", "big.jpg");
+
+        var response = await client.PostAsync("/sightings", form);
+
+        // The multipart form-body limit is what actually fires here (MultipartReader throws
+        // InvalidDataException, not the transport-level BadHttpRequestException a real Kestrel
+        // listener would raise for an oversized connection — TestServer has no real socket to
+        // enforce that against). Either way, this must be a handled 400, never a bare 500.
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("malformed_request");
+    }
+
+    [Fact]
+    public async Task Uploading_an_unsupported_file_type_for_import_returns_400_not_500()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent("not a spreadsheet"u8.ToArray());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(fileContent, "file", "birds.xls");
+
+        var response = await client.PostAsync("/admin/import/preview", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+}

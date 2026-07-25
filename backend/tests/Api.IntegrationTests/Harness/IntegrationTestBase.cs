@@ -1,0 +1,66 @@
+namespace Api.IntegrationTests.Harness;
+
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Api.Endpoints;
+using Application.Features.Auth.Login;
+using Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+[Collection(IntegrationCollection.Name)]
+public abstract class IntegrationTestBase : IAsyncLifetime
+{
+    protected readonly FlatHolmGullsWebAppFactory Factory;
+
+    protected IntegrationTestBase(FlatHolmGullsWebAppFactory factory)
+    {
+        this.Factory = factory;
+    }
+
+    /// <summary>Runs before every test method — xunit creates a fresh instance of the test class each time.</summary>
+    public async ValueTask InitializeAsync()
+    {
+        await this.Factory.ResetAsync();
+
+        // The factory (and its fakes) is shared across every test in the collection, so state
+        // one test leaves behind — a moved clock, captured emails — must not leak into the next.
+        // The baseline is real time, not an arbitrary fixed date: JWTs are minted using this
+        // same clock, and a token born in the past would already be expired by the time the
+        // real JWT-bearer middleware checks it against actual wall-clock time. Truncated to
+        // whole seconds because `datetime` columns (e.g. spotlog.SubmissionTs) have no
+        // fractional-second precision — an untruncated value would round-trip through MySQL
+        // as slightly smaller than what a test compares it against, breaking boundary checks.
+        var now = DateTime.UtcNow;
+        this.Factory.Clock.UtcNow = new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+        this.Factory.EmailSender.Sent.Clear();
+        this.Factory.EmailQueue.Enqueued.Clear();
+        this.Factory.PhotoStorage.FailOnCall = null;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    protected HttpClient CreateClient() => this.Factory.CreateClient();
+
+    protected async Task<HttpClient> CreateAuthenticatedClientAsync()
+    {
+        var client = this.CreateClient();
+        var login = await client.PostAsJsonAsync(
+            "/auth/login",
+            new LoginRequest(FlatHolmGullsWebAppFactory.AdminUserName, FlatHolmGullsWebAppFactory.AdminPassword));
+        login.EnsureSuccessStatusCode();
+
+        var response = await login.Content.ReadFromJsonAsync<LoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", response!.AccessToken);
+        return client;
+    }
+
+    /// <summary>Runs <paramref name="action"/> against a fresh scoped <see cref="FlatHolmGullsDbContext"/> and saves.</summary>
+    protected async Task SeedAsync(Func<FlatHolmGullsDbContext, Task> action)
+    {
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        await action(dbContext);
+        await dbContext.SaveChangesAsync();
+    }
+}
