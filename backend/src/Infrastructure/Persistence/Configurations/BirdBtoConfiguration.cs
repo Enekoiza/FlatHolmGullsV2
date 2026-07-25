@@ -22,7 +22,7 @@ public sealed class BirdBtoConfiguration : IEntityTypeConfiguration<BirdBto>
         builder.Property(b => b.Longitude).HasColumnName("Longitude").HasColumnType("decimal(22,20)");
         builder.Property(b => b.Latitude).HasColumnName("Latitude").HasColumnType("decimal(22,20)");
         builder.Property(b => b.GridRef).HasColumnName("GridRef").HasColumnType("varchar(20)");
-        builder.Property(b => b.PlaceName).HasColumnName("PlaceName").HasColumnType("varchar(80)");
+        builder.Property(b => b.PlaceName).HasColumnName("PlaceName").HasColumnType("varchar(255)");
         builder.Property(b => b.Ts).HasColumnName("Ts").HasColumnType("datetime");
     }
 }

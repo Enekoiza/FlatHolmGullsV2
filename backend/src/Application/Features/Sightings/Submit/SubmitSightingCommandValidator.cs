@@ -42,7 +42,12 @@ public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSig
 
         RuleFor(x => x.Email)
             .EmailAddress().WithMessage("Please enter a valid email address.")
+            .MaximumLength(255).WithMessage("The email must be 255 characters or fewer.")
             .When(x => !string.IsNullOrWhiteSpace(x.Email));
+
+        RuleFor(x => x.ObserverName)
+            .MaximumLength(255).WithMessage("The observer name must be 255 characters or fewer.")
+            .When(x => x.ObserverName is not null);
 
         RuleFor(x => x.Photos)
             .NotNull()

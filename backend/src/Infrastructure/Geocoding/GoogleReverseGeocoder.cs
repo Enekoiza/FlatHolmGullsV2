@@ -8,6 +8,10 @@ using Microsoft.Extensions.Options;
 
 public sealed class GoogleReverseGeocoder : IReverseGeocoder
 {
+    // birdbto.PlaceName is varchar(255); clamp defensively so an unusually long
+    // formatted address can never fail the save (spotlog.PlaceName is a text column).
+    private const int MaxPlaceNameLength = 255;
+
     private static readonly string[] LocalityTypes =
     [
         "postal_town",
@@ -51,7 +55,11 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            return this.ReadPlaceName(document.RootElement);
+            var placeName = this.ReadPlaceName(document.RootElement);
+
+            return placeName is { Length: > MaxPlaceNameLength }
+                ? placeName[..MaxPlaceNameLength]
+                : placeName;
         }
         catch (Exception exception)
         {

@@ -16,7 +16,7 @@ public sealed class SpotlogConfiguration : IEntityTypeConfiguration<Spotlog>
         builder.Property(s => s.SubmissionTs).HasColumnName("SubmissionTs").HasColumnType("datetime");
         builder.Property(s => s.Longitude).HasColumnName("Longitude").HasColumnType("decimal(22,20)");
         builder.Property(s => s.Latitude).HasColumnName("Latitude").HasColumnType("decimal(22,20)");
-        builder.Property(s => s.Email).HasColumnName("Email").HasColumnType("varchar(50)");
+        builder.Property(s => s.Email).HasColumnName("Email").HasColumnType("varchar(255)");
         builder.Property(s => s.GridRef).HasColumnName("GridRef").HasColumnType("varchar(20)");
         builder.Property(s => s.PlaceName).HasColumnName("PlaceName").HasColumnType("text");
         builder.Property(s => s.Age).HasColumnName("Age").HasColumnType("varchar(50)");
