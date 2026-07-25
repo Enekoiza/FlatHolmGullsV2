@@ -85,11 +85,21 @@ builder.Services.AddCors(options => options.AddPolicy(corsPolicy, policy =>
 
 builder.Services.AddRateLimiting(builder.Configuration);
 
+var maxFileCount = builder.Configuration.GetValue("Upload:MaxFileCount", 5);
+var maxFileSize = builder.Configuration.GetValue<long>("Upload:MaxFileSizeBytes", 5 * 1024 * 1024);
+var maxMultipartBodySize = (maxFileCount + 1) * maxFileSize;
+
 builder.Services.Configure<FormOptions>(options =>
 {
-    var maxFileCount = builder.Configuration.GetValue("Upload:MaxFileCount", 5);
-    var maxFileSize = builder.Configuration.GetValue<long>("Upload:MaxFileSizeBytes", 5 * 1024 * 1024);
-    options.MultipartBodyLengthLimit = (maxFileCount + 1) * maxFileSize;
+    options.MultipartBodyLengthLimit = maxMultipartBodySize;
+});
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    // Kestrel's own default (30 MB) sat below the multipart limit above (5 files x 5MB + 1 =
+    // ~31.4 MB), so it was rejecting large-but-valid uploads before FluentValidation's
+    // friendlier "photo too large" message ever ran. Keep the two in sync.
+    options.Limits.MaxRequestBodySize = maxMultipartBodySize;
 });
 
 builder.Services.AddProblemDetails();

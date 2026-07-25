@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Shared.Errors;
+using System.Text.Json;
 
 public sealed class GlobalExceptionHandler : IExceptionHandler
 {
@@ -86,6 +87,31 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 ErrorCodes.InvalidCredentials,
                 "Authentication failed.",
                 invalid.Message,
+                null),
+
+            // Kestrel throws this (with its own StatusCode, usually 413) when a request body
+            // exceeds MaxRequestBodySize, or for other malformed-request conditions it detects
+            // before routing. Without this case it falls through to the generic 500 below,
+            // which hides "your upload is too big" behind "something went wrong".
+            BadHttpRequestException badRequest => (
+                badRequest.StatusCode,
+                badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+                    ? ErrorCodes.RequestTooLarge
+                    : ErrorCodes.MalformedRequest,
+                badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+                    ? "The request is too large."
+                    : "The request could not be processed.",
+                badRequest.Message,
+                null),
+
+            // Malformed multipart bodies, unreadable/corrupt uploaded spreadsheets, or invalid
+            // JSON in a form field (e.g. the import column mapping) are all client input
+            // problems, not server bugs.
+            InvalidDataException or JsonException or NotSupportedException => (
+                StatusCodes.Status400BadRequest,
+                ErrorCodes.MalformedRequest,
+                "The request could not be processed.",
+                "The uploaded file or form data could not be read. Please check the file and try again.",
                 null),
 
             _ => (

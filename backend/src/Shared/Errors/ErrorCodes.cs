@@ -14,5 +14,9 @@ public static class ErrorCodes
 
     public const string InvalidCredentials = "invalid_credentials";
 
+    public const string RequestTooLarge = "request_too_large";
+
+    public const string MalformedRequest = "malformed_request";
+
     public const string Unexpected = "unexpected_error";
 }
