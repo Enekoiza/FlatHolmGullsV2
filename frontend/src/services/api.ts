@@ -22,8 +22,36 @@ export class ApiError extends Error {
   }
 }
 
-let token: string | null = localStorage.getItem(TOKEN_KEY);
-let expiryUtc: string | null = localStorage.getItem(EXPIRY_KEY);
+// localStorage can throw (Safari private browsing, cookies/storage blocked, some
+// embedded webviews) — and this module is on the app's entry import path, so an
+// unguarded throw here blanks the whole SPA for every visitor, not just admins.
+// Fall back to session-only (in-memory) auth when storage is unavailable.
+function safeGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignored — token/expiry stay in the in-memory variables for this session.
+  }
+}
+
+function safeRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignored — see safeSet.
+  }
+}
+
+let token: string | null = safeGet(TOKEN_KEY);
+let expiryUtc: string | null = safeGet(EXPIRY_KEY);
 
 export function getToken(): string | null {
   return token;
@@ -33,14 +61,14 @@ function setToken(value: string | null, expiresAtUtc: string | null = null): voi
   token = value;
   expiryUtc = expiresAtUtc;
   if (value) {
-    localStorage.setItem(TOKEN_KEY, value);
+    safeSet(TOKEN_KEY, value);
   } else {
-    localStorage.removeItem(TOKEN_KEY);
+    safeRemove(TOKEN_KEY);
   }
   if (expiresAtUtc) {
-    localStorage.setItem(EXPIRY_KEY, expiresAtUtc);
+    safeSet(EXPIRY_KEY, expiresAtUtc);
   } else {
-    localStorage.removeItem(EXPIRY_KEY);
+    safeRemove(EXPIRY_KEY);
   }
 }
 
