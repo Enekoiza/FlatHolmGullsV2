@@ -10,11 +10,16 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  // A 60s poll can still be in flight when the admin marks something read; if it resolves
+  // afterwards it would otherwise overwrite the optimistic removal and resurrect the item.
+  // Track ids we've locally marked read so any poll response is filtered against them too.
+  const pendingReadIdsRef = useRef<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     try {
       const res = await api.getNotifications();
-      setItems(res.notifications);
+      const pending = pendingReadIdsRef.current;
+      setItems(pending.size === 0 ? res.notifications : res.notifications.filter((n) => !pending.has(n.id)));
     } catch {
       // A failed poll is not worth interrupting the admin for; the next one may work.
     }
@@ -38,14 +43,21 @@ export function NotificationBell() {
 
   const markRead = async (ids: number[]) => {
     setBusy(true);
-    const previous = items;
-    // Drop them straight away so the panel feels instant, and restore on failure.
-    setItems((current) => current.filter((n) => !ids.includes(n.id)));
+    ids.forEach((id) => pendingReadIdsRef.current.add(id));
+    let removed: Notification[] = [];
+    // Drop them straight away so the panel feels instant, and restore on failure. Reading off
+    // the latest state via the functional updater (not a render-time snapshot) means a poll
+    // that lands in between isn't silently discarded if this later fails and has to roll back.
+    setItems((current) => {
+      removed = current.filter((n) => ids.includes(n.id));
+      return current.filter((n) => !ids.includes(n.id));
+    });
     try {
       await api.markNotificationsRead(ids);
     } catch {
-      setItems(previous);
+      setItems((current) => [...current, ...removed]);
     } finally {
+      ids.forEach((id) => pendingReadIdsRef.current.delete(id));
       setBusy(false);
     }
   };
