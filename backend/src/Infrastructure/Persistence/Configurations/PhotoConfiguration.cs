@@ -15,5 +15,7 @@ public sealed class PhotoConfiguration : IEntityTypeConfiguration<Photo>
         builder.Property(p => p.PhotoName).HasColumnName("PhotoName").HasColumnType("varchar(255)");
         builder.Property(p => p.MetalRing).HasColumnName("MetalRing").HasColumnType("varchar(255)");
         builder.Property(p => p.SpotId).HasColumnName("SpotId").HasColumnType("int");
+
+        builder.HasIndex(p => p.MetalRing).HasDatabaseName("IX_Photo_MetalRing");
     }
 }

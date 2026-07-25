@@ -20,5 +20,8 @@ public sealed class VisitorConfiguration : IEntityTypeConfiguration<Visitor>
         builder.Property(v => v.IsDataSubmitted).HasColumnName("IsDataSubmitted");
         builder.Property(v => v.IsPhotoSubmitted).HasColumnName("IsPhotoSubmitted");
         builder.Property(v => v.IsEmailSubmitted).HasColumnName("IsEmailSubmitted");
+
+        builder.HasIndex(v => v.Ts).HasDatabaseName("IX_Visitor_Ts");
+        builder.HasIndex(v => new { v.Ip, v.Ts }).HasDatabaseName("IX_Visitor_Ip_Ts");
     }
 }
