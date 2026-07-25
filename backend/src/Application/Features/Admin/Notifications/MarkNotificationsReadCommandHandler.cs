@@ -45,6 +45,15 @@ public sealed class MarkNotificationsReadCommandHandler : IRequestHandler<MarkNo
             });
         }
 
-        await this.dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Two "mark as read" requests for the same admin raced on the (NotificationId,
+            // UserId) primary key — the poll-and-click overlap this composite key exists to
+            // prevent. Either way the notification ends up marked read, so this isn't an error.
+        }
     }
 }
