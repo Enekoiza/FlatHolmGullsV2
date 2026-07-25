@@ -2,6 +2,7 @@ namespace Api.Endpoints;
 
 using Application.Features.Auth.Login;
 using MediatR;
+using Microsoft.AspNetCore.RateLimiting;
 
 public static class AuthEndpoints
 {
@@ -15,6 +16,7 @@ public static class AuthEndpoints
                 return Results.Ok(response);
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.LoginPolicy)
             .WithName("Login")
             .WithSummary("Authenticate and receive a JWT bearer token.")
             .Produces<LoginResponse>()

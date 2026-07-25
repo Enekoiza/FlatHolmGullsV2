@@ -41,6 +41,17 @@ builder.Host.UseSerilog((context, services, configuration) =>
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+    // Number of proxy hops to trust, read right-to-left from the header. Behind Cloudflare
+    // Tunnel -> Caddy -> Kestrel (see deploy/README.md), Caddy's reverse_proxy appends its own
+    // peer to whatever Cloudflare sent, so the header looks like "<real client>, 127.0.0.1" —
+    // a ForwardLimit of 1 (the default) would pick the Caddy hop instead of the real client.
+    options.ForwardLimit = builder.Configuration.GetValue("ForwardedHeaders:ForwardLimit", 2);
+});
+
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new();
 if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey))
 {
@@ -72,7 +83,7 @@ builder.Services.AddCors(options => options.AddPolicy(corsPolicy, policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()
         .WithExposedHeaders("Content-Disposition")));
 
-builder.Services.AddSightingsRateLimiter(builder.Configuration);
+builder.Services.AddRateLimiting(builder.Configuration);
 
 builder.Services.Configure<FormOptions>(options =>
 {
@@ -90,11 +101,9 @@ var app = builder.Build();
 // trusted by default (ForwardedHeadersOptions defaults KnownProxies/KnownNetworks to
 // loopback only) — an external client cannot spoof this header since its connection
 // doesn't originate from loopback. Must run before rate limiting and request logging so
-// both see the real client IP instead of the proxy's.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
-{
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-});
+// both see the real client IP instead of the proxy's. Options (including ForwardLimit)
+// come from the DI registration above.
+app.UseForwardedHeaders();
 
 try
 {
