@@ -45,7 +45,7 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, IRea
             .Where(b => metalRings.Contains(b.MetalRing))
             .Select(b => new { b.MetalRing, b.ColourRingColour, b.ColourRingCode, b.Specie })
             .ToListAsync(cancellationToken);
-        var birdMap = birds.ToDictionary(b => b.MetalRing);
+        var birdMap = birds.ToDictionary(b => b.MetalRing, StringComparer.OrdinalIgnoreCase);
 
         var contacts = await this.dbContext.EmailContacts.AsNoTracking()
             .Where(e => e.Address != null && emails.Contains(e.Address))

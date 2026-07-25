@@ -26,7 +26,10 @@ public sealed class LookupBirdQueryHandler
             ? this.dbContext.Birds.Where(b => b.ColourRingCode == request.ColourRingCode)
             : this.dbContext.Birds.Where(b => b.MetalRing == request.MetalRing);
 
-        var birds = await birdsQuery.ToListAsync(cancellationToken);
+        // A colour ring can be reused on a later bird once the earlier one is retired/dead —
+        // callers that only look at the first record (the frontend does) need the most recently
+        // ringed bird first, not an arbitrary one.
+        var birds = await birdsQuery.OrderByDescending(b => b.Ts).ToListAsync(cancellationToken);
 
         if (birds.Count == 0)
         {
@@ -51,8 +54,10 @@ public sealed class LookupBirdQueryHandler
         var records = birds
             .Select(bird => new BirdRecord(
                 MapBird(bird),
-                sightings.Where(s => s.MetalRing == bird.MetalRing).Select(MapSighting).ToList(),
-                photos.Where(p => p.MetalRing == bird.MetalRing).Select(MapPhoto).ToList()))
+                sightings.Where(s => string.Equals(s.MetalRing, bird.MetalRing, StringComparison.OrdinalIgnoreCase))
+                    .Select(MapSighting).ToList(),
+                photos.Where(p => string.Equals(p.MetalRing, bird.MetalRing, StringComparison.OrdinalIgnoreCase))
+                    .Select(MapPhoto).ToList()))
             .ToList();
 
         return new(records);

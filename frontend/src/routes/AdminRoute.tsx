@@ -25,7 +25,9 @@ export function AdminRoute({ signedIn, ringColours, onToggleColour }: AdminRoute
   }
 
   const onOpenSighting = (row: SightingRef) => {
-    const ringParam = row.colourRingCode ?? row.metalRing ?? row.ring ?? '';
+    // Prefer the metal ring: it's unique, whereas a colour ring code can be reused across
+    // birds over time, which would silently navigate to the wrong bird's record.
+    const ringParam = row.metalRing ?? row.colourRingCode ?? row.ring ?? '';
     if (!ringParam) return;
     navigate(`/bird/${encodeURIComponent(ringParam)}`, { state: { selectedSpotId: row.spotId } });
   };
