@@ -39,14 +39,41 @@ public sealed class SubmitSightingCommandHandler
         VerifySpecies(bird, request.Species);
 
         var isAlive = request.Status == SightingStatus.Alive;
-        await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
-
-        var wasAlive = bird.Alive;
-        bird.Alive = isAlive;
-
         var sightingUtc = DateTime.SpecifyKind(request.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
+        // bird.Alive always reflects the sighting with the latest Ts, not simply "the last one
+        // submitted" — a backdated report (e.g. logging an old photo) must never override a
+        // more recent sighting's status. A tie on Ts goes to the incoming submission: it is,
+        // by definition, the freshest information we have for that date.
+        var latestExisting = await this.dbContext.Spotlogs.AsNoTracking()
+            .Where(s => s.MetalRing == metalRing)
+            .OrderByDescending(s => s.Ts)
+            .ThenByDescending(s => s.SubmissionTs)
+            .FirstOrDefaultAsync(cancellationToken);
+        var isMostRecent = latestExisting is null || sightingUtc >= latestExisting.Ts;
+
+        var wasAlive = bird.Alive;
+        if (isMostRecent)
+        {
+            await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
+            bird.Alive = isAlive;
+        }
+
         var placeName = await this.geocoder.GetPlaceNameAsync(request.Latitude, request.Longitude, cancellationToken);
+
+        // Upload every photo to storage before writing anything to the database. Photo storage
+        // is the least reliable step here (disk/network I/O); if it fails partway through with
+        // the spotlog already committed, the client sees a 500 for a sighting that half-exists,
+        // and a natural retry then creates a duplicate spotlog. Failing before any DB write
+        // means a retry after a storage failure starts clean.
+        var storedPhotoNames = new List<string>(request.Photos.Count);
+        foreach (var upload in request.Photos)
+        {
+            var storedName = await this.photoStorage.SaveAsync(
+                new PhotoContent(upload.FileName, upload.ContentType, upload.Content),
+                cancellationToken);
+            storedPhotoNames.Add(storedName);
+        }
 
         var spotlog = new Spotlog
         {
@@ -64,13 +91,13 @@ public sealed class SubmitSightingCommandHandler
         this.dbContext.Spotlogs.Add(spotlog);
 
         await this.PairEmailWithNameAsync(request.Email, request.ObserverName, cancellationToken);
-        await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
 
         await this.dbContext.SaveChangesAsync(cancellationToken);
 
-        // Only the alive -> dead transition is newsworthy; re-reporting a known
-        // dead gull is not. SpotId is only known once the spotlog is saved.
-        if (wasAlive && !isAlive)
+        // Only the alive -> dead transition is newsworthy; re-reporting a known dead gull, or a
+        // backdated report that doesn't move the bird's current status, is not. SpotId is only
+        // known once the spotlog is saved.
+        if (isMostRecent && wasAlive && !isAlive)
         {
             this.dbContext.Notifications.Add(new Notification
             {
@@ -84,31 +111,30 @@ public sealed class SubmitSightingCommandHandler
             await this.dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
-
-        var photoNames = new List<string>(request.Photos.Count);
-        foreach (var upload in request.Photos)
+        if (storedPhotoNames.Count > 0)
         {
-            var storedName = await this.photoStorage.SaveAsync(
-                new PhotoContent(upload.FileName, upload.ContentType, upload.Content),
-                cancellationToken);
-
-            this.dbContext.Photos.Add(new Photo
+            foreach (var storedName in storedPhotoNames)
             {
-                PhotoName = storedName,
-                MetalRing = metalRing,
-                SpotId = spotlog.SpotId,
-            });
+                this.dbContext.Photos.Add(new Photo
+                {
+                    PhotoName = storedName,
+                    MetalRing = metalRing,
+                    SpotId = spotlog.SpotId,
+                });
+            }
 
-            photoNames.Add(storedName);
-        }
-
-        if (photoNames.Count > 0)
-        {
             await this.dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        return new(spotlog.SpotId, metalRing, photoNames);
+        await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
+
+        // Deliberately last: this is the only write in the whole request that can race a
+        // concurrent submission for the same ring/email pair against a unique index. Isolating
+        // it in its own SaveChangesAsync — after the sighting and its photos are already safely
+        // committed — means losing this race never costs the caller their sighting.
+        await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
+
+        return new(spotlog.SpotId, metalRing, storedPhotoNames);
     }
 
     private async Task SubscribeToRingAsync(string metalRing, string? email, CancellationToken cancellationToken)
@@ -118,7 +144,7 @@ public sealed class SubmitSightingCommandHandler
             return;
         }
 
-        var alreadySubscribed = await this.dbContext.RingSubscribers
+        var alreadySubscribed = await this.dbContext.RingSubscribers.AsNoTracking()
             .AnyAsync(r => r.MetalRing == metalRing && r.Email == email, cancellationToken);
 
         if (alreadySubscribed)
@@ -133,6 +159,18 @@ public sealed class SubmitSightingCommandHandler
             IsActive = true,
             CreatedTs = this.clock.UtcNow,
         });
+
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent submission subscribed this email to this ring first, tripping the
+            // unique (MetalRing, Email) index. The subscription exists either way, so this is
+            // not an error — just don't let a race over a "nice to have" subscription fail a
+            // sighting that has already been safely recorded.
+        }
     }
 
     private async Task NotifySubscribersAsync(BirdBto bird, string? submitterEmail, CancellationToken cancellationToken)
@@ -185,11 +223,14 @@ public sealed class SubmitSightingCommandHandler
     }
 
     /// <summary>
-    /// Death is final: once a gull is recorded as dead it cannot be reported alive again.
-    /// A reused colour ring resolves to a newer <see cref="BirdBto"/> row, so this only
-    /// blocks resurrecting the same bird. The attempt is worth telling the admin about,
-    /// so it is saved before the request is rejected — at this point the change tracker
-    /// holds only the untouched bird, so this persists the notification and nothing else.
+    /// Death is final: once a gull's current status is dead, it cannot be reported alive again
+    /// by a sighting that would become the new current status (the caller only invokes this
+    /// when the incoming sighting is the most recent one). A backdated sighting that predates
+    /// the death is not a resurrection attempt — it never reaches this check. A reused colour
+    /// ring resolves to a newer <see cref="BirdBto"/> row, so this only blocks resurrecting the
+    /// same bird. The attempt is worth telling the admin about, so it is saved before the
+    /// request is rejected — at this point the change tracker holds only the untouched bird,
+    /// so this persists the notification and nothing else.
     /// </summary>
     private async Task VerifyNotAlreadyDeadAsync(BirdBto bird, bool isAlive, CancellationToken cancellationToken)
     {
