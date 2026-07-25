@@ -7,6 +7,7 @@ using Eniflare.Serilog;
 using Infrastructure;
 using Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
@@ -85,7 +86,27 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 var app = builder.Build();
 
-await app.Services.SeedAdminAsync();
+// The API only ever receives traffic from the Caddy reverse proxy on 127.0.0.1, which is
+// trusted by default (ForwardedHeadersOptions defaults KnownProxies/KnownNetworks to
+// loopback only) — an external client cannot spoof this header since its connection
+// doesn't originate from loopback. Must run before rate limiting and request logging so
+// both see the real client IP instead of the proxy's.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+});
+
+try
+{
+    await app.Services.SeedAdminAsync();
+}
+catch (Exception exception)
+{
+    // Don't crash-loop the whole API just because the database isn't reachable yet at
+    // startup (e.g. MySQL still starting after a reboot) — start anyway so /health can
+    // report the outage instead of the process refusing to bind at all.
+    app.Logger.LogError(exception, "Admin seeding failed; continuing startup without it.");
+}
 
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
