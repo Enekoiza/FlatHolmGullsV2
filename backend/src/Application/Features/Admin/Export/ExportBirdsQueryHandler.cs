@@ -11,7 +11,8 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
     private static readonly string[] Headers =
     [
         "Record type", "Metal ring", "Specie", "Sex", "Date", "Location",
-        "Latitude", "Longitude", "Age", "Alive", "Colouringcode", "ColourRIngPosition", "Email",
+        "Latitude", "Longitude", "Age", "Alive", "Colouringcode", "Colouringcolour",
+        "ColourRIngPosition", "Email", "Notes",
     ];
 
     private readonly IApplicationDbContext dbContext;
@@ -25,24 +26,30 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
     {
         var cutoff = DateTime.SpecifyKind(request.Since.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
-        var metalRings = await this.dbContext.Spotlogs.AsNoTracking()
+        // A SQL subquery (translated from Contains over an IQueryable, not a materialized C#
+        // list) instead of building a distinct-ring list client-side and sending it back as an
+        // IN(...) with one bound parameter per ring — at tens of thousands of sightings that
+        // list could exceed practical parameter limits.
+        var relevantMetalRings = this.dbContext.Spotlogs.AsNoTracking()
             .Where(s => s.MetalRing != null && s.Ts >= cutoff)
             .Select(s => s.MetalRing!)
-            .Distinct()
+            .Distinct();
+
+        var birds = await this.dbContext.Birds.AsNoTracking()
+            .Where(b => relevantMetalRings.Contains(b.MetalRing))
             .ToListAsync(cancellationToken);
 
-        if (metalRings.Count == 0)
+        if (birds.Count == 0)
         {
             return new(Headers, []);
         }
 
-        var birds = await this.dbContext.Birds.AsNoTracking()
-            .Where(b => metalRings.Contains(b.MetalRing))
-            .ToListAsync(cancellationToken);
         var birdByRing = birds.ToDictionary(b => b.MetalRing, StringComparer.OrdinalIgnoreCase);
 
+        // Every historical sighting of a qualifying bird, not just the ones inside the window —
+        // once a ring has any activity since the cutoff, its full history is exported.
         var spotlogs = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => s.MetalRing != null && metalRings.Contains(s.MetalRing))
+            .Where(s => s.MetalRing != null && relevantMetalRings.Contains(s.MetalRing))
             .ToListAsync(cancellationToken);
         var spotsByRing = spotlogs
             .GroupBy(s => s.MetalRing!, StringComparer.OrdinalIgnoreCase)
@@ -50,13 +57,14 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
 
         var rows = new List<IReadOnlyList<string>>();
 
-        foreach (var metalRing in metalRings.OrderBy(r => r, StringComparer.OrdinalIgnoreCase))
+        foreach (var metalRing in birds.Select(b => b.MetalRing).OrderBy(r => r, StringComparer.OrdinalIgnoreCase))
         {
             birdByRing.TryGetValue(metalRing, out var bird);
 
             var specie = bird?.Specie;
             var sex = bird?.Sex;
             var colourCode = bird?.ColourRingCode;
+            var colourColour = bird?.ColourRingColour;
             var colourPosition = bird?.ColourRingPosition;
 
             if (bird is not null)
@@ -74,7 +82,9 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
                     Text(bird.Age),
                     Alive(bird.Alive),
                     Text(colourCode),
+                    Text(colourColour),
                     Text(colourPosition),
+                    string.Empty,
                     string.Empty,
                 ]);
             }
@@ -96,8 +106,10 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
                         Text(spot.Age),
                         Alive(spot.IsAlive),
                         Text(colourCode),
+                        Text(colourColour),
                         Text(colourPosition),
                         Text(spot.Email),
+                        Text(spot.Notes),
                     ]);
                 }
             }

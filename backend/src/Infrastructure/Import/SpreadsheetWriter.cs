@@ -29,7 +29,11 @@ public sealed class SpreadsheetWriter : ISpreadsheetWriter
             }
         }
 
-        worksheet.Columns().AdjustToContents();
+        // AdjustToContents() measures every cell in every column — on a full bird export
+        // (thousands of birds plus one row per sighting) that is tens of thousands of cell
+        // measurements for a cosmetic column width. Sizing off the header row alone is nearly
+        // free and the columns are still readable.
+        worksheet.Row(1).AdjustToContents();
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
