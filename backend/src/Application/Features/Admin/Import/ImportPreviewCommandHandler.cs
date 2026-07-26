@@ -25,7 +25,7 @@ public sealed class ImportPreviewCommandHandler : IRequestHandler<ImportPreviewC
                 f.AutoDetect))
             .ToList();
 
-        var sample = data.Rows.Take(5).ToList();
+        var sample = data.Rows.Take(5).Select(r => r.Values).ToList();
 
         return Task.FromResult(new ImportPreviewResponse(data.Headers, data.Rows.Count, sample, fields));
     }

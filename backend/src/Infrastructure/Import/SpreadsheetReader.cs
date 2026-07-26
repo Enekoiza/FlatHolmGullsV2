@@ -2,7 +2,9 @@ namespace Infrastructure.Import;
 
 using System.Text;
 using Application.Abstractions;
+using Application.Common.Exceptions;
 using ClosedXML.Excel;
+using Shared.Errors;
 
 public sealed class SpreadsheetReader : ISpreadsheetReader
 {
@@ -22,7 +24,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         using var stream = new MemoryStream(content);
         using var workbook = new XLWorkbook(stream);
         var worksheet = workbook.Worksheets.FirstOrDefault()
-            ?? throw new InvalidOperationException("The workbook has no worksheets.");
+            ?? throw new BadRequestException(ErrorCodes.BadRequest, "The workbook has no worksheets.");
 
         var range = worksheet.RangeUsed();
         if (range is null)
@@ -36,30 +38,50 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
             return new([], []);
         }
 
-        var headers = rows[0].Cells().Select(c => c.GetString().Trim()).ToList();
+        var columnCount = range.ColumnCount();
 
-        var dataRows = new List<IReadOnlyList<string>>();
+        // Read the header row positionally (Cell(i), same as the data rows below), not via
+        // Cells() — which silently skips empty cells. A single blank header cell anywhere would
+        // otherwise shift every header after it one column left of the data it actually maps to.
+        var headers = new List<string>(columnCount);
+        var headerRow = rows[0];
+        for (var i = 1; i <= columnCount; i++)
+        {
+            headers.Add(headerRow.Cell(i).GetString().Trim());
+        }
+
+        var dataRows = new List<SpreadsheetRow>();
         foreach (var row in rows.Skip(1))
         {
             var values = new List<string>(headers.Count);
             for (var i = 1; i <= headers.Count; i++)
             {
-                values.Add(row.Cell(i).GetString().Trim());
+                values.Add(CellText(row.Cell(i)));
             }
 
-            dataRows.Add(values);
+            dataRows.Add(new SpreadsheetRow(row.RowNumber(), values));
         }
 
         return new(headers, dataRows);
     }
 
+    private static string CellText(IXLCell cell)
+    {
+        // A date-typed cell's GetString() returns its display-formatted text, which depends on
+        // the workbook's locale/number format and rarely matches any of the fixed formats the
+        // importer parses. Reading the underlying DateTime and re-emitting it as ISO 8601 avoids
+        // that mismatch entirely.
+        if (cell.DataType == XLDataType.DateTime && cell.TryGetValue(out DateTime dateValue))
+        {
+            return dateValue.ToString("yyyy-MM-dd");
+        }
+
+        return cell.GetString().Trim();
+    }
+
     private static SpreadsheetData ReadCsv(byte[] content)
     {
-        var text = new UTF8Encoding(false).GetString(content);
-        if (text.Length > 0 && text[0] == '﻿')
-        {
-            text = text[1..];
-        }
+        var text = DecodeText(content);
 
         var records = ParseCsv(text);
         if (records.Count == 0)
@@ -68,19 +90,61 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         }
 
         var headers = records[0].Select(h => h.Trim()).ToList();
-        var dataRows = new List<IReadOnlyList<string>>();
-        foreach (var record in records.Skip(1))
+        var dataRows = new List<SpreadsheetRow>();
+        for (var lineIndex = 1; lineIndex < records.Count; lineIndex++)
         {
+            var record = records[lineIndex];
+            if (record.All(string.IsNullOrWhiteSpace))
+            {
+                // Skip blank separator lines but keep the 1-based source line number (lineIndex
+                // + 1) accurate for every row after it — otherwise error messages report the
+                // wrong line for any file with blank rows in the middle.
+                continue;
+            }
+
             var values = new List<string>(headers.Count);
             for (var i = 0; i < headers.Count; i++)
             {
                 values.Add(i < record.Count ? record[i].Trim() : string.Empty);
             }
 
-            dataRows.Add(values);
+            dataRows.Add(new SpreadsheetRow(lineIndex + 1, values));
         }
 
         return new(headers, dataRows);
+    }
+
+    private static string DecodeText(byte[] content)
+    {
+        // Excel's plain "CSV (Comma delimited)" export on Windows writes the system codepage
+        // (Windows-1252 in the UK), not UTF-8 — only "CSV UTF-8" adds a BOM. Sniff the BOM first
+        // and only fall back to a strict UTF-8 decode (which throws on invalid bytes) then
+        // Latin-1 (a close approximation of Windows-1252 without adding a codepage-provider
+        // dependency), rather than silently decoding everything as UTF-8 and turning accented
+        // characters into U+FFFD replacement characters.
+        if (content.Length >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF)
+        {
+            return new UTF8Encoding(false).GetString(content, 3, content.Length - 3);
+        }
+
+        if (content.Length >= 2 && content[0] == 0xFF && content[1] == 0xFE)
+        {
+            return Encoding.Unicode.GetString(content, 2, content.Length - 2);
+        }
+
+        if (content.Length >= 2 && content[0] == 0xFE && content[1] == 0xFF)
+        {
+            return Encoding.BigEndianUnicode.GetString(content, 2, content.Length - 2);
+        }
+
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(content);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Encoding.Latin1.GetString(content);
+        }
     }
 
     private static List<List<string>> ParseCsv(string text)
@@ -145,6 +209,6 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
             rows.Add(current);
         }
 
-        return rows.Where(r => r.Any(cell => !string.IsNullOrWhiteSpace(cell))).ToList();
+        return rows;
     }
 }

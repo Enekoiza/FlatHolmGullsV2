@@ -2,9 +2,11 @@ namespace Application.Features.Admin.Import;
 
 using System.Globalization;
 using Application.Abstractions;
+using Application.Common.Exceptions;
 using Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Shared.Errors;
 
 public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsCommand, ImportBirdsResponse>
 {
@@ -12,6 +14,16 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
     private const string Place = "FLH";
     private const decimal Longitude = -3.120979m;
     private const decimal Latitude = 51.377602m;
+
+    // Mirrors the varchar column widths in BirdBtoConfiguration — checked here so a single
+    // over-length cell produces a per-row error instead of a DbUpdateException that aborts the
+    // whole batch (which, before this validation, discarded every other row's successful
+    // import along with it).
+    private const int MetalRingMaxLength = 20;
+    private const int SpecieMaxLength = 50;
+    private const int AgeMaxLength = 50;
+    private const int ColourRingCodeMaxLength = 20;
+    private const int ColourRingColourMaxLength = 20;
 
     private static readonly string[] DateFormats =
     [
@@ -50,7 +62,7 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
         }
 
         var metalRingIndex = ColumnIndex(ImportFields.MetalRing)
-            ?? throw new InvalidOperationException("The metal ring column must be mapped.");
+            ?? throw new BadRequestException(ErrorCodes.BadRequest, "The metal ring column must be mapped.");
         var dateIndex = ColumnIndex(ImportFields.Date);
         var ageIndex = ColumnIndex(ImportFields.Age);
         var speciesIndex = ColumnIndex(ImportFields.Species);
@@ -68,15 +80,22 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var skipped = 0;
 
-        for (var r = 0; r < data.Rows.Count; r++)
+        foreach (var row in data.Rows)
         {
-            var row = data.Rows[r];
-            var rowNumber = r + 2;
+            var rowNumber = row.SourceRow;
+            var values = row.Values;
 
-            var metalRing = Value(row, metalRingIndex).Trim();
+            var metalRing = Value(values, metalRingIndex).Trim();
             if (string.IsNullOrWhiteSpace(metalRing))
             {
                 errors.Add(new ImportRowError(rowNumber, "The metal ring is blank."));
+                skipped++;
+                continue;
+            }
+
+            if (metalRing.Length > MetalRingMaxLength)
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Metal ring '{metalRing}' is longer than {MetalRingMaxLength} characters."));
                 skipped++;
                 continue;
             }
@@ -88,11 +107,25 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
                 continue;
             }
 
-            var rawDate = Value(row, dateIndex);
+            var rawDate = Value(values, dateIndex);
             var parsedDate = ParseDate(rawDate);
             if (dateIndex is not null && !string.IsNullOrWhiteSpace(rawDate) && parsedDate is null)
             {
                 errors.Add(new ImportRowError(rowNumber, $"Could not parse date '{rawDate}'; the ringing date was left blank."));
+            }
+
+            var age = ageIndex is null ? null : NullIfBlank(AgeDefiner.GetAge(Value(values, ageIndex)));
+            if (age is not null && age.Length > AgeMaxLength)
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Age '{age}' is longer than {AgeMaxLength} characters; it was left blank."));
+                age = null;
+            }
+
+            var specie = speciesIndex is null ? null : NullIfBlank(SpeciesDefiner.GetSpecies(Value(values, speciesIndex)));
+            if (specie is not null && specie.Length > SpecieMaxLength)
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Species '{specie}' is longer than {SpecieMaxLength} characters; it was left blank."));
+                specie = null;
             }
 
             var bird = new BirdBto
@@ -104,11 +137,19 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
                 Longitude = Longitude,
                 Latitude = Latitude,
                 Ts = parsedDate,
-                Age = ageIndex is null ? null : NullIfBlank(AgeDefiner.GetAge(Value(row, ageIndex))),
-                Specie = speciesIndex is null ? null : NullIfBlank(SpeciesDefiner.GetSpecies(Value(row, speciesIndex))),
+                Age = age,
+                Specie = specie,
             };
 
-            ApplyColourRing(bird, Value(row, leftIndex), Value(row, rightIndex));
+            ApplyColourRing(bird, Value(values, leftIndex), Value(values, rightIndex));
+
+            if (bird.ColourRingCode?.Length > ColourRingCodeMaxLength || bird.ColourRingColour?.Length > ColourRingColourMaxLength)
+            {
+                errors.Add(new ImportRowError(rowNumber, "The colour ring value is too long; it was left blank."));
+                bird.ColourRingCode = null;
+                bird.ColourRingColour = null;
+                bird.ColourRingPosition = null;
+            }
 
             toAdd.Add(bird);
         }
