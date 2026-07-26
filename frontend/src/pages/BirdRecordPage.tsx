@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
@@ -79,6 +79,16 @@ export function BirdRecordPage({
   const [selectedId, setSelectedId] = useState<string | null>(
     initialSpotId != null ? `spot-${initialSpotId}` : null,
   );
+
+  // Clicking a different row for the same ring in the admin table changes only
+  // newSpotId/selectedSpotId, not the ring param the route effect keys on — without this, the
+  // useState initialiser above only ran once and the map/history kept highlighting the
+  // previous selection with no visible feedback.
+  useEffect(() => {
+    if (initialSpotId != null) {
+      setSelectedId(`spot-${initialSpotId}`);
+    }
+  }, [initialSpotId]);
 
   const photosBySpotId = useMemo(() => {
     const map = new Map<number, PhotoDto[]>();

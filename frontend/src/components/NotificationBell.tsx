@@ -27,8 +27,19 @@ export function NotificationBell() {
 
   useEffect(() => {
     load();
-    const id = setInterval(load, POLL_MS);
-    return () => clearInterval(id);
+    // A background tab has no reason to poll every 60s indefinitely — skip ticks while hidden,
+    // and refresh immediately on return so the badge isn't stale after switching back.
+    const id = setInterval(() => {
+      if (!document.hidden) load();
+    }, POLL_MS);
+    const onVisible = () => {
+      if (!document.hidden) load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   // Close the panel when clicking anywhere outside it.

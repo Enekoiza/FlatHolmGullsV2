@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import {
   MapContainer,
@@ -46,7 +46,13 @@ const pinFor = (selected: boolean) => (selected ? selectedIcon : plainIcon);
 /** Fit the map to a set of points whenever they change. */
 function FitBounds({ points, maxZoom = 7 }: { points: LatLngExpression[]; maxZoom?: number }) {
   const map = useMap();
-  const sig = JSON.stringify(points);
+  // A cheap positional signature — points is already memoized by the caller, so this only
+  // matters when it genuinely changes, but avoids a full JSON.stringify of a potentially
+  // hundreds-of-entries coordinate array on every render regardless.
+  const sig = useMemo(
+    () => points.map((p) => (Array.isArray(p) ? p.join(',') : `${p.lat},${p.lng}`)).join('|'),
+    [points],
+  );
   useEffect(() => {
     if (points.length === 0) return;
     if (points.length === 1) {
@@ -74,11 +80,18 @@ function InvalidateOnMount() {
 /* ------------------------------------------------------------------ */
 
 function ClickToPlace({ onPick }: { onPick: (lat: number, lon: number) => void }) {
-  useMapEvents({
-    click(e) {
-      onPick(e.latlng.lat, e.latlng.lng);
-    },
-  });
+  // react-leaflet's useMapEvents does map.off(handlers) + map.on(handlers) whenever this object
+  // identity changes, so an inline object literal here re-registers the click handler on every
+  // render — including every keystroke in a sibling form field that re-renders this component.
+  const handlers = useMemo(
+    () => ({
+      click(e: L.LeafletMouseEvent) {
+        onPick(e.latlng.lat, e.latlng.lng);
+      },
+    }),
+    [onPick],
+  );
+  useMapEvents(handlers);
   return null;
 }
 
@@ -90,7 +103,7 @@ function FlyTo({ target }: { target: { lat: number; lon: number } | null }) {
   return null;
 }
 
-export function RecordMap({
+export const RecordMap = memo(function RecordMap({
   lat,
   lon,
   onPick,
@@ -102,6 +115,15 @@ export function RecordMap({
   flyTo?: { lat: number; lon: number } | null;
 }) {
   const hasPin = lat !== null && lon !== null;
+  const dragEventHandlers = useMemo(
+    () => ({
+      dragend(e: L.LeafletEvent) {
+        const p = (e.target as L.Marker).getLatLng();
+        onPick(p.lat, p.lng);
+      },
+    }),
+    [onPick],
+  );
   return (
     <MapContainer
       center={[46, -6]}
@@ -115,21 +137,11 @@ export function RecordMap({
       <ClickToPlace onPick={onPick} />
       <FlyTo target={flyTo ?? null} />
       {hasPin && (
-        <Marker
-          position={[lat, lon]}
-          icon={selectedIcon}
-          draggable
-          eventHandlers={{
-            dragend(e) {
-              const p = (e.target as L.Marker).getLatLng();
-              onPick(p.lat, p.lng);
-            },
-          }}
-        />
+        <Marker position={[lat, lon]} icon={selectedIcon} draggable eventHandlers={dragEventHandlers} />
       )}
     </MapContainer>
   );
-}
+});
 
 /* ------------------------------------------------------------------ */
 /* Tracker map — route + sighting markers                              */

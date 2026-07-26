@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
 import { Header } from './components/Header';
 import { PublicLayout } from './routes/PublicLayout';
-import { RecordRoute } from './routes/RecordRoute';
-import { BirdRecordRoute } from './routes/BirdRecordRoute';
-import { AdminRoute } from './routes/AdminRoute';
-import { TrackingPage } from './pages/TrackingPage';
-import { AboutPage } from './pages/AboutPage';
-import { LoginPage } from './pages/LoginPage';
 import * as api from './services/api';
+
+// Code-split every route: without this, a visitor landing on /login or /about downloaded the
+// admin panel, the import/export UI and the whole Leaflet map stack in the single entry bundle.
+const RecordRoute = lazy(() => import('./routes/RecordRoute').then((m) => ({ default: m.RecordRoute })));
+const BirdRecordRoute = lazy(() => import('./routes/BirdRecordRoute').then((m) => ({ default: m.BirdRecordRoute })));
+const AdminRoute = lazy(() => import('./routes/AdminRoute').then((m) => ({ default: m.AdminRoute })));
+const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+
+function RouteFallback() {
+  return <div className="py-16 text-center text-[15px] text-slate">Loading…</div>;
+}
 
 function backgroundFor(pathname: string): string {
   if (pathname.startsWith('/tracking')) return '/backgrounds/fondo2.webp';
@@ -25,7 +32,10 @@ export function App() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const enabledColours = ringColours.filter((c) => c.enabled).map((c) => c.name);
+  const enabledColours = useMemo(
+    () => ringColours.filter((c) => c.enabled).map((c) => c.name),
+    [ringColours],
+  );
 
   useEffect(() => {
     let active = true;
@@ -94,25 +104,27 @@ export function App() {
           backgroundImage: `linear-gradient(rgba(244,240,230,0.3), rgba(244,240,230,0.45)), url('${backgroundFor(location.pathname)}')`,
         }}
       >
-        <Routes>
-          <Route element={<PublicLayout />}>
-            <Route path="/" element={<RecordRoute colours={enabledColours} />} />
-            <Route path="/tracking" element={<TrackingPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
-            <Route path="/bird/:ring" element={<BirdRecordRoute />} />
-          </Route>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route element={<PublicLayout />}>
+              <Route path="/" element={<RecordRoute colours={enabledColours} />} />
+              <Route path="/tracking" element={<TrackingPage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
+              <Route path="/bird/:ring" element={<BirdRecordRoute />} />
+            </Route>
 
-          <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
-          <Route
-            path="/admin/:tab"
-            element={
-              <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={toggleColour} />
-            }
-          />
+            <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
+            <Route
+              path="/admin/:tab"
+              element={
+                <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={toggleColour} />
+              }
+            />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 bg-navy px-[26px] py-[22px] text-[12.5px] text-mist">
