@@ -94,12 +94,12 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
             services.AddSingleton<IDateTimeProvider>(this.Clock);
 
             // TestServer requests have no real socket, so Connection.RemoteIpAddress starts
-            // null/untrusted. Clearing KnownNetworks/KnownProxies (documented ASP.NET Core
+            // null/untrusted. Clearing KnownIPNetworks/KnownProxies (documented ASP.NET Core
             // "trust all" configuration) lets ForwardedHeadersTests exercise ForwardLimit the
             // same way production does behind Caddy, without needing a real proxy chain.
             services.Configure<ForwardedHeadersOptions>(options =>
             {
-                options.KnownNetworks.Clear();
+                options.KnownIPNetworks.Clear();
                 options.KnownProxies.Clear();
             });
         });

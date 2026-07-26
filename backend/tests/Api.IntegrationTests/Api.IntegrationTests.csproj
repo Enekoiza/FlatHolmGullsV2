@@ -3,6 +3,11 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <UserSecretsId>flatholmgulls-integration-tests</UserSecretsId>
+    <!-- The suite runs in ~4s against an in-process TestServer; threading
+         TestContext.Current.CancellationToken through ~70 call sites would cost real
+         readability for cancellation we never need. Revisit if the suite grows or
+         tests start hanging. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,7 +20,7 @@
     <PackageReference Include="xunit.v3" Version="1.0.1" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
-    <PackageReference Include="Respawn" Version="6.2.1" />
+    <PackageReference Include="Respawn" Version="7.0.0" />
     <PackageReference Include="Shouldly" Version="4.2.1" />
   </ItemGroup>
 
