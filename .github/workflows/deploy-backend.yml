@@ -14,7 +14,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Runs on every push to main independently of backend-tests.yml — without this, a commit that
+  # breaks every test could still deploy and run its migrations against production while the
+  # other workflow is (separately, non-blockingly) going red.
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: yes
+          MYSQL_DATABASE: flatholmgulls_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ConnectionStrings__FlatHolmGullsTest: "server=127.0.0.1;port=3306;database=flatholmgulls_test;user=root;password=;"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run backend tests
+        run: dotnet test backend/FlatHolmGulls.slnx --configuration Release
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     env:
       SSH_HOST: ${{ secrets.SSH_HOST }}
@@ -50,7 +79,12 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          # ssh-keyscan trusts whatever host key the server presents at that moment (trust-on-
+          # first-use, re-established every run) — an attacker who can intercept this connection
+          # could hand back their own key and receive both the deploy secret and the release
+          # tarball. SSH_KNOWN_HOSTS is a repo secret holding the server's real host key
+          # (`ssh-keyscan -p <port> -H <host>` run once, out of band, to produce it).
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
       - name: Upload release
         run: >

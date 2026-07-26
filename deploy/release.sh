@@ -37,11 +37,17 @@ sudo systemctl enable flatholmgulls-api
 #    deploy here (set -e) without taking the running API down.
 sudo systemctl start flatholmgulls-migrate
 
-# 2) Swap in the new API and restart it.
+# 2) Swap in the new API and restart it. Move the old build aside instead of deleting it
+#    first, so a failed `mv` (e.g. disk full) leaves the previous binary in place rather than
+#    the service directory empty with nothing to start.
 sudo systemctl stop flatholmgulls-api
-rm -rf "$APP_DIR/api"
+if [ -d "$APP_DIR/api" ]; then
+  rm -rf "$APP_DIR/api.old"
+  mv "$APP_DIR/api" "$APP_DIR/api.old"
+fi
 mv "$APP_DIR/api.new" "$APP_DIR/api"
 sudo systemctl start flatholmgulls-api
+rm -rf "$APP_DIR/api.old"
 
 rm -f "$TARBALL"
 echo "Deploy complete: $(date -u)"
