@@ -14,17 +14,19 @@ public sealed class CoordinateRangeTests : IntegrationTestBase
     }
 
     [Theory]
-    [InlineData("35.68", "139.69")]   // Tokyo
-    [InlineData("34.05", "-118.24")]  // Los Angeles
-    [InlineData("-33.87", "151.21")]  // Sydney
-    [InlineData("10.0", "179.9999")]  // near the antimeridian
-    [InlineData("-10.0", "-179.9999")]
-    public async Task Sighting_at_a_real_world_longitude_is_accepted(string latitude, string longitude)
+    [InlineData("35.68", "139.69", "101")]   // Tokyo
+    [InlineData("34.05", "-118.24", "102")]  // Los Angeles
+    [InlineData("-33.87", "151.21", "103")]  // Sydney
+    [InlineData("10.0", "179.9999", "104")]  // near the antimeridian
+    [InlineData("-10.0", "-179.9999", "105")]
+    public async Task Sighting_at_a_real_world_longitude_is_accepted(string latitude, string longitude, string code)
     {
-        var ring = $"F:{Math.Abs(longitude.GetHashCode()) % 900 + 100}";
+        // Ring codes are explicit InlineData values (not derived from GetHashCode, which is
+        // randomised per process in .NET Core) so seeded MetalRings never collide across runs.
+        var ring = $"F:{code}";
         await this.SeedAsync(db =>
         {
-            db.Birds.Add(SeedData.Bird("GJCOORD" + ring[2..], ring, "Orange"));
+            db.Birds.Add(SeedData.Bird("GJCOORD" + code, ring, "Orange"));
             return Task.CompletedTask;
         });
 

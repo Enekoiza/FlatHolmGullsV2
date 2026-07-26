@@ -35,4 +35,20 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
         Stream stream = new MemoryStream(photo.Content);
         return Task.FromResult<StoredPhoto?>(new StoredPhoto(stream, photo.ContentType, photo.OriginalFileName));
     }
+
+    public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
+    {
+        this.photos.TryRemove(fileName, out _);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Resets all state between tests. FailOnCall is an absolute call number, so it is
+    /// only meaningful when callCount also restarts at zero — resetting one without the other
+    /// makes FailOnCall silently stop firing depending on run order.</summary>
+    public void Reset()
+    {
+        this.photos.Clear();
+        Interlocked.Exchange(ref this.callCount, 0);
+        this.FailOnCall = null;
+    }
 }
