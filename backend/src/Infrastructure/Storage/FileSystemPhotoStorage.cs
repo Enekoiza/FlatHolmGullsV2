@@ -67,6 +67,26 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         return Task.FromResult<StoredPhoto?>(new StoredPhoto(stream, contentType, safeName));
     }
 
+    public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(fileName);
+        var fullPath = Path.Combine(this.rootPath, safeName);
+
+        try
+        {
+            File.Delete(fullPath);
+        }
+        catch (IOException ex)
+        {
+            // Best-effort cleanup after a failed submission — if the delete itself fails
+            // (e.g. the file is locked), an orphaned file is a smaller problem than masking
+            // the original database error that triggered this cleanup.
+            this.logger.LogWarning(ex, "Failed to delete orphaned photo {FileName}", safeName);
+        }
+
+        return Task.CompletedTask;
+    }
+
     private static string ResolveExtension(string originalFileName, string contentType)
     {
         var extension = Path.GetExtension(originalFileName);

@@ -2,6 +2,7 @@ namespace Application.Abstractions;
 
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 public interface IApplicationDbContext
 {
@@ -22,6 +23,8 @@ public interface IApplicationDbContext
     DbSet<Notification> Notifications { get; }
 
     DbSet<NotificationRead> NotificationReads { get; }
+
+    ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

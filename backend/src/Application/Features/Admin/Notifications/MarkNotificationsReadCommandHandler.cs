@@ -54,6 +54,12 @@ public sealed class MarkNotificationsReadCommandHandler : IRequestHandler<MarkNo
             // Two "mark as read" requests for the same admin raced on the (NotificationId,
             // UserId) primary key — the poll-and-click overlap this composite key exists to
             // prevent. Either way the notification ends up marked read, so this isn't an error.
+            // The failed Added entries must be detached, or AuditBehaviour's later
+            // SaveChangesAsync on this same scoped DbContext re-attempts (and re-fails on) them.
+            foreach (var entry in this.dbContext.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
         }
     }
 }

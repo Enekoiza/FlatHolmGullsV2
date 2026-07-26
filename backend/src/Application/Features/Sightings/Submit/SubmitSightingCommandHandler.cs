@@ -7,6 +7,7 @@ using Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
+using Shared.Formatting;
 
 public sealed class SubmitSightingCommandHandler
     : IRequestHandler<SubmitSightingCommand, SubmitSightingResponse>
@@ -90,9 +91,25 @@ public sealed class SubmitSightingCommandHandler
 
         this.dbContext.Spotlogs.Add(spotlog);
 
-        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, cancellationToken);
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Photos were already written to durable storage above. If the spotlog itself
+            // never makes it into the database, leaving those files behind means every retry
+            // (and there will be a retry — the client just saw a 500) writes more orphans that
+            // nothing ever references or cleans up.
+            await this.DeleteStoredPhotosAsync(storedPhotoNames, cancellationToken);
+            throw;
+        }
 
-        await this.dbContext.SaveChangesAsync(cancellationToken);
+        // Deliberately after the spotlog is safely committed, in its own isolated save: this is
+        // the only write in the whole request that can race a concurrent submission for the same
+        // email against the unique index, and losing that race must never cost the caller their
+        // sighting (mirrors SubscribeToRingAsync below).
+        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, cancellationToken);
 
         // Only the alive -> dead transition is newsworthy; re-reporting a known dead gull, or a
         // backdated report that doesn't move the bird's current status, is not. SpotId is only
@@ -137,6 +154,14 @@ public sealed class SubmitSightingCommandHandler
         return new(spotlog.SpotId, metalRing, storedPhotoNames);
     }
 
+    private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
+    {
+        foreach (var name in storedPhotoNames)
+        {
+            await this.photoStorage.DeleteAsync(name, cancellationToken);
+        }
+    }
+
     private async Task SubscribeToRingAsync(string metalRing, string? email, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -170,6 +195,20 @@ public sealed class SubmitSightingCommandHandler
             // unique (MetalRing, Email) index. The subscription exists either way, so this is
             // not an error — just don't let a race over a "nice to have" subscription fail a
             // sighting that has already been safely recorded.
+            this.DetachAddedEntries();
+        }
+    }
+
+    // After a caught DbUpdateException, EF Core leaves the failed entities Added in the change
+    // tracker. This DbContext is request-scoped, so AuditBehaviour re-uses it after the handler
+    // returns to write the audit log entry — its own SaveChangesAsync would otherwise re-attempt
+    // (and re-fail on) the same poisoned insert, silently losing the audit trail for exactly the
+    // requests that hit a race.
+    private void DetachAddedEntries()
+    {
+        foreach (var entry in this.dbContext.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+        {
+            entry.State = EntityState.Detached;
         }
     }
 
@@ -220,6 +259,18 @@ public sealed class SubmitSightingCommandHandler
             Address = email,
             Name = name,
         });
+
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent submission paired this email first, tripping the unique index. The
+            // pairing exists either way — this isn't an error, just don't fail a sighting that
+            // has already been safely recorded over a race on a "nice to have" name pairing.
+            this.DetachAddedEntries();
+        }
     }
 
     /// <summary>
@@ -283,8 +334,10 @@ public sealed class SubmitSightingCommandHandler
 
     private async Task<BirdBto> ResolveBirdAsync(string colourRingCode, string ringColour, CancellationToken cancellationToken)
     {
+        var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
+
         var bird = await this.dbContext.Birds
-            .Where(b => b.ColourRingCode == colourRingCode && b.ColourRingColour == ringColour)
+            .Where(b => (b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix) && b.ColourRingColour == ringColour)
             .OrderByDescending(b => b.Ts)
             .FirstOrDefaultAsync(cancellationToken);
 

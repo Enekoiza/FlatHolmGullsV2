@@ -35,9 +35,14 @@ public static class DependencyInjection
 
         var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
 
-        services.AddDbContext<FlatHolmGullsDbContext>(options =>
+        // AddDbContextFactory (not AddDbContext) so DatabaseAuditLogger can create its own
+        // independent DbContext instance per write (see its constructor comment) — it can't
+        // safely reuse the ambient scoped one. The scoped FlatHolmGullsDbContext everything
+        // else injects is created from the same factory below, so both share one registration.
+        services.AddDbContextFactory<FlatHolmGullsDbContext>(options =>
             options.UseMySql(connectionString, serverVersion, mySql => mySql.EnableRetryOnFailure()));
 
+        services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<FlatHolmGullsDbContext>>().CreateDbContext());
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<FlatHolmGullsDbContext>());
 
         services.AddIdentityCore<IdentityUser>(options =>
@@ -60,6 +65,7 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(5);
         });
 
+        services.AddMemoryCache();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
