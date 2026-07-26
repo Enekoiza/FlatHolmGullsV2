@@ -22,14 +22,22 @@ public sealed class LookupBirdQueryHandler
 
     public async Task<BirdLookupResponse> Handle(LookupBirdQuery request, CancellationToken cancellationToken)
     {
-        IQueryable<BirdBto> birdsQuery = string.IsNullOrWhiteSpace(request.MetalRing)
-            ? this.dbContext.Birds.Where(b => b.ColourRingCode == request.ColourRingCode)
-            : this.dbContext.Birds.Where(b => b.MetalRing == request.MetalRing);
-
         // A colour ring can be reused on a later bird once the earlier one is retired/dead —
         // callers that only look at the first record (the frontend does) need the most recently
         // ringed bird first, not an arbitrary one.
-        var birds = await birdsQuery.OrderByDescending(b => b.Ts).ToListAsync(cancellationToken);
+        var birds = string.IsNullOrWhiteSpace(request.MetalRing)
+            ? await this.FindByColourRingAsync(request.ColourRingCode!, cancellationToken)
+            : await this.dbContext.Birds.Where(b => b.MetalRing == request.MetalRing)
+                .OrderByDescending(b => b.Ts).ToListAsync(cancellationToken);
+
+        // The frontend can't always tell a metal ring apart from a colour ring code by shape
+        // alone (a bare colour ring code, without the "F:" prefix, looks just like a metal
+        // ring) — if a metal-ring search comes up empty, retry the same value as a colour ring
+        // code before reporting not-found.
+        if (birds.Count == 0 && !string.IsNullOrWhiteSpace(request.MetalRing))
+        {
+            birds = await this.FindByColourRingAsync(request.MetalRing, cancellationToken);
+        }
 
         if (birds.Count == 0)
         {
@@ -63,12 +71,51 @@ public sealed class LookupBirdQueryHandler
         return new(records);
     }
 
+    private Task<List<BirdBto>> FindByColourRingAsync(string colourRingCode, CancellationToken cancellationToken)
+    {
+        var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
+        return this.dbContext.Birds
+            .Where(b => b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix)
+            .OrderByDescending(b => b.Ts)
+            .ToListAsync(cancellationToken);
+    }
+
+    // A long-lived, well-photographed gull can have hundreds of backfill-needing sightings.
+    // This is a public, unauthenticated GET — without a cap it can issue hundreds of sequential,
+    // billed Google Geocoding calls (and hundreds of UPDATEs) from a single request.
+    private const int MaxBackfillCallsPerRequest = 5;
+
+    private const string UnknownPlaceholder = "Unknown location";
+
     private async Task BackfillPlaceNamesAsync(
         List<BirdBto> birds,
         List<Spotlog> sightings,
         CancellationToken cancellationToken)
     {
         var changed = false;
+        var callsRemaining = MaxBackfillCallsPerRequest;
+        // Many sightings of the same bird share (or nearly share) a coordinate — resolving each
+        // one independently would repeat the same external call for no reason.
+        var cache = new Dictionary<(decimal Lat, decimal Lon), string?>();
+
+        async Task<string?> ResolveAsync(decimal latitude, decimal longitude)
+        {
+            var key = (latitude, longitude);
+            if (cache.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
+            if (callsRemaining <= 0)
+            {
+                return null;
+            }
+
+            callsRemaining--;
+            var placeName = await this.geocoder.GetPlaceNameAsync(latitude, longitude, cancellationToken);
+            cache[key] = placeName;
+            return placeName;
+        }
 
         foreach (var sighting in sightings)
         {
@@ -77,11 +124,13 @@ public sealed class LookupBirdQueryHandler
                 continue;
             }
 
-            var placeName = await this.geocoder.GetPlaceNameAsync(
-                sighting.Latitude, sighting.Longitude, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(placeName))
+            var placeName = await ResolveAsync(sighting.Latitude, sighting.Longitude);
+            if (placeName is not null)
             {
-                sighting.PlaceName = placeName;
+                // A null result (geocoder unreachable/misconfigured) leaves NeedsPlaceName true
+                // forever, so every future lookup retries it — the sentinel stops that, and an
+                // empty string is treated as "try again next time" (transient failure).
+                sighting.PlaceName = string.IsNullOrWhiteSpace(placeName) ? UnknownPlaceholder : placeName;
                 changed = true;
             }
         }
@@ -93,11 +142,10 @@ public sealed class LookupBirdQueryHandler
                 continue;
             }
 
-            var placeName = await this.geocoder.GetPlaceNameAsync(
-                bird.Latitude.Value, bird.Longitude.Value, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(placeName))
+            var placeName = await ResolveAsync(bird.Latitude.Value, bird.Longitude.Value);
+            if (placeName is not null)
             {
-                bird.PlaceName = placeName;
+                bird.PlaceName = string.IsNullOrWhiteSpace(placeName) ? UnknownPlaceholder : placeName;
                 changed = true;
             }
         }

@@ -24,9 +24,10 @@ export function BirdRecordRoute() {
     let active = true;
     setState({ status: 'loading' });
 
-    const params = ring.includes(':') ? { colourRingCode: ring } : { metalRing: ring };
+    // The backend falls back to a colour-ring-code match when a metalRing lookup finds
+    // nothing, so the frontend no longer needs to guess which kind of ring this is.
     api
-      .lookupBird(params)
+      .lookupBird({ metalRing: ring })
       .then((response) => {
         if (!active) return;
         const bird = response.birds[0];

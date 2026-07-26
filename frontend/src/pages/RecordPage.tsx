@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
 import { FH, todayIso } from '../utils';
@@ -10,7 +10,8 @@ const INPUT =
   'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-[11px] text-[14px] text-ink outline-none focus:border-teal';
 const MONO_INPUT = `${INPUT} font-mono`;
 const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
-const RING_CODE_RE = /^[A-Za-z]:[A-Za-z0-9][0-9][0-9]$/;
+// Both "F:J64" (prefixed) and "J64" (bare) are legitimate stored forms.
+const RING_CODE_RE = /^([A-Za-z]:)?[A-Za-z0-9][0-9][0-9]$/;
 
 export interface SubmitPayload {
   ring: string;
@@ -58,6 +59,7 @@ export function RecordPage({
   const [submitError, setSubmitError] = useState('');
   const [blinkMap, setBlinkMap] = useState(false);
   const mapRef = useRef<HTMLDivElement>(null);
+  const hasPinRef = useRef(false);
 
   const alertMissingPin = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -70,11 +72,21 @@ export function RecordPage({
 
   useEffect(() => {
     if (!navigator.geolocation) return;
+    let cancelled = false;
     navigator.geolocation.getCurrentPosition(
-      (pos) => setFlyTo({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      (pos) => {
+        // Geolocation can resolve well after mount; if the user has already dropped a pin by
+        // then, flying the map away to their device location would yank it off their chosen spot.
+        if (!cancelled && !hasPinRef.current) {
+          setFlyTo({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        }
+      },
       () => {},
       { enableHighAccuracy: true, timeout: 10000 },
     );
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // `colours` starts as a hardcoded all-enabled list and is replaced once the real list loads
@@ -89,13 +101,17 @@ export function RecordPage({
   const set = (k: keyof SightingForm) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const v = e.target.value;
     setForm((f) => ({ ...f, [k]: v }));
-    if (k in errors) setErrors((prev) => ({ ...prev, [k]: undefined }));
+    // Only touch `errors` (and re-render) when this field actually has one to clear — checking
+    // `k in errors` stays true forever once a key is ever set to `undefined`, so every
+    // subsequent keystroke was dispatching a redundant update.
+    setErrors((prev) => (prev[k as keyof Errors] !== undefined ? { ...prev, [k]: undefined } : prev));
   };
 
-  const setPin = (lat: number, lon: number) => {
+  const setPin = useCallback((lat: number, lon: number) => {
+    hasPinRef.current = true;
     setForm((f) => ({ ...f, lat: lat.toFixed(4), lon: lon.toFixed(4) }));
-    setErrors((prev) => ({ ...prev, coords: undefined }));
-  };
+    setErrors((prev) => (prev.coords !== undefined ? { ...prev, coords: undefined } : prev));
+  }, []);
 
   const onPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] ?? null;
@@ -118,7 +134,7 @@ export function RecordPage({
     const next: Errors = {};
     if (!form.colour.trim()) next.colour = 'Please enter the ring colour.';
     if (!form.ring.trim()) next.ring = 'Please enter the ring code.';
-    else if (ringFormatInvalid) next.ring = 'Please follow a format similar to this: F:J64 or F:645.';
+    else if (ringFormatInvalid) next.ring = 'Please follow a format similar to this: F:J64, J64 or 645.';
     if (!form.date) next.date = 'Please enter the date seen.';
     if (!hasPin) next.coords = 'Click the map to drop a pin on the location.';
     if (Object.keys(next).length) {
@@ -192,7 +208,7 @@ export function RecordPage({
                 </label>
                 {ringFormatInvalid && (
                   <div className="absolute bottom-full left-0 z-20 mb-2 w-max max-w-[260px] rounded-lg bg-navy px-3 py-2 text-[12.5px] font-medium text-cream-2 shadow-[0_6px_18px_rgba(6,20,26,0.35)]">
-                    Please follow a format similar to this: F:J64 or F:645
+                    Please follow a format similar to this: F:J64, J64 or 645
                     <span className="absolute left-6 top-full -mt-[5px] h-2.5 w-2.5 rotate-45 bg-navy" />
                   </div>
                 )}

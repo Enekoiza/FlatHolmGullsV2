@@ -5,11 +5,12 @@ using FluentValidation;
 
 public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSightingCommand>
 {
-    public SubmitSightingCommandValidator(PhotoUploadOptions uploadOptions)
+    public SubmitSightingCommandValidator(PhotoUploadOptions uploadOptions, IDateTimeProvider clock)
     {
         RuleFor(x => x.ColourRingCode)
             .NotEmpty().WithMessage("Please enter the colour ring code.")
-            .Matches("^[A-Za-z]:[A-Za-z0-9][0-9][0-9]$")
+            // Both "F:J64" (prefixed) and "J64" (bare) are legitimate stored forms.
+            .Matches("^([A-Za-z]:)?[A-Za-z0-9][0-9][0-9]$")
             .WithMessage("The format of the Colour Ring Code is not correct.");
 
         RuleFor(x => x.RingColour)
@@ -27,7 +28,7 @@ public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSig
             // Allow one extra day of slack: the client picks "today" in its own local
             // timezone, which can already be tomorrow in UTC for observers east of UTC
             // (this scheme gets sightings from across Europe and North Africa).
-            .Must(date => date <= DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1))
+            .Must(date => date <= DateOnly.FromDateTime(clock.UtcNow).AddDays(1))
             .WithMessage("The date of the sighting cannot be in the future.");
 
         RuleFor(x => x.Latitude)

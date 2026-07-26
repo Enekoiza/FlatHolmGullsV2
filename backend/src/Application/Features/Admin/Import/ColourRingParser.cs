@@ -35,7 +35,10 @@ public static class ColourRingParser
         }
         else
         {
-            code = trimmed[1..].Trim();
+            // Skip a leading "<letter>:" prefix if the cell already contains one (e.g. "W:J64")
+            // instead of the bare "WJ64" form — otherwise the colon is left dangling on the code.
+            var rest = trimmed[1..];
+            code = (rest.Length > 0 && rest[0] == ':' ? rest[1..] : rest).Trim();
         }
 
         return !string.IsNullOrWhiteSpace(code);
