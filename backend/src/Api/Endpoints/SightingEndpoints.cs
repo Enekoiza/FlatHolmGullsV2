@@ -25,7 +25,7 @@ public static class SightingEndpoints
                 }
 
                 var form = await request.ReadFormAsync(ct);
-                var command = BuildCommand(form, out var failures);
+                var (command, failures) = await BuildCommandAsync(form, ct);
 
                 if (failures.Count > 0)
                 {
@@ -66,9 +66,10 @@ public static class SightingEndpoints
         return app;
     }
 
-    private static SubmitSightingCommand? BuildCommand(IFormCollection form, out List<ValidationFailure> failures)
+    private static async Task<(SubmitSightingCommand? Command, List<ValidationFailure> Failures)> BuildCommandAsync(
+        IFormCollection form, CancellationToken cancellationToken)
     {
-        failures = [];
+        var failures = new List<ValidationFailure>();
 
         var colourRingCode = form["ColourRingCode"].ToString();
         var ringColour = form["RingColour"].ToString();
@@ -87,27 +88,32 @@ public static class SightingEndpoints
         foreach (var file in form.Files)
         {
             using var memory = new MemoryStream();
-            file.CopyTo(memory);
+            // Synchronous CopyTo blocks the thread-pool thread for the duration of the drain;
+            // with up to MaxFileCount * MaxFileSizeBytes per request, that's real time spent
+            // blocked under concurrent submissions instead of yielding the thread.
+            await file.CopyToAsync(memory, cancellationToken);
             photos.Add(new UploadedPhoto(file.FileName, file.ContentType, memory.ToArray()));
         }
 
         if (failures.Count > 0)
         {
-            return null;
+            return (null, failures);
         }
 
-        return new(
-            colourRingCode,
-            ringColour,
-            status,
-            species,
-            date,
-            latitude,
-            longitude,
-            observerName,
-            email,
-            notes,
-            photos);
+        return (
+            new SubmitSightingCommand(
+                colourRingCode,
+                ringColour,
+                status,
+                species,
+                date,
+                latitude,
+                longitude,
+                observerName,
+                email,
+                notes,
+                photos),
+            failures);
     }
 
     private static string? NullIfBlank(string value) =>

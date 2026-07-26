@@ -1,17 +1,37 @@
 namespace Api.Endpoints;
 
+using System.Security.Cryptography;
+using System.Text;
 using Application.Abstractions;
+using Microsoft.Net.Http.Headers;
 
 public static class PhotoEndpoints
 {
     public static IEndpointRouteBuilder MapPhotoEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/photos/{name}", async (string name, IPhotoStorage storage, CancellationToken ct) =>
+        app.MapGet("/photos/{name}", async (string name, HttpContext http, IPhotoStorage storage, CancellationToken ct) =>
             {
                 var photo = await storage.OpenAsync(name, ct);
-                return photo is null
-                    ? Results.NotFound()
-                    : Results.File(photo.Content, photo.ContentType, photo.FileName);
+                if (photo is null)
+                {
+                    return Results.NotFound();
+                }
+
+                // Stored file names are timestamp+guid and never reused, so the content behind
+                // one is permanently immutable — safe to cache indefinitely and to answer
+                // conditional/range requests from the name alone, with no need to touch the file
+                // for a Last-Modified stamp.
+                http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                var entityTag = new EntityTagHeaderValue(
+                    $"\"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(photo.FileName)))}\"");
+
+                return Results.File(
+                    photo.Content,
+                    photo.ContentType,
+                    photo.FileName,
+                    lastModified: null,
+                    entityTag: entityTag,
+                    enableRangeProcessing: true);
             })
             .AllowAnonymous()
             .WithTags("Photos")
