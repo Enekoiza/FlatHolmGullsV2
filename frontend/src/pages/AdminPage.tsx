@@ -213,8 +213,12 @@ function ActionErrorBanner({ message, onDismiss }: { message: string; onDismiss:
 
 /* ---------------------------- Sightings ---------------------------- */
 
+const SIGHTINGS_PAGE_SIZE = 200;
+
 function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => void | Promise<void> }) {
+  const [page, setPage] = useState(1);
   const [data, setData] = useState<SightingRow[] | null>(null);
+  const [totalCount, setTotalCount] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -223,10 +227,11 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
     let active = true;
     setLoading(true);
     api
-      .getAdminSightings()
+      .getAdminSightings(page, SIGHTINGS_PAGE_SIZE)
       .then((r) => {
         if (active) {
-          setData(r);
+          setData(r.items);
+          setTotalCount(r.totalCount);
           setError('');
         }
       })
@@ -239,19 +244,23 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
     return () => {
       active = false;
     };
-  }, []);
+  }, [page]);
 
-  const all = data ?? [];
+  // The server already returns this page most-recent-first — search only narrows the current
+  // page rather than the whole dataset, which is the tradeoff for not loading every sighting
+  // into memory on every admin visit.
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const sorted = [...all].sort((a, b) => b.sortKey.localeCompare(a.sortKey));
-    if (!q) return sorted;
-    return sorted.filter((s) =>
-      `${s.ring ?? ''} ${s.placeName ?? ''} ${s.observer ?? ''} ${s.species ?? ''}`
+    const items = data ?? [];
+    if (!q) return items;
+    return items.filter((s) =>
+      `${s.ring ?? ''} ${s.placeName ?? ''} ${s.observer ?? ''} ${s.species ?? ''} ${s.notes ?? ''}`
         .toLowerCase()
         .includes(q),
     );
-  }, [all, search]);
+  }, [data, search]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / SIGHTINGS_PAGE_SIZE));
 
   return (
     <div>
@@ -259,16 +268,30 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
         <div>
           <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Sightings</h1>
           <p className="m-0 mt-0.5 text-[14px] text-slate">
-            {rows.length} of {all.length} records shown
+            {rows.length} of {totalCount} records shown — page {page} of {totalPages}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             value={search}
             onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-            placeholder="Search ring, place, observer…"
+            placeholder="Search this page: ring, place, observer…"
             className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
           />
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || loading}
+            className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Prev
+          </button>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages || loading}
+            className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Next
+          </button>
         </div>
       </div>
 
@@ -287,6 +310,7 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                   <th className={TH}>Date</th>
                   <th className={TH}>Location</th>
                   <th className={TH}>Observer</th>
+                  <th className={TH}>Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -308,12 +332,13 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate">{s.observer ?? ''}</td>
+                    <td className="max-w-[220px] px-4 py-3 text-ink-2">{s.notes ?? ''}</td>
                   </tr>
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-[13px] text-sand">
-                      No sightings yet.
+                    <td colSpan={6} className="px-4 py-6 text-center text-[13px] text-sand">
+                      No sightings on this page.
                     </td>
                   </tr>
                 )}
@@ -495,14 +520,14 @@ function Subscribers() {
     }
   }
 
-  const all = rows ?? [];
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const all = rows ?? [];
     if (!q) return all;
     return all.filter((s) =>
       `${s.ring} ${s.name ?? ''} ${s.email}`.toLowerCase().includes(q),
     );
-  }, [all, search]);
+  }, [rows, search]);
 
   return (
     <div>
@@ -521,7 +546,7 @@ function Subscribers() {
             placeholder="Search ring, name, email…"
             className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
           />
-          <CountBadge value={all.length} label="Subscribers" />
+          <CountBadge value={(rows ?? []).length} label="Subscribers" />
         </div>
       </div>
 

@@ -316,10 +316,20 @@ export interface SightingRow extends SightingRef {
   longitude: number;
   placeName: string | null;
   observer: string | null;
+  notes: string | null;
 }
 
-export async function getAdminSightings(): Promise<SightingRow[]> {
-  const res = await fetch(`${API_BASE}/admin/sightings`, { headers: authHeaders() });
+export interface SightingsPage {
+  items: SightingRow[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function getAdminSightings(page = 1, pageSize = 200): Promise<SightingsPage> {
+  const res = await fetch(`${API_BASE}/admin/sightings?page=${page}&pageSize=${pageSize}`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw await authedError(res);
   return await res.json();
 }
@@ -397,7 +407,9 @@ async function saveResponseAsFile(res: Response, fallbackName: string): Promise<
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Revoking in the same tick as the synthetic click is a known cause of silently-failed
+  // downloads in some browsers — give the download a moment to actually start first.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function exportBirds(since: string, format: 'csv' | 'xlsx'): Promise<void> {
