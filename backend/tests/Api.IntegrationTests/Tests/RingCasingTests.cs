@@ -50,9 +50,9 @@ public sealed class RingCasingTests : IntegrationTestBase
 
         var client = await this.CreateAuthenticatedClientAsync();
 
-        var rows = await client.GetFromJsonAsync<List<SightingRowDto>>("/admin/sightings");
+        var page = await client.GetFromJsonAsync<SightingsPageDto>("/admin/sightings");
 
-        var row = rows!.ShouldHaveSingleItem();
+        var row = page!.Items.ShouldHaveSingleItem();
         row.ColourRingCode.ShouldBe("C20");
         row.Species.ShouldBe("Herring Gull");
     }

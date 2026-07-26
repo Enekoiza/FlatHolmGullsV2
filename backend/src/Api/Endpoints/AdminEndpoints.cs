@@ -5,12 +5,15 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Application.Abstractions;
+using Application.Common.Exceptions;
 using Application.Features.Admin;
 using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
 using Application.Features.Admin.Notifications;
+using Infrastructure.Identity;
 using MediatR;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Shared.Errors;
 
 public static class AdminEndpoints
 {
@@ -18,7 +21,7 @@ public static class AdminEndpoints
 
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/admin").WithTags("Admin").RequireAuthorization();
+        var group = app.MapGroup("/admin").WithTags("Admin").RequireAuthorization(AdminSeeder.AdminRole);
 
         group.MapGet("/overview", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new AdminOverviewQuery(), ct)))
@@ -32,11 +35,11 @@ public static class AdminEndpoints
             .WithSummary("Observers (name + email) with their sighting counts.")
             .Produces<IReadOnlyList<ObserverDto>>();
 
-        group.MapGet("/sightings", async (ISender sender, CancellationToken ct) =>
-                Results.Ok(await sender.Send(new SightingsQuery(), ct)))
+        group.MapGet("/sightings", async (int? page, int? pageSize, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new SightingsQuery(page ?? 1, pageSize ?? 200), ct)))
             .WithName("AdminSightings")
-            .WithSummary("All spotlog sightings, most recent first.")
-            .Produces<IReadOnlyList<SightingRowDto>>();
+            .WithSummary("A page of spotlog sightings, most recent first.")
+            .Produces<SightingsPageDto>();
 
         group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new VisitorsQuery(), ct)))
@@ -230,13 +233,13 @@ public static class AdminEndpoints
     {
         if (!request.HasFormContentType)
         {
-            throw new InvalidOperationException("The request must be multipart/form-data.");
+            throw new BadRequestException(ErrorCodes.BadRequest, "The request must be multipart/form-data.");
         }
 
         var form = await request.ReadFormAsync(ct);
         var file = form.Files.GetFile("file")
             ?? form.Files.FirstOrDefault()
-            ?? throw new InvalidOperationException("No file was uploaded.");
+            ?? throw new BadRequestException(ErrorCodes.BadRequest, "No file was uploaded.");
 
         using var memory = new MemoryStream();
         await file.CopyToAsync(memory, ct);

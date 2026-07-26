@@ -5,6 +5,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
 using System.Text.Json;
 
@@ -80,6 +81,24 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 notFound.Code,
                 "Not found.",
                 notFound.Message,
+                null),
+
+            BadRequestException badRequestEx => (
+                StatusCodes.Status400BadRequest,
+                badRequestEx.Code,
+                "The request could not be processed.",
+                badRequestEx.Message,
+                null),
+
+            // A row failed a database constraint (e.g. an over-length value that slipped past
+            // application-level validation) after passing every earlier check. Without this
+            // case a single bad row in a large import aborts the whole batch with a bare 500 and
+            // no indication of which row or why.
+            DbUpdateException => (
+                StatusCodes.Status400BadRequest,
+                ErrorCodes.ImportFailed,
+                "The request could not be processed.",
+                "One of the rows contains a value that is too long or otherwise invalid for its column. No rows were saved.",
                 null),
 
             InvalidCredentialsException invalid => (

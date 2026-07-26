@@ -11,4 +11,5 @@ public sealed record SightingRowDto(
     string? PlaceName,
     string? Observer,
     string? MetalRing,
-    string? ColourRingCode);
+    string? ColourRingCode,
+    string? Notes);

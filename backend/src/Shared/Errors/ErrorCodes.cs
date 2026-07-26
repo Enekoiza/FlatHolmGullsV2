@@ -10,6 +10,8 @@ public static class ErrorCodes
 
     public const string BirdNotFound = "bird_not_found";
 
+    public const string ObserverNotFound = "observer_not_found";
+
     public const string ValidationFailed = "validation_failed";
 
     public const string InvalidCredentials = "invalid_credentials";
@@ -17,6 +19,10 @@ public static class ErrorCodes
     public const string RequestTooLarge = "request_too_large";
 
     public const string MalformedRequest = "malformed_request";
+
+    public const string BadRequest = "bad_request";
+
+    public const string ImportFailed = "import_failed";
 
     public const string Unexpected = "unexpected_error";
 }

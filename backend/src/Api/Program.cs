@@ -75,7 +75,13 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // "RequireAuthorization()" alone only checks the caller has a valid token — it does not
+    // check the token's role, so any authenticated user (present or future) would otherwise
+    // get full /admin/* access. The seeded admin account is assigned this role at startup.
+    options.AddPolicy(AdminSeeder.AdminRole, policy => policy.RequireRole(AdminSeeder.AdminRole));
+});
 
 const string corsPolicy = "spa";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];

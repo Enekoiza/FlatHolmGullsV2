@@ -2,6 +2,7 @@ namespace Api.Endpoints;
 
 using Application.Features.Reference;
 using Application.Features.RingColours;
+using Infrastructure.Identity;
 using MediatR;
 
 public static class ReferenceEndpoints
@@ -32,7 +33,7 @@ public static class ReferenceEndpoints
                 await sender.Send(new UpdateRingColourCommand(name, body.Enabled), ct);
                 return Results.NoContent();
             })
-            .RequireAuthorization()
+            .RequireAuthorization(AdminSeeder.AdminRole)
             .WithTags("Admin")
             .WithName("UpdateRingColour")
             .WithSummary("Enable or disable a ring colour in the sighting form.")
