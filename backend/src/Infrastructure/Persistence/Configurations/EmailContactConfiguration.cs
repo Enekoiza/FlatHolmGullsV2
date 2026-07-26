@@ -16,6 +16,6 @@ public sealed class EmailContactConfiguration : IEntityTypeConfiguration<EmailCo
         builder.Property(e => e.Name).HasColumnName("Name").HasColumnType("varchar(255)");
         builder.Property(e => e.IsActive).HasColumnName("IsActive").HasDefaultValue(true);
 
-        builder.HasIndex(e => e.Address).HasDatabaseName("IX_Email_Email");
+        builder.HasIndex(e => e.Address).HasDatabaseName("UX_Email_Email").IsUnique();
     }
 }
