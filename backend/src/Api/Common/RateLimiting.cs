@@ -7,6 +7,8 @@ public static class RateLimiting
 {
     public const string SightingsPolicy = "sightings";
     public const string LoginPolicy = "login";
+    public const string LookupPolicy = "lookup";
+    public const string VisitsPolicy = "visits";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -48,6 +50,37 @@ public static class RateLimiting
                     PermitLimit = loginPermitLimit,
                     Window = TimeSpan.FromSeconds(loginWindowSeconds),
                     QueueLimit = loginQueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /birds/lookup is anonymous and can trigger real geocoding calls and DB writes
+            // (backfilling place names) per request — without a limit here, a trivial loop can
+            // burn paid Google Geocoding quota and hammer the DB from an unauthenticated route.
+            options.AddPolicy(LookupPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromSeconds(windowSeconds),
+                    QueueLimit = queueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /visits is anonymous, fires on every page view, and (indirectly, via
+            // IIpGeolocator) triggers an outbound call to a third-party service with its own
+            // rate limit — an unlimited loop here can both inflate the visitor table without
+            // bound and exhaust that third party's quota for every real visitor.
+            options.AddPolicy(VisitsPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromSeconds(windowSeconds),
+                    QueueLimit = queueLimit,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 });
             });

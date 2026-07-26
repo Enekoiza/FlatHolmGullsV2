@@ -3,6 +3,7 @@ namespace Api.Endpoints;
 using Api.Common;
 using Application.Features.Visitors;
 using MediatR;
+using Microsoft.AspNetCore.RateLimiting;
 
 public static class VisitorEndpoints
 {
@@ -15,6 +16,7 @@ public static class VisitorEndpoints
                 return Results.NoContent();
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.VisitsPolicy)
             .WithTags("Visitors")
             .WithName("RecordVisit")
             .WithSummary("Record a page visit with the visitor's IP-derived location.")

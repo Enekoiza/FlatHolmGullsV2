@@ -4,6 +4,7 @@ using Application.Abstractions;
 using Application.Features.Birds.Export;
 using Application.Features.Birds.Lookup;
 using MediatR;
+using Microsoft.AspNetCore.RateLimiting;
 
 public static class BirdEndpoints
 {
@@ -17,6 +18,7 @@ public static class BirdEndpoints
                 return Results.Ok(response);
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.LookupPolicy)
             .WithName("LookupBird")
             .WithSummary("Look up a bird by metal ring or colour ring code, with sighting history and photos.")
             .Produces<BirdLookupResponse>()
@@ -48,6 +50,7 @@ public static class BirdEndpoints
                     $"{fileBase}.xlsx");
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.LookupPolicy)
             .WithName("BirdDocument")
             .WithSummary("Download a single bird's data as a PDF or Excel file.")
             .ProducesProblem(StatusCodes.Status404NotFound);
