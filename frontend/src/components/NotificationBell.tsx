@@ -52,7 +52,7 @@ export function NotificationBell() {
     return () => document.removeEventListener('mousedown', onClick);
   }, [open]);
 
-  const markRead = async (ids: number[]) => {
+  const markRead = async (ids: number[]): Promise<boolean> => {
     setBusy(true);
     ids.forEach((id) => pendingReadIdsRef.current.add(id));
     let removed: Notification[] = [];
@@ -65,17 +65,26 @@ export function NotificationBell() {
     });
     try {
       await api.markNotificationsRead(ids);
-    } catch {
-      setItems((current) => [...current, ...removed]);
-    } finally {
-      ids.forEach((id) => pendingReadIdsRef.current.delete(id));
       setBusy(false);
+      // Deliberately NOT cleared on success: the server never returns an already-read
+      // notification again, so keeping these ids filtered forever costs nothing and closes the
+      // window where a GET that started before this POST resolves after it and resurrects the
+      // item. Only a failed attempt (below) needs the filter lifted, since the item goes back
+      // into view and a future poll response legitimately contains it again.
+      return true;
+    } catch {
+      ids.forEach((id) => pendingReadIdsRef.current.delete(id));
+      // Restore in id-descending order (matching the server's newest-first ordering) rather
+      // than appending at the end, so a failed mark-read doesn't reshuffle the list.
+      setItems((current) => [...current, ...removed].sort((a, b) => b.id - a.id));
+      setBusy(false);
+      return false;
     }
   };
 
   const markAll = async () => {
-    await markRead(items.map((n) => n.id));
-    setOpen(false);
+    const succeeded = await markRead(items.map((n) => n.id));
+    if (succeeded) setOpen(false);
   };
 
   return (
