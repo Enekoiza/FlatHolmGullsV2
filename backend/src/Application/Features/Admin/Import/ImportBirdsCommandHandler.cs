@@ -157,7 +157,21 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
         if (toAdd.Count > 0)
         {
             this.dbContext.Birds.AddRange(toAdd);
-            await this.dbContext.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await this.dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // A row failed a database constraint (e.g. an over-length value that slipped
+                // past the validation above) after passing every earlier check. Without this,
+                // a single bad row aborts the whole batch with a bare 500 and no indication of
+                // which row or why.
+                throw new BadRequestException(
+                    ErrorCodes.ImportFailed,
+                    "One of the rows contains a value that is too long or otherwise invalid for its column. No rows were saved.");
+            }
         }
 
         return new ImportBirdsResponse(toAdd.Count, skipped, errors);
