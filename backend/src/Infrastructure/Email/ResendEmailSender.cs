@@ -48,6 +48,11 @@ public sealed class ResendEmailSender : IEmailSender
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             this.logger.LogWarning(
                 "Resend rejected the email to {To} ({Status}): {Body}", message.To, (int)response.StatusCode, body);
+
+            // Throwing (rather than just logging) lets the queue processor retry a transient
+            // rejection (e.g. a momentary 429 or 5xx from Resend) instead of silently dropping
+            // the notification on the first attempt.
+            response.EnsureSuccessStatusCode();
         }
     }
 }
