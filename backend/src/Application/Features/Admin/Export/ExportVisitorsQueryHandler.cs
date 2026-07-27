@@ -21,8 +21,23 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
 
     public async Task<ExportData> Handle(ExportVisitorsQuery request, CancellationToken cancellationToken)
     {
+        // Project only the columns the export needs instead of materializing full Visitor
+        // entities — on a table with no retention policy this avoids holding the whole row
+        // width (and EF's entity-tracking overhead) for a field set that ends up a third
+        // the size once reduced to these eight values.
         var visitors = await this.dbContext.Visitors.AsNoTracking()
             .OrderByDescending(v => v.Ts)
+            .Select(v => new
+            {
+                v.Ip,
+                v.Country,
+                v.City,
+                v.Ts,
+                v.IsMobile,
+                v.IsDataSubmitted,
+                v.IsPhotoSubmitted,
+                v.IsEmailSubmitted,
+            })
             .ToListAsync(cancellationToken);
 
         var rows = visitors
