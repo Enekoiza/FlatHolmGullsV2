@@ -22,8 +22,16 @@ public sealed class AdminAuthorizationRoleTests : IntegrationTestBase
     {
     }
 
-    [Fact]
-    public async Task An_authenticated_user_without_the_admin_role_is_forbidden_from_admin_routes()
+    public static IEnumerable<object[]> AdminRoutes()
+    {
+        yield return new object[] { HttpMethod.Get, "/admin/overview" };
+        yield return new object[] { HttpMethod.Get, "/admin/birds?search=xx" };
+        yield return new object[] { HttpMethod.Put, "/admin/birds/DOES-NOT-EXIST" };
+    }
+
+    [Theory]
+    [MemberData(nameof(AdminRoutes))]
+    public async Task An_authenticated_user_without_the_admin_role_is_forbidden_from_admin_routes(HttpMethod method, string path)
     {
         const string userName = "no-role-user";
         const string password = "Not-An-Admin-P4ssword!";
@@ -46,7 +54,15 @@ public sealed class AdminAuthorizationRoleTests : IntegrationTestBase
         var loginResponse = await login.Content.ReadFromJsonAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", loginResponse!.AccessToken);
 
-        var response = await client.GetAsync("/admin/overview");
+        // A minimal (possibly invalid) body — the role check must reject before validation or
+        // handler logic ever runs, so an empty PUT body is enough for this to matter.
+        using var request = new HttpRequestMessage(method, path);
+        if (method != HttpMethod.Get)
+        {
+            request.Content = JsonContent.Create(new { });
+        }
+
+        var response = await client.SendAsync(request);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
