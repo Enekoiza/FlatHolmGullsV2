@@ -7,10 +7,10 @@ using Api.IntegrationTests.Harness;
 using Shouldly;
 using Xunit;
 
-/// <summary>The test factory configures RateLimiting:Login:PermitLimit=20 so this doesn't need thousands of requests.</summary>
+/// <summary>The test factory configures RateLimiting:Login:PermitLimit=200 so this doesn't need thousands of requests.</summary>
 public sealed class LoginRateLimitTests : IntegrationTestBase
 {
-    private const int PermitLimit = 20;
+    private const int PermitLimit = 200;
 
     public LoginRateLimitTests(FlatHolmGullsWebAppFactory factory) : base(factory)
     {

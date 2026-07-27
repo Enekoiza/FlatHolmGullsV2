@@ -48,9 +48,12 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         Environment.SetEnvironmentVariable("RateLimiting__WindowSeconds", "1");
         Environment.SetEnvironmentVariable("RateLimiting__QueueLimit", "0");
         // Deliberately low so LoginRateLimitTests can trip the 429 without thousands of requests,
-        // but comfortably above the handful of legitimate /auth/login calls the rest of the
-        // suite makes from the shared (unforwarded) partition within the same test run.
-        Environment.SetEnvironmentVariable("RateLimiting__Login__PermitLimit", "20");
+        // but comfortably above the legitimate /auth/login calls the rest of the suite makes
+        // from the shared (unforwarded) partition within the same test run — that count grows
+        // as the suite grows, so this needs generous headroom rather than tracking the exact
+        // total (it crept up to the old limit of 20, then 50, as the suite grew; 200 removes
+        // this class of flakiness rather than deferring it again).
+        Environment.SetEnvironmentVariable("RateLimiting__Login__PermitLimit", "200");
         Environment.SetEnvironmentVariable("RateLimiting__Login__WindowSeconds", "900");
         Environment.SetEnvironmentVariable("RateLimiting__Login__QueueLimit", "0");
         Environment.SetEnvironmentVariable("ForwardedHeaders__ForwardLimit", "2");
