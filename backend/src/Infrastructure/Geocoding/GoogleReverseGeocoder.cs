@@ -61,6 +61,10 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
                 ? placeName[..MaxPlaceNameLength]
                 : placeName;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception exception)
         {
             this.logger.LogWarning(exception, "Reverse geocoding failed for {Lat},{Lon}", latitude, longitude);

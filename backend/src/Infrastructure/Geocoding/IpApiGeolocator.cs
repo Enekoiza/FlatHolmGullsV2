@@ -38,12 +38,21 @@ public sealed class IpApiGeolocator : IIpGeolocator
             return cached;
         }
 
-        var result = await this.FetchAsync(ip, cancellationToken);
-        this.cache.Set(cacheKey, result, CacheDuration);
+        var (result, cacheable) = await this.FetchAsync(ip, cancellationToken);
+        if (cacheable)
+        {
+            this.cache.Set(cacheKey, result, CacheDuration);
+        }
+
         return result;
     }
 
-    private async Task<IpGeolocation?> FetchAsync(string ip, CancellationToken cancellationToken)
+    // Distinguishes a genuine ip-api answer (success or a real "fail" status) — safe to cache
+    // for a day — from a transport failure (timeout, DNS, non-2xx) or the caller cancelling its
+    // own request, neither of which tells us anything about this IP. Caching those as "no
+    // location" would silently blind every visit from that IP for 24 hours even though the
+    // service recovers seconds later.
+    private async Task<(IpGeolocation? Result, bool Cacheable)> FetchAsync(string ip, CancellationToken cancellationToken)
     {
         try
         {
@@ -52,15 +61,19 @@ public sealed class IpApiGeolocator : IIpGeolocator
 
             if (response is null || !string.Equals(response.Status, "success", StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return (null, true);
             }
 
-            return new IpGeolocation(response.Country, response.City);
+            return (new IpGeolocation(response.Country, response.City), true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception exception)
         {
             this.logger.LogWarning(exception, "IP geolocation failed for {Ip}.", ip);
-            return null;
+            return (null, false);
         }
     }
 
