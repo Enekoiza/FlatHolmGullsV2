@@ -94,6 +94,23 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
+// The token/expiry are cached in module variables read once at load, so logging in or out in
+// one tab otherwise leaves every other open tab silently using its stale in-memory copy until a
+// reload or a 401. Reacting to the storage event (which only fires in OTHER tabs, never the one
+// that made the change) keeps them in sync, and treats another tab's logout the same way an
+// expired/401 token is already handled here.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== TOKEN_KEY && event.key !== EXPIRY_KEY) return;
+    const hadToken = token !== null;
+    token = safeGet(TOKEN_KEY);
+    expiryUtc = safeGet(EXPIRY_KEY);
+    if (hadToken && !token) {
+      onUnauthorized?.();
+    }
+  });
+}
+
 async function authedError(res: Response): Promise<ApiError> {
   if (res.status === 401) {
     clearToken();
