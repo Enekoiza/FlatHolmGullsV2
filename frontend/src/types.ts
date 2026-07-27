@@ -42,6 +42,7 @@ export type AdminTab =
   | 'visitors'
   | 'import'
   | 'export'
+  | 'data-manipulation'
   | 'configuration';
 
 export interface RingColourOption {

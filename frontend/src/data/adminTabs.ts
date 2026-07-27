@@ -8,5 +8,6 @@ export const ADMIN_TABS: { id: AdminTab; label: string }[] = [
   { id: 'visitors', label: 'Visitors' },
   { id: 'import', label: 'Import' },
   { id: 'export', label: 'Export' },
+  { id: 'data-manipulation', label: 'Data Manipulation' },
   { id: 'configuration', label: 'Configuration' },
 ];

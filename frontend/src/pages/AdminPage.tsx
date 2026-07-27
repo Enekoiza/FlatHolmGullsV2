@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ChangeEvent, ReactNode } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import type { AdminTab, RingColourOption } from '../types';
 import { todayIso } from '../utils';
 import { AdminMap } from '../maps';
@@ -7,6 +7,7 @@ import type { AdminMapPoint } from '../maps';
 import { RING_COLOUR_HEX } from '../data/ringColours';
 import * as api from '../services/api';
 import type {
+  AdminBird,
   AdminOverview,
   ImportPreview,
   ImportResult,
@@ -42,6 +43,7 @@ export function AdminPage({
       {tab === 'visitors' && <Visitors />}
       {tab === 'import' && <Import />}
       {tab === 'export' && <Export />}
+      {tab === 'data-manipulation' && <DataManipulation />}
       {tab === 'configuration' && <Configuration colours={ringColours} onToggle={onToggleColour} />}
     </div>
   );
@@ -1042,6 +1044,324 @@ function Import() {
               ))}
             </ul>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------- Data Manipulation --------------------------- */
+
+const DM_LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
+const DM_INPUT =
+  'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-[11px] text-[14px] text-ink outline-none focus:border-teal';
+
+const SPECIES_OPTIONS = ['Lesser Black-backed Gull', 'Herring Gull', 'Great Black-backed Gull'];
+
+interface BirdEditForm {
+  sex: string;
+  specie: string;
+  alive: boolean;
+  age: string;
+  colourRingPosition: string;
+  latitude: string;
+  longitude: string;
+  gridRef: string;
+  placeName: string;
+  ringedDate: string;
+}
+
+function toEditForm(bird: AdminBird): BirdEditForm {
+  return {
+    sex: bird.sex ?? '',
+    specie: bird.specie ?? '',
+    alive: bird.alive,
+    age: bird.age ?? '',
+    colourRingPosition: bird.colourRingPosition ?? '',
+    latitude: bird.latitude?.toString() ?? '',
+    longitude: bird.longitude?.toString() ?? '',
+    gridRef: bird.gridRef ?? '',
+    placeName: bird.placeName ?? '',
+    ringedDate: bird.ringedDateUtc?.slice(0, 10) ?? '',
+  };
+}
+
+function blankOrNull(value: string): string | null {
+  return value.trim() === '' ? null : value;
+}
+
+function DataManipulation() {
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [results, setResults] = useState<AdminBird[] | null>(null);
+  const [selected, setSelected] = useState<AdminBird | null>(null);
+  const [form, setForm] = useState<BirdEditForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  const selectBird = (bird: AdminBird) => {
+    setSelected(bird);
+    setForm(toEditForm(bird));
+    setSaveError('');
+    setSaved(false);
+  };
+
+  const runSearch = async (e: FormEvent) => {
+    e.preventDefault();
+    const q = search.trim();
+    if (q.length < 2) {
+      setSearchError('Enter at least 2 characters.');
+      return;
+    }
+    setSearching(true);
+    setSearchError('');
+    setSelected(null);
+    setForm(null);
+    try {
+      const birds = await api.searchAdminBirds(q);
+      setResults(birds);
+      if (birds.length === 1) {
+        selectBird(birds[0]);
+      } else if (birds.length === 0) {
+        setSearchError('No bird found for that ring.');
+      }
+    } catch (err) {
+      setResults(null);
+      setSearchError(err instanceof Error ? err.message : 'Search failed. Please try again.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const save = async () => {
+    if (!selected || !form) return;
+    setSaving(true);
+    setSaveError('');
+    setSaved(false);
+    try {
+      const updated = await api.updateAdminBird(selected.metalRing, {
+        sex: blankOrNull(form.sex),
+        specie: blankOrNull(form.specie),
+        alive: form.alive,
+        age: blankOrNull(form.age),
+        colourRingPosition: blankOrNull(form.colourRingPosition),
+        latitude: form.latitude.trim() === '' ? null : Number(form.latitude),
+        longitude: form.longitude.trim() === '' ? null : Number(form.longitude),
+        gridRef: blankOrNull(form.gridRef),
+        placeName: blankOrNull(form.placeName),
+        ringedDateUtc: form.ringedDate.trim() === '' ? null : form.ringedDate,
+      });
+      setSelected(updated);
+      setForm(toEditForm(updated));
+      // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show
+      // stale values for the row just saved.
+      setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
+      setSaved(true);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save the changes.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const displayRing = (bird: AdminBird) =>
+    [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing;
+
+  return (
+    <div>
+      <div className="mb-5">
+        <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Data Manipulation</h1>
+        <p className="m-0 text-[14.5px] text-slate">
+          Search for a gull by its metal ring or colour ring code and correct its record — species,
+          alive/dead status, age, and the rest of its stored data. The metal ring and colour ring
+          themselves cannot be changed here.
+        </p>
+      </div>
+
+      <form onSubmit={runSearch} className="mb-5 flex flex-wrap items-end gap-3">
+        <div className="min-w-[240px] flex-1">
+          <label className={DM_LABEL}>Search by metal ring or colour ring code</label>
+          <input
+            value={search}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+            placeholder="e.g. GBT12345 or F:J64"
+            className={`${DM_INPUT} font-mono`}
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={searching}
+          className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {searching ? 'Searching…' : 'Search'}
+        </button>
+      </form>
+
+      {searchError && <ActionErrorBanner message={searchError} onDismiss={() => setSearchError('')} />}
+
+      {results && results.length > 1 && (
+        <div className="mb-5 overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <div className="border-b border-line-3 px-[18px] py-3 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
+            {results.length} birds match — pick one
+          </div>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {results.map((bird) => (
+              <li key={bird.metalRing} className="border-t border-line-3 first:border-t-0">
+                <button
+                  type="button"
+                  onClick={() => selectBird(bird)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-[18px] py-3 text-left hover:bg-[#eae0c8] ${
+                    selected?.metalRing === bird.metalRing ? 'bg-[#fff6f2]' : ''
+                  }`}
+                >
+                  <span className="font-mono font-medium text-ink">{displayRing(bird)}</span>
+                  <span className="font-mono text-[12.5px] text-[#6b7a7d]">{bird.metalRing}</span>
+                  <span className="text-[13px] text-slate">{bird.specie ?? '—'}</span>
+                  <span
+                    className={`rounded-[20px] px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.05em] ${
+                      bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
+                    }`}
+                  >
+                    {bird.alive ? 'Alive' : 'Dead'}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {selected && form && (
+        <div className="max-w-[720px] rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <div className="mb-5 flex flex-wrap gap-6 border-b border-line-3 pb-4">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-sand">Metal ring</div>
+              <div className="mt-[3px] font-mono text-[16px] text-ink">{selected.metalRing}</div>
+            </div>
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-sand">Colour ring</div>
+              <div className="mt-[3px] font-mono text-[16px] text-ink">{displayRing(selected)}</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-[15px] sm:grid-cols-2">
+            <div>
+              <label className={DM_LABEL}>Species</label>
+              <select
+                value={form.specie}
+                onChange={(e) => setForm({ ...form, specie: e.target.value })}
+                className={DM_INPUT}
+              >
+                <option value="">—</option>
+                {SPECIES_OPTIONS.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+                {form.specie && !SPECIES_OPTIONS.includes(form.specie) && (
+                  <option value={form.specie}>{form.specie}</option>
+                )}
+              </select>
+            </div>
+            <div>
+              <label className={DM_LABEL}>Status</label>
+              <select
+                value={form.alive ? 'alive' : 'dead'}
+                onChange={(e) => setForm({ ...form, alive: e.target.value === 'alive' })}
+                className={DM_INPUT}
+              >
+                <option value="alive">Alive</option>
+                <option value="dead">Dead</option>
+              </select>
+            </div>
+            <div>
+              <label className={DM_LABEL}>Sex</label>
+              <input
+                value={form.sex}
+                onChange={(e) => setForm({ ...form, sex: e.target.value })}
+                className={DM_INPUT}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Age</label>
+              <input
+                value={form.age}
+                onChange={(e) => setForm({ ...form, age: e.target.value })}
+                className={DM_INPUT}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Ring position</label>
+              <input
+                value={form.colourRingPosition}
+                onChange={(e) => setForm({ ...form, colourRingPosition: e.target.value })}
+                className={DM_INPUT}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Ringed date</label>
+              <input
+                type="date"
+                value={form.ringedDate}
+                onChange={(e) => setForm({ ...form, ringedDate: e.target.value })}
+                className={DM_INPUT}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Latitude</label>
+              <input
+                value={form.latitude}
+                onChange={(e) => setForm({ ...form, latitude: e.target.value })}
+                placeholder="e.g. 51.377602"
+                className={`${DM_INPUT} font-mono`}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Longitude</label>
+              <input
+                value={form.longitude}
+                onChange={(e) => setForm({ ...form, longitude: e.target.value })}
+                placeholder="e.g. -3.120979"
+                className={`${DM_INPUT} font-mono`}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Grid reference</label>
+              <input
+                value={form.gridRef}
+                onChange={(e) => setForm({ ...form, gridRef: e.target.value })}
+                className={`${DM_INPUT} font-mono`}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Place name</label>
+              <input
+                value={form.placeName}
+                onChange={(e) => setForm({ ...form, placeName: e.target.value })}
+                className={DM_INPUT}
+              />
+            </div>
+          </div>
+
+          {saveError && (
+            <div className="mt-4">
+              <ActionErrorBanner message={saveError} onDismiss={() => setSaveError('')} />
+            </div>
+          )}
+
+          <div className="mt-5 flex items-center gap-3 border-t border-line-3 pt-4">
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+            {saved && !saveError && (
+              <span className="text-[13px] font-medium text-[#1c6b4a]">Saved.</span>
+            )}
+          </div>
         </div>
       )}
     </div>

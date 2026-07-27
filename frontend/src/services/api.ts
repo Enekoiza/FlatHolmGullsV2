@@ -497,6 +497,54 @@ export async function deleteObserver(email: string): Promise<void> {
   if (!res.ok) throw await authedError(res);
 }
 
+export interface AdminBird {
+  metalRing: string;
+  colourRingCode: string | null;
+  colourRingColour: string | null;
+  sex: string | null;
+  specie: string | null;
+  alive: boolean;
+  age: string | null;
+  colourRingPosition: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  gridRef: string | null;
+  placeName: string | null;
+  ringedDateUtc: string | null;
+  ringedDateDisplay: string | null;
+}
+
+export interface UpdateAdminBirdPayload {
+  sex: string | null;
+  specie: string | null;
+  alive: boolean;
+  age: string | null;
+  colourRingPosition: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  gridRef: string | null;
+  placeName: string | null;
+  ringedDateUtc: string | null;
+}
+
+export async function searchAdminBirds(search: string): Promise<AdminBird[]> {
+  const res = await fetch(`${API_BASE}/admin/birds?search=${encodeURIComponent(search)}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function updateAdminBird(metalRing: string, payload: UpdateAdminBirdPayload): Promise<AdminBird> {
+  const res = await fetch(`${API_BASE}/admin/birds/${encodeURIComponent(metalRing)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
 export interface RingColourDto {
   name: string;
   enabled: boolean;
