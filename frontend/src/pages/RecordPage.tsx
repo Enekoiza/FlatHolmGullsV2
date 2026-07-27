@@ -134,7 +134,7 @@ export function RecordPage({
     const next: Errors = {};
     if (!form.colour.trim()) next.colour = 'Please enter the ring colour.';
     if (!form.ring.trim()) next.ring = 'Please enter the ring code.';
-    else if (ringFormatInvalid) next.ring = 'Please follow a format similar to this: F:J64, J64 or 645.';
+    else if (ringFormatInvalid) next.ring = 'Please follow a format similar to this: F:J64, F:654, J64 or 645.';
     if (!form.date) next.date = 'Please enter the date seen.';
     if (!hasPin) next.coords = 'Click the map to drop a pin on the location.';
     if (Object.keys(next).length) {
@@ -208,7 +208,7 @@ export function RecordPage({
                 </label>
                 {ringFormatInvalid && (
                   <div className="absolute bottom-full left-0 z-20 mb-2 w-max max-w-[260px] rounded-lg bg-navy px-3 py-2 text-[12.5px] font-medium text-cream-2 shadow-[0_6px_18px_rgba(6,20,26,0.35)]">
-                    Please follow a format similar to this: F:J64, J64 or 645
+                    Please follow a format similar to this: F:J64, F:654, J64 or 645
                     <span className="absolute left-6 top-full -mt-[5px] h-2.5 w-2.5 rotate-45 bg-navy" />
                   </div>
                 )}
@@ -218,13 +218,16 @@ export function RecordPage({
                     setForm((f) => ({ ...f, ring: e.target.value.toUpperCase() }));
                     if (errors.ring) setErrors((prev) => ({ ...prev, ring: undefined }));
                   }}
-                  placeholder="e.g. F:J64"
+                  placeholder="e.g. F:J64 or F:654"
                   className={`${MONO_INPUT} text-[14.5px] ${ringFormatInvalid ? 'border-[#c0392b] focus:border-[#c0392b]' : ''}`}
                 />
                 {errors.ring && <div className={ERROR}>{errors.ring}</div>}
               </div>
               <div>
                 <label className={LABEL}>Species</label>
+                {/* Deliberately only these two — Great Black-backed Gull is a supported
+                    Species value elsewhere (types, API, dot colours) but isn't offered here
+                    on the public form yet. */}
                 <select value={form.species} onChange={set('species')} className={INPUT}>
                   <option>Lesser Black-backed Gull</option>
                   <option>Herring Gull</option>

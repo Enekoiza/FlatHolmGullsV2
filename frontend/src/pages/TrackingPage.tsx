@@ -107,7 +107,7 @@ export function TrackingPage() {
                 setValue(e.target.value.toUpperCase());
                 if (error) setError('');
               }}
-              placeholder={mode === 'colour' ? 'e.g. F:J64' : 'e.g. GBT·FH12345'}
+              placeholder={mode === 'colour' ? 'e.g. F:J64 or F:654' : 'e.g. GBT·FH12345'}
               className={`${INPUT} font-mono`}
             />
           </div>
