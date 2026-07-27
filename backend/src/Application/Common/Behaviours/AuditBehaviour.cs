@@ -22,7 +22,7 @@ public sealed class AuditBehaviour<TRequest, TResponse>
         var response = await next();
 
         var requestType = typeof(TRequest);
-        if (requestType.Name.EndsWith("Command", StringComparison.Ordinal) && request is not IAuditExempt)
+        if (requestType.Name.EndsWith("Command", StringComparison.Ordinal) && request is not IAuditExempt && request is not ISelfAudited)
         {
             await this.auditLogger.WriteAsync(
                 new AuditEntry(

@@ -1,0 +1,100 @@
+namespace Application.Features.Admin.Birds;
+
+using System.Text.Json;
+using Application.Abstractions;
+using Application.Common.Exceptions;
+using Domain.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Shared.Errors;
+using Shared.Formatting;
+
+public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand, AdminBirdDto>
+{
+    private readonly IApplicationDbContext dbContext;
+    private readonly IAuditLogger auditLogger;
+
+    public UpdateBirdCommandHandler(IApplicationDbContext dbContext, IAuditLogger auditLogger)
+    {
+        this.dbContext = dbContext;
+        this.auditLogger = auditLogger;
+    }
+
+    public async Task<AdminBirdDto> Handle(UpdateBirdCommand request, CancellationToken cancellationToken)
+    {
+        var bird = await this.dbContext.Birds
+            .FirstOrDefaultAsync(b => b.MetalRing == request.MetalRing, cancellationToken);
+
+        if (bird is null)
+        {
+            throw new NotFoundException(ErrorCodes.BirdNotFound, "We couldn't find a bird with that metal ring.");
+        }
+
+        bird.Sex = request.Sex;
+        bird.Specie = request.Specie;
+        bird.Alive = request.Alive;
+        bird.Age = request.Age;
+        bird.ColourRingPosition = request.ColourRingPosition;
+        bird.Latitude = request.Latitude;
+        bird.Longitude = request.Longitude;
+        bird.GridRef = request.GridRef;
+        bird.PlaceName = request.PlaceName;
+        bird.Ts = request.RingedDateUtc;
+
+        // Captured before SaveChangesAsync — EF resets IsModified/OriginalValue once the save
+        // succeeds, so this is the only point where "what changed" is still available.
+        var changes = this.CaptureChanges(bird);
+
+        await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        // Only worth a log entry when something actually changed — re-saving identical values
+        // (e.g. clicking Save without editing anything) shouldn't grow the audit log.
+        if (changes.Count > 0)
+        {
+            await this.WriteAuditAsync(bird.MetalRing, changes, cancellationToken);
+        }
+
+        return MapBird(bird);
+    }
+
+    private Dictionary<string, ChangedValue> CaptureChanges(BirdBto bird)
+    {
+        var entry = this.dbContext.ChangeTracker.Entries<BirdBto>()
+            .First(e => ReferenceEquals(e.Entity, bird));
+
+        return entry.Properties
+            .Where(p => p.IsModified)
+            .ToDictionary(p => p.Metadata.Name, p => new ChangedValue(p.OriginalValue, p.CurrentValue));
+    }
+
+    private async Task WriteAuditAsync(string metalRing, Dictionary<string, ChangedValue> changes, CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.Serialize(new { MetalRing = metalRing, Changes = changes });
+
+        await this.auditLogger.WriteAsync(
+            new AuditEntry(
+                Message: json,
+                Type: "DataChange",
+                Class: typeof(UpdateBirdCommand).FullName ?? nameof(UpdateBirdCommand),
+                Method: "Handle"),
+            cancellationToken);
+    }
+
+    private sealed record ChangedValue(object? Before, object? After);
+
+    private static AdminBirdDto MapBird(BirdBto bird) => new(
+        bird.MetalRing,
+        bird.ColourRingCode,
+        bird.ColourRingColour,
+        bird.Sex,
+        bird.Specie,
+        bird.Alive,
+        bird.Age,
+        bird.ColourRingPosition,
+        bird.Latitude,
+        bird.Longitude,
+        bird.GridRef,
+        bird.PlaceName,
+        bird.Ts,
+        bird.Ts?.ToBritishDate());
+}

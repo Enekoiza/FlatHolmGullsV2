@@ -7,6 +7,7 @@ using System.Text.Json;
 using Application.Abstractions;
 using Application.Common.Exceptions;
 using Application.Features.Admin;
+using Application.Features.Admin.Birds;
 using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
 using Application.Features.Admin.Notifications;
@@ -104,6 +105,36 @@ public static class AdminEndpoints
             .WithName("DeleteObserver")
             .WithSummary("Remove an observer's name/email pairing from the contacts table.")
             .Produces(StatusCodes.Status204NoContent);
+
+        group.MapGet("/birds", async (string search, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new SearchBirdsQuery(search), ct)))
+            .WithName("SearchAdminBirds")
+            .WithSummary("Search birds by metal ring or colour ring code for manual data correction.")
+            .Produces<IReadOnlyList<AdminBirdDto>>();
+
+        group.MapPut("/birds/{metalRing}", async (
+                string metalRing,
+                UpdateBirdRequest body,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                var command = new UpdateBirdCommand(
+                    metalRing,
+                    body.Sex,
+                    body.Specie,
+                    body.Alive,
+                    body.Age,
+                    body.ColourRingPosition,
+                    body.Latitude,
+                    body.Longitude,
+                    body.GridRef,
+                    body.PlaceName,
+                    body.RingedDateUtc);
+                return Results.Ok(await sender.Send(command, ct));
+            })
+            .WithName("UpdateAdminBird")
+            .WithSummary("Correct a bird's biological/observational data (not its ring identity).")
+            .Produces<AdminBirdDto>();
 
         group.MapPost("/import/preview", async (HttpRequest request, ISender sender, CancellationToken ct) =>
             {
