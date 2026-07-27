@@ -365,6 +365,7 @@ function Observers() {
   const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -403,15 +404,29 @@ function Observers() {
     }
   }
 
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const all = rows ?? [];
+    if (!q) return all;
+    return all.filter((o) => `${o.name ?? ''} ${o.email ?? ''}`.toLowerCase().includes(q));
+  }, [rows, search]);
 
   return (
     <div>
-      <div className="mb-[18px] flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-[18px] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Observers</h1>
           <p className="m-0 text-[14.5px] text-slate">People who have submitted re-sightings to the scheme.</p>
         </div>
-        <CountBadge value={(rows ?? []).length} label="Observers" />
+        <div className="flex items-center gap-3">
+          <input
+            value={search}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+            placeholder="Search name, email…"
+            className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+          />
+          <CountBadge value={(rows ?? []).length} label="Observers" />
+        </div>
       </div>
 
       {actionError && (
@@ -435,7 +450,7 @@ function Observers() {
               </tr>
             </thead>
             <tbody>
-              {(rows ?? []).map((o, i) => (
+              {filtered.map((o, i) => (
                 <tr key={`${o.email ?? o.name ?? i}`} className="border-t border-line-3">
                   <td className="px-[18px] py-[13px] font-medium text-ink">{o.name ?? '—'}</td>
                   <td className="px-[18px] py-[13px] font-mono text-[12.5px] text-[#6b7a7d]">{o.email ?? '—'}</td>
@@ -469,10 +484,10 @@ function Observers() {
                   </td>
                 </tr>
               ))}
-              {rows && rows.length === 0 && (
+              {filtered.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-[18px] py-6 text-center text-[13px] text-sand">
-                    No observers yet.
+                    {search.trim() ? 'No observers match that search.' : 'No observers yet.'}
                   </td>
                 </tr>
               )}
