@@ -44,6 +44,18 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         await Should.NotThrowAsync(() => storage.DeleteAsync("never-existed.jpg", CancellationToken.None));
     }
 
+    [Fact]
+    public async Task OpenAsync_for_a_missing_file_returns_null_instead_of_throwing()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var result = await storage.OpenAsync("never-existed.jpg", CancellationToken.None);
+
+        result.ShouldBeNull();
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(this.rootPath))

@@ -54,17 +54,22 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         var safeName = Path.GetFileName(fileName);
         var fullPath = Path.Combine(this.rootPath, safeName);
 
-        if (!File.Exists(fullPath))
-        {
-            return Task.FromResult<StoredPhoto?>(null);
-        }
-
         var contentType = ContentTypeByExtension.GetValueOrDefault(
             Path.GetExtension(safeName),
             "application/octet-stream");
 
-        Stream stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        return Task.FromResult<StoredPhoto?>(new StoredPhoto(stream, contentType, safeName));
+        try
+        {
+            // Open directly rather than checking File.Exists first — a file deleted between the
+            // check and the open (e.g. concurrent admin cleanup) would otherwise surface as an
+            // unhandled FileNotFoundException (500) instead of the 404 a missing photo warrants.
+            Stream stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+            return Task.FromResult<StoredPhoto?>(new StoredPhoto(stream, contentType, safeName));
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return Task.FromResult<StoredPhoto?>(null);
+        }
     }
 
     public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
@@ -76,11 +81,11 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         {
             File.Delete(fullPath);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best-effort cleanup after a failed submission — if the delete itself fails
-            // (e.g. the file is locked), an orphaned file is a smaller problem than masking
-            // the original database error that triggered this cleanup.
+            // (e.g. the file is locked or read-only), an orphaned file is a smaller problem
+            // than masking the original database error that triggered this cleanup.
             this.logger.LogWarning(ex, "Failed to delete orphaned photo {FileName}", safeName);
         }
 
