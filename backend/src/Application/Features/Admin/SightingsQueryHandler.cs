@@ -74,6 +74,7 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
                 r.Longitude,
                 r.PlaceName,
                 r.Observer ?? r.Email,
+                r.Email,
                 r.MetalRing,
                 r.BirdCode,
                 r.Notes);

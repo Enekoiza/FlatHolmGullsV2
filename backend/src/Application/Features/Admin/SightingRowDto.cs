@@ -10,6 +10,7 @@ public sealed record SightingRowDto(
     decimal Longitude,
     string? PlaceName,
     string? Observer,
+    string? ObserverEmail,
     string? MetalRing,
     string? ColourRingCode,
     string? Notes);

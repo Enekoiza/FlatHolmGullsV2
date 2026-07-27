@@ -333,6 +333,7 @@ export interface SightingRow extends SightingRef {
   longitude: number;
   placeName: string | null;
   observer: string | null;
+  observerEmail: string | null;
   notes: string | null;
 }
 

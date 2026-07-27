@@ -73,6 +73,13 @@ export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const EyeIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" {...base} {...p}>
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
 export const MailIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg width="14" height="14" viewBox="0 0 24 24" {...base} {...p}>
     <rect x="3" y="5" width="18" height="14" rx="2" />

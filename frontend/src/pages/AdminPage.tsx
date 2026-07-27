@@ -17,7 +17,7 @@ import type {
   Subscriber,
   VisitorRow,
 } from '../services/api';
-import { CloseIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
+import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
 
 interface AdminPageProps {
   tab: AdminTab;
@@ -313,21 +313,18 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                   <th className={TH}>Location</th>
                   <th className={TH}>Observer</th>
                   <th className={TH}>Notes</th>
+                  <th className={`${TH} text-right`}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((s, i) => {
-                  // Matches Overview's clickable condition: onOpenSighting can navigate off
-                  // metalRing or colourRingCode even when the display ring is null, so a row
-                  // with either should be clickable here too.
-                  const clickable = Boolean(s.ring || s.metalRing || s.colourRingCode);
+                  // Matches Overview's own navigability check: onOpenSighting can navigate off
+                  // metalRing or colourRingCode even when the display ring is null.
+                  const canOpen = Boolean(s.ring || s.metalRing || s.colourRingCode);
                   return (
                   <tr
                     key={s.spotId}
-                    onClick={clickable ? () => onOpenSighting(s) : undefined}
-                    className={`border-t border-line-3 transition-colors ${i % 2 ? 'bg-[#f7f1e4]' : ''} ${
-                      clickable ? 'cursor-pointer hover:bg-[#eae0c8]' : ''
-                    }`}
+                    className={`border-t border-line-3 ${i % 2 ? 'bg-[#f7f1e4]' : ''}`}
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-ink">{s.ring ?? '—'}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate">{s.species ?? '—'}</td>
@@ -340,12 +337,40 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate">{s.observer ?? ''}</td>
                     <td className="max-w-[220px] px-4 py-3 text-ink-2">{s.notes ?? ''}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenSighting(s)}
+                          disabled={!canOpen}
+                          title={canOpen ? 'View bird record' : 'No ring to look up'}
+                          aria-label="View bird record"
+                          className={`rounded-lg border px-[9px] py-1.5 ${
+                            canOpen
+                              ? 'cursor-pointer border-[#bcd3c4] bg-[#eaf3ec] text-[#1c6b4a]'
+                              : 'pointer-events-none border-line-2 bg-[#efe8d7] text-[#b0b4b6]'
+                          }`}
+                        >
+                          <EyeIcon />
+                        </button>
+                        {s.observerEmail && (
+                          <a
+                            href={`mailto:${s.observerEmail}`}
+                            title={`Email ${s.observerEmail}`}
+                            aria-label="Email observer"
+                            className="cursor-pointer rounded-lg border border-[#bcd3c4] bg-[#eaf3ec] px-[9px] py-1.5 text-[#1c6b4a]"
+                          >
+                            <MailIcon />
+                          </a>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                   );
                 })}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-[13px] text-sand">
+                    <td colSpan={7} className="px-4 py-6 text-center text-[13px] text-sand">
                       No sightings on this page.
                     </td>
                   </tr>
