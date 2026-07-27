@@ -206,14 +206,20 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
             return null;
         }
 
+        // bird.Ts is only ever displayed as a date (ToBritishDate()), never with a time
+        // component, and every other row in the table is stored at midnight. A spreadsheet
+        // time is UK wall-clock, not UTC — stamping "27/06/2024 23:30" as UTC and later
+        // converting back to UK local for display adds an hour during BST and can push the
+        // date onto the next day. Truncating to the date removes the ambiguity entirely and
+        // keeps newly imported rows consistent with the rest of the table.
         if (DateTime.TryParseExact(value, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var exact))
         {
-            return DateTime.SpecifyKind(exact, DateTimeKind.Utc);
+            return DateTime.SpecifyKind(exact.Date, DateTimeKind.Utc);
         }
 
         if (DateTime.TryParse(value, CultureInfo.GetCultureInfo("en-GB"), DateTimeStyles.None, out var parsed))
         {
-            return DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            return DateTime.SpecifyKind(parsed.Date, DateTimeKind.Utc);
         }
 
         return null;
