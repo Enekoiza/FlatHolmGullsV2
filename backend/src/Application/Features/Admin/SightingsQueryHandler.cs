@@ -33,7 +33,7 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
             from b in birds.DefaultIfEmpty()
             join e in this.dbContext.EmailContacts.AsNoTracking() on s.Email equals e.Address into contacts
             from e in contacts.DefaultIfEmpty()
-            orderby s.Ts descending
+            orderby s.Ts descending, s.SpotId descending
             select new
             {
                 s.SpotId,
