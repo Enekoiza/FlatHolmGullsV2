@@ -57,7 +57,11 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri("https://maps.googleapis.com/");
             client.Timeout = TimeSpan.FromSeconds(8);
-        });
+        })
+            // The request URI carries the API key as a query parameter. HttpClientFactory's
+            // default logging handlers log the full request URI at Information — without this,
+            // the key lands in every log sink (console, rolling files, remote) on every geocode call.
+            .RemoveAllLoggers();
 
         services.AddHttpClient<IIpGeolocator, IpApiGeolocator>(client =>
         {
