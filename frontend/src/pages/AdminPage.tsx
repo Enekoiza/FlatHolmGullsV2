@@ -314,12 +314,17 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                 </tr>
               </thead>
               <tbody>
-                {rows.map((s, i) => (
+                {rows.map((s, i) => {
+                  // Matches Overview's clickable condition: onOpenSighting can navigate off
+                  // metalRing or colourRingCode even when the display ring is null, so a row
+                  // with either should be clickable here too.
+                  const clickable = Boolean(s.ring || s.metalRing || s.colourRingCode);
+                  return (
                   <tr
                     key={s.spotId}
-                    onClick={s.ring ? () => onOpenSighting(s) : undefined}
+                    onClick={clickable ? () => onOpenSighting(s) : undefined}
                     className={`border-t border-line-3 transition-colors ${i % 2 ? 'bg-[#f7f1e4]' : ''} ${
-                      s.ring ? 'cursor-pointer hover:bg-[#eae0c8]' : ''
+                      clickable ? 'cursor-pointer hover:bg-[#eae0c8]' : ''
                     }`}
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-ink">{s.ring ?? '—'}</td>
@@ -334,7 +339,8 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                     <td className="whitespace-nowrap px-4 py-3 text-slate">{s.observer ?? ''}</td>
                     <td className="max-w-[220px] px-4 py-3 text-ink-2">{s.notes ?? ''}</td>
                   </tr>
-                ))}
+                  );
+                })}
                 {rows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-[13px] text-sand">
@@ -486,6 +492,7 @@ function Subscribers() {
   const [actionError, setActionError] = useState('');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [pendingIds, setPendingIds] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -510,6 +517,11 @@ function Subscribers() {
   }, []);
 
   async function toggle(id: number, next: boolean) {
+    // Guard per row so a rapid double-click can't fire two overlapping toggles for the same
+    // subscriber — if the first request fails after the second already succeeded, its rollback
+    // would otherwise leave the UI showing the opposite of the server's actual state.
+    if (pendingIds.has(id)) return;
+    setPendingIds((current) => new Set(current).add(id));
     setRows((current) => (current ?? []).map((s) => (s.id === id ? { ...s, isActive: next } : s)));
     setActionError('');
     try {
@@ -517,6 +529,12 @@ function Subscribers() {
     } catch (e) {
       setRows((current) => (current ?? []).map((s) => (s.id === id ? { ...s, isActive: !next } : s)));
       setActionError(e instanceof Error ? e.message : 'Could not update the subscription.');
+    } finally {
+      setPendingIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -581,8 +599,9 @@ function Subscribers() {
                     <td className="px-4 py-2.5 text-center">
                       <button
                         onClick={() => toggle(s.id, !s.isActive)}
+                        disabled={pendingIds.has(s.id)}
                         title={s.isActive ? 'Click to disable notifications' : 'Click to enable notifications'}
-                        className={`cursor-pointer rounded-[20px] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.04em] ${
+                        className={`cursor-pointer rounded-[20px] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.04em] disabled:cursor-not-allowed disabled:opacity-50 ${
                           s.isActive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
                         }`}
                       >

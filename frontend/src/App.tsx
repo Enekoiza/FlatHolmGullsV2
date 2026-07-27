@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
@@ -65,9 +65,16 @@ export function App() {
     return () => api.setUnauthorizedHandler(null);
   }, [navigate]);
 
+  const pendingColoursRef = useRef<Set<string>>(new Set());
+
   const toggleColour = async (name: string) => {
+    // Guard per colour so a rapid double-toggle can't fire two overlapping PUTs for the same
+    // row — if the first fails after the second already succeeded, its rollback would otherwise
+    // leave the UI showing the opposite of the server's actual state.
+    if (pendingColoursRef.current.has(name)) return;
     const current = ringColours.find((c) => c.name === name);
     if (!current) return;
+    pendingColoursRef.current.add(name);
     const nextEnabled = !current.enabled;
     setRingColours((prev) =>
       prev.map((c) => (c.name === name ? { ...c, enabled: nextEnabled } : c)),
@@ -78,6 +85,8 @@ export function App() {
       setRingColours((prev) =>
         prev.map((c) => (c.name === name ? { ...c, enabled: current.enabled } : c)),
       );
+    } finally {
+      pendingColoursRef.current.delete(name);
     }
   };
 
