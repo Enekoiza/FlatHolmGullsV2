@@ -18,6 +18,7 @@ import type {
   VisitorRow,
 } from '../services/api';
 import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
+import { NotificationRecipients } from '../components/NotificationRecipients';
 
 interface AdminPageProps {
   tab: AdminTab;
@@ -1449,6 +1450,10 @@ function Configuration({
         </div>
 
         <p className="mt-4 text-[12.5px] text-sand">Click a colour to toggle it on or off.</p>
+      </div>
+
+      <div className="mt-5">
+        <NotificationRecipients />
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ using Application.Features.Admin.Birds;
 using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
 using Application.Features.Admin.Notifications;
+using Application.Features.Admin.NotificationRecipients;
 using Infrastructure.Identity;
 using MediatR;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -65,6 +66,46 @@ public static class AdminEndpoints
             })
             .WithName("SetSubscriberActive")
             .WithSummary("Enable or disable a per-gull email subscription.")
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapGet("/notification-recipients", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new NotificationRecipientsQuery(), ct)))
+            .WithName("AdminNotificationRecipients")
+            .WithSummary("Email addresses that get notified when a new sighting is logged.")
+            .Produces<IReadOnlyList<NotificationRecipientDto>>();
+
+        group.MapPost("/notification-recipients", async (
+                AddNotificationRecipientRequest body,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                var dto = await sender.Send(new AddNotificationRecipientCommand(body.Email), ct);
+                return Results.Created($"/admin/notification-recipients/{dto.Id}", dto);
+            })
+            .WithName("AddNotificationRecipient")
+            .WithSummary("Add an email address to be notified when a new sighting is logged.")
+            .Produces<NotificationRecipientDto>(StatusCodes.Status201Created);
+
+        group.MapPut("/notification-recipients/{id:int}/active", async (
+                int id,
+                SetNotificationRecipientActiveRequest body,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                await sender.Send(new SetNotificationRecipientActiveCommand(id, body.IsActive), ct);
+                return Results.NoContent();
+            })
+            .WithName("SetNotificationRecipientActive")
+            .WithSummary("Enable or disable an admin notification recipient.")
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapDelete("/notification-recipients/{id:int}", async (int id, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new DeleteNotificationRecipientCommand(id), ct);
+                return Results.NoContent();
+            })
+            .WithName("DeleteNotificationRecipient")
+            .WithSummary("Remove an admin notification recipient.")
             .Produces(StatusCodes.Status204NoContent);
 
         group.MapGet("/notifications", async (ClaimsPrincipal user, ISender sender, CancellationToken ct) =>

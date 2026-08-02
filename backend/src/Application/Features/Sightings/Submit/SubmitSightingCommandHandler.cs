@@ -114,7 +114,8 @@ public sealed class SubmitSightingCommandHandler
         // Only the alive -> dead transition is newsworthy; re-reporting a known dead gull, or a
         // backdated report that doesn't move the bird's current status, is not. SpotId is only
         // known once the spotlog is saved.
-        if (isMostRecent && wasAlive && !isAlive)
+        var becameDead = isMostRecent && wasAlive && !isAlive;
+        if (becameDead)
         {
             this.dbContext.Notifications.Add(new Notification
             {
@@ -144,6 +145,7 @@ public sealed class SubmitSightingCommandHandler
         }
 
         await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
+        await this.NotifyAdminRecipientsAsync(bird, spotlog, request, storedPhotoNames.Count, becameDead, cancellationToken);
 
         // Deliberately last: this is the only write in the whole request that can race a
         // concurrent submission for the same ring/email pair against a unique index. Isolating
@@ -238,6 +240,90 @@ public sealed class SubmitSightingCommandHandler
             await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
         }
     }
+
+    private async Task NotifyAdminRecipientsAsync(
+        BirdBto bird,
+        Spotlog spotlog,
+        SubmitSightingCommand request,
+        int photoCount,
+        bool becameDead,
+        CancellationToken cancellationToken)
+    {
+        var recipients = await this.dbContext.AdminNotificationRecipients.AsNoTracking()
+            .Where(r => r.IsActive)
+            .Select(r => r.Email)
+            .ToListAsync(cancellationToken);
+
+        if (recipients.Count == 0)
+        {
+            return;
+        }
+
+        var ring = DisplayRing(bird);
+        var subject = becameDead
+            ? $"Gull {ring} reported DEAD — new sighting logged"
+            : $"New sighting logged for gull {ring}";
+        var html = BuildAdminNotificationHtml(bird, spotlog, request, ring, photoCount, becameDead);
+
+        foreach (var email in recipients)
+        {
+            await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
+        }
+    }
+
+    private static string BuildAdminNotificationHtml(
+        BirdBto bird, Spotlog spotlog, SubmitSightingCommand request, string ring, int photoCount, bool becameDead)
+    {
+        var rows = new List<string>
+        {
+            Row("Ring", ring),
+            Row("Metal ring", bird.MetalRing),
+        };
+
+        if (!string.IsNullOrWhiteSpace(bird.Specie))
+        {
+            rows.Add(Row("Species", bird.Specie));
+        }
+
+        rows.Add(Row("Status", spotlog.IsAlive ? "Alive" : "Dead"));
+        rows.Add(Row("Sighting date", spotlog.Ts.ToBritishDate()));
+
+        if (!string.IsNullOrWhiteSpace(spotlog.PlaceName))
+        {
+            rows.Add(Row("Place", spotlog.PlaceName));
+        }
+
+        rows.Add(Row("Coordinates", $"{spotlog.Latitude}, {spotlog.Longitude}"));
+
+        if (!string.IsNullOrWhiteSpace(request.ObserverName))
+        {
+            rows.Add(Row("Observer name", request.ObserverName));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Email))
+        {
+            rows.Add(Row("Observer email", request.Email));
+        }
+
+        if (!string.IsNullOrWhiteSpace(spotlog.Notes))
+        {
+            rows.Add(Row("Notes", spotlog.Notes));
+        }
+
+        rows.Add(Row("Photos submitted", photoCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        var deathBanner = becameDead
+            ? "<p><strong>This gull has just been marked as dead.</strong></p>"
+            : string.Empty;
+
+        return $"<p>Hello,</p>{deathBanner}<p>A new sighting has just been logged on the Flat Holm Gulls scheme:</p>" +
+            $"<table>{string.Join(string.Empty, rows)}</table>" +
+            "<p>— Flat Holm Gulls</p>";
+    }
+
+    private static string Row(string label, string value) =>
+        $"<tr><td><strong>{System.Net.WebUtility.HtmlEncode(label)}</strong></td>" +
+        $"<td>{System.Net.WebUtility.HtmlEncode(value)}</td></tr>";
 
     private async Task PairEmailWithNameAsync(string? email, string? name, CancellationToken cancellationToken)
     {

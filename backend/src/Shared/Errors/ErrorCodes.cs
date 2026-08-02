@@ -24,5 +24,9 @@ public static class ErrorCodes
 
     public const string ImportFailed = "import_failed";
 
+    public const string RecipientAlreadyExists = "recipient_already_exists";
+
+    public const string RecipientNotFound = "recipient_not_found";
+
     public const string Unexpected = "unexpected_error";
 }

@@ -567,6 +567,46 @@ export async function updateRingColour(name: string, enabled: boolean): Promise<
   if (!res.ok) throw await authedError(res);
 }
 
+export interface NotificationRecipient {
+  id: number;
+  email: string;
+  isActive: boolean;
+  createdDisplay: string;
+}
+
+export async function getAdminNotificationRecipients(): Promise<NotificationRecipient[]> {
+  const res = await fetch(`${API_BASE}/admin/notification-recipients`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function addAdminNotificationRecipient(email: string): Promise<NotificationRecipient> {
+  const res = await fetch(`${API_BASE}/admin/notification-recipients`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function setAdminNotificationRecipientActive(id: number, isActive: boolean): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/notification-recipients/${id}/active`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ isActive }),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+export async function deleteAdminNotificationRecipient(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/notification-recipients/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
 export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;

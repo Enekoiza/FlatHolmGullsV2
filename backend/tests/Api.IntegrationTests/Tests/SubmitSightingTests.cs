@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
+using Application.Abstractions;
 using Application.Features.Sightings.Submit;
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -140,6 +141,95 @@ public sealed class SubmitSightingTests : IntegrationTestBase
         var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
         var spotlogCount = await dbContext.Spotlogs.CountAsync(s => s.MetalRing == "GJ0006");
         spotlogCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Submitting_a_sighting_emails_every_active_admin_recipient_but_not_inactive_ones()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0007", colourRingCode: "F:J71", colourRingColour: "Orange");
+        await this.SeedAsync(db =>
+        {
+            db.AdminNotificationRecipients.Add(new AdminNotificationRecipient
+            {
+                Email = "active-admin@example.test", IsActive = true, CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            db.AdminNotificationRecipients.Add(new AdminNotificationRecipient
+            {
+                Email = "disabled-admin@example.test", IsActive = false, CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:J71", ringColour: "Orange"));
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var toAddresses = this.Factory.EmailQueue.Enqueued.Select(m => m.To).ToList();
+        toAddresses.ShouldContain("active-admin@example.test");
+        toAddresses.ShouldNotContain("disabled-admin@example.test");
+    }
+
+    [Fact]
+    public async Task Submitting_a_sighting_with_no_admin_recipients_configured_enqueues_no_admin_email()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0008", colourRingCode: "F:J72", colourRingColour: "Orange");
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:J72", ringColour: "Orange"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        this.Factory.EmailQueue.Enqueued.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_sighting_that_kills_the_gull_sends_exactly_one_death_flagged_admin_email()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0009", colourRingCode: "F:J73", colourRingColour: "Orange");
+        await this.SeedAsync(db =>
+        {
+            db.AdminNotificationRecipients.Add(new AdminNotificationRecipient
+            {
+                Email = "watcher@example.test", IsActive = true, CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J73", ringColour: "Orange", status: "Dead"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var adminEmails = this.Factory.EmailQueue.Enqueued.Where(m => m.To == "watcher@example.test").ToList();
+        adminEmails.Count.ShouldBe(1);
+        adminEmails[0].Subject.ShouldContain("DEAD");
+        adminEmails[0].Html.ShouldContain("Dead");
+    }
+
+    [Fact]
+    public async Task The_admin_email_body_contains_the_sighting_summary_fields()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0010", colourRingCode: "F:J74", colourRingColour: "Orange");
+        await this.SeedAsync(db =>
+        {
+            db.AdminNotificationRecipients.Add(new AdminNotificationRecipient
+            {
+                Email = "summary@example.test", IsActive = true, CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+        var form = BuildForm(colourRingCode: "F:J74", ringColour: "Orange", email: "observer@example.test");
+        form.Add(new StringContent("A note about the sighting"), "Notes");
+        form.Add(new StringContent("Jane Observer"), "ObserverName");
+
+        var response = await client.PostAsync("/sightings", form);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var email = this.Factory.EmailQueue.Enqueued.Single(m => m.To == "summary@example.test");
+        email.Html.ShouldContain("Herring Gull");
+        email.Html.ShouldContain("Jane Observer");
+        email.Html.ShouldContain("observer@example.test");
+        email.Html.ShouldContain("A note about the sighting");
     }
 
     private static readonly byte[] ValidJpegBytes =

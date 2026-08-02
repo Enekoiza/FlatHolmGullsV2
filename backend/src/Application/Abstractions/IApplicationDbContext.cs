@@ -24,6 +24,8 @@ public interface IApplicationDbContext
 
     DbSet<NotificationRead> NotificationReads { get; }
 
+    DbSet<AdminNotificationRecipient> AdminNotificationRecipients { get; }
+
     ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
