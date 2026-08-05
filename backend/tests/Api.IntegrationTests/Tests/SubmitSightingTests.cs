@@ -38,6 +38,17 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Submitting_a_digit_letter_letter_colour_ring_code_is_accepted()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0011", colourRingCode: "6JK", colourRingColour: "White");
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "6JK", ringColour: "White"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Submitting_an_unknown_colour_ring_returns_422_with_colour_ring_not_found()
     {
         var client = this.CreateClient();

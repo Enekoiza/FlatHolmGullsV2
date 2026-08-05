@@ -89,6 +89,32 @@ public sealed class RingCodeVariantsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Bird_seeded_with_a_digit_letter_letter_colour_ring_code_can_be_reported_using_the_prefixed_form()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJRT005", "6JK", "White"));
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent("F:6JK"), "ColourRingCode" },
+            { new StringContent("White"), "RingColour" },
+            { new StringContent("Alive"), "Status" },
+            { new StringContent("HerringGull"), "Species" },
+            { new StringContent("2026-01-10"), "Date" },
+            { new StringContent("51.38"), "Latitude" },
+            { new StringContent("-3.13"), "Longitude" },
+        };
+
+        var response = await client.PostAsync("/sightings", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Lookup_by_colour_ring_code_matches_regardless_of_stored_prefix()
     {
         await this.SeedAsync(db =>

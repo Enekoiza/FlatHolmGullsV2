@@ -9,8 +9,10 @@ public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSig
     {
         RuleFor(x => x.ColourRingCode)
             .NotEmpty().WithMessage("Please enter the colour ring code.")
-            // Both "F:J64" (prefixed) and "J64" (bare) are legitimate stored forms.
-            .Matches("^([A-Za-z]:)?[A-Za-z0-9][0-9][0-9]$")
+            // Both "F:J64" (prefixed) and "J64" (bare) are legitimate stored forms. Three code
+            // shapes are accepted: letter+2 digits (J64), 3 digits (654), and digit+2 letters
+            // (6JK) — each optionally preceded by a "<scheme letter>:" prefix.
+            .Matches("^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$")
             .WithMessage("The format of the Colour Ring Code is not correct.");
 
         RuleFor(x => x.RingColour)

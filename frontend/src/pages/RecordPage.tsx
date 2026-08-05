@@ -10,8 +10,11 @@ const INPUT =
   'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-[11px] text-[14px] text-ink outline-none focus:border-teal';
 const MONO_INPUT = `${INPUT} font-mono`;
 const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
-// Both "F:J64" (prefixed) and "J64" (bare) are legitimate stored forms.
-const RING_CODE_RE = /^([A-Za-z]:)?[A-Za-z0-9][0-9][0-9]$/;
+// Both "F:J64" (prefixed) and "J64" (bare) are legitimate stored forms. Three code shapes are
+// accepted: letter+2 digits (J64), 3 digits (654), and digit+2 letters (6JK) — each optionally
+// preceded by a "<scheme letter>:" prefix.
+const RING_CODE_RE = /^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$/;
+const RING_CODE_HINT = 'F:J64, F:654, F:6JK, J64, 654 or 6JK';
 
 export interface SubmitPayload {
   ring: string;
@@ -58,6 +61,7 @@ export function RecordPage({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [blinkMap, setBlinkMap] = useState(false);
+  const [ringHintOpen, setRingHintOpen] = useState(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const hasPinRef = useRef(false);
 
@@ -134,7 +138,7 @@ export function RecordPage({
     const next: Errors = {};
     if (!form.colour.trim()) next.colour = 'Please enter the ring colour.';
     if (!form.ring.trim()) next.ring = 'Please enter the ring code.';
-    else if (ringFormatInvalid) next.ring = 'Please follow a format similar to this: F:J64, F:654, J64 or 645.';
+    else if (ringFormatInvalid) next.ring = `Please follow a format similar to this: ${RING_CODE_HINT}.`;
     if (!form.date) next.date = 'Please enter the date seen.';
     if (!hasPin) next.coords = 'Click the map to drop a pin on the location.';
     if (Object.keys(next).length) {
@@ -206,10 +210,10 @@ export function RecordPage({
                 <label className={LABEL}>
                   Colour ring code <span className="text-rust">*</span>
                 </label>
-                {ringFormatInvalid && (
-                  <div className="absolute bottom-full left-0 z-20 mb-2 w-max max-w-[260px] rounded-lg bg-navy px-3 py-2 text-[12.5px] font-medium text-cream-2 shadow-[0_6px_18px_rgba(6,20,26,0.35)]">
-                    Please follow a format similar to this: F:J64, F:654, J64 or 645
-                    <span className="absolute left-6 top-full -mt-[5px] h-2.5 w-2.5 rotate-45 bg-navy" />
+                {ringHintOpen && (
+                  <div className="absolute bottom-full left-0 z-20 mb-2 w-max max-w-[260px] rounded-lg border border-line-2 bg-white px-3 py-2 text-[12.5px] font-medium text-slate-2 shadow-[0_6px_18px_rgba(20,38,47,0.18)]">
+                    Accepted formats: {RING_CODE_HINT}.
+                    <span className="absolute left-6 top-full -mt-[5px] h-2.5 w-2.5 rotate-45 border-b border-r border-line-2 bg-white" />
                   </div>
                 )}
                 <input
@@ -218,8 +222,10 @@ export function RecordPage({
                     setForm((f) => ({ ...f, ring: e.target.value.toUpperCase() }));
                     if (errors.ring) setErrors((prev) => ({ ...prev, ring: undefined }));
                   }}
-                  placeholder="e.g. F:J64 or F:654"
-                  className={`${MONO_INPUT} text-[14.5px] ${ringFormatInvalid ? 'border-[#c0392b] focus:border-[#c0392b]' : ''}`}
+                  onFocus={() => setRingHintOpen(true)}
+                  onBlur={() => setRingHintOpen(false)}
+                  placeholder="e.g. F:J64, F:654 or 6JK"
+                  className={`${MONO_INPUT} text-[14.5px] ${errors.ring ? '!border-[#c0392b] focus:!border-[#c0392b]' : ''}`}
                 />
                 {errors.ring && <div className={ERROR}>{errors.ring}</div>}
               </div>
