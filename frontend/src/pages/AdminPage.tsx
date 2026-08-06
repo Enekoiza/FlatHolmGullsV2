@@ -991,7 +991,11 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
     try {
       await api.downloadImportTemplate(kind, templateFormat);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not download the template.');
+      // ApiError extends Error, so leading with `e.message` would surface the raw
+      // "Request failed (404)." fallback from toApiError — meaningless to an admin. Lead with
+      // what actually went wrong and keep the technical detail as a parenthetical.
+      const detail = e instanceof Error ? ` (${e.message})` : '';
+      setError(`Could not download the template.${detail}`);
     } finally {
       setDownloadingTemplate(false);
     }
