@@ -16,7 +16,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     observer,
     email,
     notes,
-    photo,
+    photos,
     sighting,
   }: SubmitPayload) => {
     const result = await api.submitSighting({
@@ -30,7 +30,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
       observer,
       email,
       notes,
-      photo,
+      photos,
     });
 
     navigate(`/bird/${encodeURIComponent(result.metalRing)}`, {

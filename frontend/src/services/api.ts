@@ -166,7 +166,7 @@ export interface SubmitSightingInput {
   observer: string;
   email: string;
   notes: string;
-  photo: File | null;
+  photos: File[];
 }
 
 export interface SubmitSightingResult {
@@ -632,7 +632,9 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
   form.append('ObserverName', input.observer.trim());
   form.append('Email', input.email.trim());
   form.append('Notes', input.notes.trim());
-  if (input.photo) form.append('photos', input.photo, input.photo.name);
+  for (const photo of input.photos) {
+    form.append('photos', photo, photo.name);
+  }
 
   const res = await fetch(`${API_BASE}/sightings`, {
     method: 'POST',

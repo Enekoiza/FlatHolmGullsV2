@@ -60,6 +60,5 @@ export interface SightingForm {
   observer: string;
   email: string;
   notes: string;
-  photo: string;
   status: LifeStatus;
 }

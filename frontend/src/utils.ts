@@ -118,6 +118,46 @@ export function parseCoordinates(text: string): { lat: number; lon: number } | n
 }
 
 /**
+ * Re-encodes an image client-side so a multi-megabyte camera photo doesn't need to travel over
+ * a poor mobile connection at full size — these are illustrative sighting photos, not a
+ * scientific record, so full resolution buys nothing. Uses `createImageBitmap`'s
+ * `imageOrientation: 'from-image'` to apply the file's EXIF rotation during decode (a plain
+ * canvas draw would otherwise ignore it and can produce a sideways image).
+ *
+ * Falls back to returning the original file untouched if anything goes wrong (unsupported
+ * format such as HEIC in a non-Safari browser, a browser too old for this API, a decode
+ * error, ...) — the caller still gets a File back either way. Also falls back if the
+ * recompressed result is somehow larger than the original (small or already-compressed images).
+ */
+export async function compressImage(file: File, maxDimension = 1600, quality = 0.8): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    try {
+      const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+      const width = Math.round(bitmap.width * scale);
+      const height = Math.round(bitmap.height * scale);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(bitmap, 0, 0, width, height);
+
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (!blob || blob.size >= file.size) return file;
+
+      const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+      return new File([blob], name, { type: 'image/jpeg' });
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return file;
+  }
+}
+
+/**
  * Masks a metal ring by hiding the 3 middle digits with `*` and showing the rest,
  * giving the user most of the code without exposing it fully.
  */

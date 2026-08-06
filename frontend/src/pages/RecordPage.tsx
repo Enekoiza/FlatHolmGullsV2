@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
-import { FH, formatDms, parseCoordinates, todayIso } from '../utils';
+import { FH, compressImage, formatDms, parseCoordinates, todayIso } from '../utils';
 import { RecordMap } from '../maps';
-import { ImageIcon } from '../components/icons';
+import { CloseIcon, ImageIcon } from '../components/icons';
 import { RingCodeHint, RING_CODE_HINT } from '../components/RingCodeHint';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
@@ -15,6 +15,9 @@ const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
 // accepted: letter+2 digits (J64), 3 digits (654), and digit+2 letters (6JK) — each optionally
 // preceded by a "<scheme letter>:" prefix.
 const RING_CODE_RE = /^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$/;
+// Mirrors the backend's default Upload:MaxFileCount — not fetched from the server, since no
+// endpoint exposes it today. The server enforces the real limit regardless.
+const MAX_PHOTOS = 5;
 
 export interface SubmitPayload {
   ring: string;
@@ -25,7 +28,7 @@ export interface SubmitPayload {
   observer: string;
   email: string;
   notes: string;
-  photo: File | null;
+  photos: File[];
   sighting: Sighting;
 }
 
@@ -39,7 +42,6 @@ const blankForm = (colour: string): SightingForm => ({
   observer: '',
   email: '',
   notes: '',
-  photo: '',
   status: 'Alive',
 });
 
@@ -55,8 +57,10 @@ export function RecordPage({
   const defaultColour = colours.includes('Blue') ? 'Blue' : colours[0] ?? '';
   const [form, setForm] = useState<SightingForm>(() => blankForm(defaultColour));
   const [errors, setErrors] = useState<Errors>({});
-  const [photoLabel, setPhotoLabel] = useState('Add a photo (optional)');
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photos, setPhotos] = useState<{ id: number; file: File }[]>([]);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const nextPhotoId = useRef(0);
   const [flyTo, setFlyTo] = useState<{ lat: number; lon: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -148,12 +152,45 @@ export function RecordPage({
     setFlyTo({ lat: parsed.lat, lon: parsed.lon });
   };
 
-  const onPhoto = (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0] ?? null;
-    setPhotoFile(f);
-    setForm((prev) => ({ ...prev, photo: f ? f.name : '' }));
-    setPhotoLabel(f ? f.name : 'Add a photo (optional)');
+  const onPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files ?? []);
+    e.target.value = ''; // lets the same file(s) be picked again later
+    if (selected.length === 0) return;
+
+    const room = MAX_PHOTOS - photos.length;
+    const accepted = selected.slice(0, room);
+    setPhotoError(selected.length > accepted.length ? `You can attach up to ${MAX_PHOTOS} photos.` : '');
+    if (accepted.length === 0) return;
+
+    setProcessingPhotos(true);
+    try {
+      const compressed = await Promise.all(accepted.map((f) => compressImage(f)));
+      setPhotos((prev) => [...prev, ...compressed.map((file) => ({ id: nextPhotoId.current++, file }))]);
+    } finally {
+      setProcessingPhotos(false);
+    }
   };
+
+  const removePhoto = (id: number) => {
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    setPhotoError('');
+  };
+
+  // One object URL per photo, for the thumbnail strip. Revoked whenever the set of photos
+  // changes (including on unmount) so removed/replaced files don't leak blob URLs.
+  const photoPreviews = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const p of photos) {
+      map.set(p.id, URL.createObjectURL(p.file));
+    }
+    return map;
+  }, [photos]);
+
+  useEffect(() => {
+    return () => {
+      photoPreviews.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [photoPreviews]);
 
   const parsedLat = parseFloat(form.lat);
   const parsedLon = parseFloat(form.lon);
@@ -202,13 +239,13 @@ export function RecordPage({
         observer: form.observer.trim(),
         email: form.email.trim(),
         notes: form.notes.trim(),
-        photo: photoFile,
+        photos: photos.map((p) => p.file),
         sighting,
       });
       setForm(blankForm(defaultColour));
       setErrors({});
-      setPhotoFile(null);
-      setPhotoLabel('Add a photo (optional)');
+      setPhotos([]);
+      setPhotoError('');
       setCoordInput('');
       setCoordInputError('');
     } catch (err) {
@@ -354,12 +391,47 @@ export function RecordPage({
             </div>
 
             <div>
-              <label className={LABEL}>Photo</label>
-              <label className="flex cursor-pointer items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d]">
+              <label className={LABEL}>Photos</label>
+              <label
+                className={`flex items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d] ${
+                  processingPhotos || photos.length >= MAX_PHOTOS ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                }`}
+              >
                 <ImageIcon />
-                <span>{photoLabel}</span>
-                <input type="file" accept="image/*" onChange={onPhoto} className="hidden" />
+                <span>
+                  {processingPhotos
+                    ? 'Processing…'
+                    : photos.length > 0
+                      ? `${photos.length} of ${MAX_PHOTOS} photo${photos.length === 1 ? '' : 's'} added`
+                      : `Add photos (optional, up to ${MAX_PHOTOS})`}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={onPhoto}
+                  disabled={processingPhotos || photos.length >= MAX_PHOTOS}
+                  className="hidden"
+                />
               </label>
+              {photoError && <div className={ERROR}>{photoError}</div>}
+              {photos.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-2.5">
+                  {photos.map((p) => (
+                    <div key={p.id} className="relative h-[68px] w-[68px] overflow-hidden rounded-[10px] border border-line-2">
+                      <img src={photoPreviews.get(p.id)} alt="" className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removePhoto(p.id)}
+                        aria-label="Remove photo"
+                        className="absolute right-1 top-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white"
+                      >
+                        <CloseIcon width={12} height={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {submitError && (
