@@ -130,9 +130,10 @@ export function RecordPage({
     [setPin],
   );
 
-  // The field -> map direction: parsed on blur (not on every keystroke) and, unlike the map
-  // pick above, the typed text is left exactly as the user entered it rather than reformatted.
-  const handleCoordBlur = () => {
+  // The field -> map direction: parsed when the user presses Search (not on every keystroke or
+  // on blur) and, unlike the map pick above, the typed text is left exactly as the user entered
+  // it rather than reformatted.
+  const handleCoordSearch = () => {
     if (coordInput.trim() === '') {
       setCoordInputError('');
       return;
@@ -393,18 +394,26 @@ export function RecordPage({
             <div className="mb-1.5 text-[13.5px] font-semibold text-cream-2">
               Click the map, or type coordinates
             </div>
-            <input
-              value={coordInput}
-              onChange={(e) => {
-                setCoordInput(e.target.value);
-                if (coordInputError) setCoordInputError('');
-              }}
-              onBlur={handleCoordBlur}
-              placeholder={`e.g. ${formatDms(FH.lat, FH.lon)} or 36.7509, -4.0527`}
-              className={`w-full rounded-[8px] border bg-navy-3 px-2.5 py-2 font-mono text-[12.5px] text-cream-2 outline-none placeholder:text-mist focus:border-teal ${
-                coordInputError ? 'border-[#e0836a]' : 'border-white/15'
-              }`}
-            />
+            <div className="flex gap-2">
+              <input
+                value={coordInput}
+                onChange={(e) => {
+                  setCoordInput(e.target.value);
+                  if (coordInputError) setCoordInputError('');
+                }}
+                placeholder={`e.g. ${formatDms(FH.lat, FH.lon)} or 36.7509, -4.0527`}
+                className={`min-w-0 flex-1 rounded-[8px] border bg-navy-3 px-2.5 py-2 font-mono text-[12.5px] text-cream-2 outline-none placeholder:text-mist focus:border-teal ${
+                  coordInputError ? 'border-[#e0836a]' : 'border-white/15'
+                }`}
+              />
+              <button
+                type="button"
+                onClick={handleCoordSearch}
+                className="flex-none cursor-pointer rounded-[8px] border border-teal bg-teal px-3.5 py-2 text-[12.5px] font-semibold text-white"
+              >
+                Search
+              </button>
+            </div>
             {coordInputError && <div className="mt-1.5 text-[11.5px] text-[#f0a58f]">{coordInputError}</div>}
           </div>
           <div className="h-[520px] w-full overflow-hidden rounded-[11px]">
