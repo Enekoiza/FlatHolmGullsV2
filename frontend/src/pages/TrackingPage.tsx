@@ -2,7 +2,11 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
+import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
+import { RingCodeHint } from '../components/RingCodeHint';
+import { RING_COLOUR_HEX } from '../data/ringColours';
+import { maskMetalRing } from '../utils';
 
 type Mode = 'colour' | 'metal';
 
@@ -17,11 +21,14 @@ export function TrackingPage() {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [searching, setSearching] = useState(false);
+  const [ringHintOpen, setRingHintOpen] = useState(false);
+  const [candidates, setCandidates] = useState<BirdRecordDto[] | null>(null);
 
   const pick = (next: Mode) => {
     setMode(next);
     setValue('');
     setError('');
+    setCandidates(null);
   };
 
   const search = async (e: FormEvent) => {
@@ -33,14 +40,22 @@ export function TrackingPage() {
     }
     setSearching(true);
     setError('');
+    setCandidates(null);
     try {
       // Validate the ring exists before routing, so a typo stays on the form
       // with a helpful message instead of landing on an empty bird page.
       const response = await api.lookupBird(
         mode === 'colour' ? { colourRingCode: code } : { metalRing: code },
       );
-      if (!response.birds[0]) {
+      if (response.birds.length === 0) {
         setError('No bird found for that ring.');
+        return;
+      }
+      if (response.birds.length > 1) {
+        // A colour ring code can be reused across birds once the earlier one is retired/dead —
+        // each has a unique metal ring, so let the visitor pick which one they meant instead of
+        // silently guessing.
+        setCandidates(response.birds);
         return;
       }
       // Route to the shareable, deep-linkable record page. /bird/:ring loads the
@@ -97,17 +112,23 @@ export function TrackingPage() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[240px] flex-1">
+          <div className="relative min-w-[240px] flex-1">
             <label className={LABEL}>
               {mode === 'colour' ? 'Colour ring code' : 'Metal ring code'}
             </label>
+            {mode === 'colour' && <RingCodeHint open={ringHintOpen} />}
             <input
               value={value}
               onChange={(e) => {
                 setValue(e.target.value.toUpperCase());
                 if (error) setError('');
+                if (candidates) setCandidates(null);
               }}
-              placeholder={mode === 'colour' ? 'e.g. F:J64 or F:654' : 'e.g. GBT·FH12345'}
+              onFocus={() => {
+                if (mode === 'colour') setRingHintOpen(true);
+              }}
+              onBlur={() => setRingHintOpen(false)}
+              placeholder={mode === 'colour' ? 'e.g. F:J64, F:654 or 6JK' : 'e.g. GBT·FH12345'}
               className={`${INPUT} font-mono`}
             />
           </div>
@@ -121,6 +142,57 @@ export function TrackingPage() {
         </div>
         {error && <div className={ERROR}>{error}</div>}
       </form>
+
+      {candidates && <CandidatePicker candidates={candidates} onPick={(metalRing) => navigate(`/bird/${encodeURIComponent(metalRing)}`)} />}
+    </div>
+  );
+}
+
+function CandidatePicker({
+  candidates,
+  onPick,
+}: {
+  candidates: BirdRecordDto[];
+  onPick: (metalRing: string) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]">
+      <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
+        Multiple gulls match that ring
+      </div>
+      <p className="m-0 mb-4 text-[13px] text-sand">
+        This colour ring code has been used for more than one bird. Pick the one you mean.
+      </p>
+      <div className="flex flex-col gap-2.5">
+        {candidates.map(({ bird }) => (
+          <button
+            key={bird.metalRing}
+            type="button"
+            onClick={() => onPick(bird.metalRing)}
+            className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
+          >
+            <span
+              className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
+              style={{ background: RING_COLOUR_HEX[bird.colourRingColour ?? ''] ?? '#999999' }}
+            />
+            <span className="font-mono text-[13.5px] font-medium text-ink">
+              {[bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing}
+            </span>
+            <span
+              className={`rounded-[20px] px-2 py-[2px] text-[10.5px] font-bold uppercase tracking-[0.04em] ${
+                bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
+              }`}
+            >
+              {bird.alive ? 'Alive' : 'Dead'}
+            </span>
+            <span className="text-[13px] text-slate">{bird.species ?? 'Unknown species'}</span>
+            <span className="ml-auto flex items-center gap-3 text-[12px] text-sand">
+              <span className="font-mono">{maskMetalRing(bird.metalRing)}</span>
+              <span>Ringed {bird.ringedDateDisplay ?? '—'}</span>
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

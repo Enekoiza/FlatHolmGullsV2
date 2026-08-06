@@ -4,6 +4,7 @@ import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
 import { FH, todayIso } from '../utils';
 import { RecordMap } from '../maps';
 import { ImageIcon } from '../components/icons';
+import { RingCodeHint, RING_CODE_HINT } from '../components/RingCodeHint';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -14,7 +15,6 @@ const ERROR = 'mt-[5px] text-[12.5px] text-[#c0392b]';
 // accepted: letter+2 digits (J64), 3 digits (654), and digit+2 letters (6JK) — each optionally
 // preceded by a "<scheme letter>:" prefix.
 const RING_CODE_RE = /^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$/;
-const RING_CODE_HINT = 'F:J64, F:654, F:6JK, J64, 654 or 6JK';
 
 export interface SubmitPayload {
   ring: string;
@@ -210,12 +210,7 @@ export function RecordPage({
                 <label className={LABEL}>
                   Colour ring code <span className="text-rust">*</span>
                 </label>
-                {ringHintOpen && (
-                  <div className="absolute bottom-full left-0 z-20 mb-2 w-max max-w-[260px] rounded-lg border border-line-2 bg-white px-3 py-2 text-[12.5px] font-medium text-slate-2 shadow-[0_6px_18px_rgba(20,38,47,0.18)]">
-                    Accepted formats: {RING_CODE_HINT}.
-                    <span className="absolute left-6 top-full -mt-[5px] h-2.5 w-2.5 rotate-45 border-b border-r border-line-2 bg-white" />
-                  </div>
-                )}
+                <RingCodeHint open={ringHintOpen} />
                 <input
                   value={form.ring}
                   onChange={(e) => {
