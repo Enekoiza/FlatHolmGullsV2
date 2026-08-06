@@ -52,6 +52,71 @@ export const todayIso = (): string => {
   return `${year}-${month}-${day}`;
 };
 
+const DECIMAL_COORDS_RE = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/;
+const DMS_COORDS_RE =
+  /^(\d{1,3})°\s*(\d{1,2})'\s*(\d{1,2}(?:\.\d+)?)"?\s*([NSns])\s+(\d{1,3})°\s*(\d{1,2})'\s*(\d{1,2}(?:\.\d+)?)"?\s*([EWew])$/;
+
+function isValidCoordinate(lat: number, lon: number): boolean {
+  return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+}
+
+function dmsToDecimal(degrees: number, minutes: number, seconds: number, hemisphere: string): number {
+  const value = degrees + minutes / 60 + seconds / 3600;
+  return hemisphere === 'S' || hemisphere === 'W' ? -value : value;
+}
+
+function toDms(value: number, positiveHemisphere: string, negativeHemisphere: string): string {
+  const hemisphere = value >= 0 ? positiveHemisphere : negativeHemisphere;
+  const abs = Math.abs(value);
+  let degrees = Math.floor(abs);
+  let minutes = Math.floor((abs - degrees) * 60);
+  let seconds = (abs - degrees - minutes / 60) * 3600;
+
+  // Rounding to 1 decimal place can push seconds to "60.0" (e.g. 59.96 -> 60.0) — carry into
+  // minutes, and minutes into degrees, so the displayed value never shows an invalid 60.
+  if (Math.round(seconds * 10) >= 600) {
+    seconds = 0;
+    minutes += 1;
+  }
+  if (minutes >= 60) {
+    minutes -= 60;
+    degrees += 1;
+  }
+
+  return `${degrees}°${minutes}'${seconds.toFixed(1)}"${hemisphere}`;
+}
+
+/** Formats decimal coordinates as DMS, e.g. `40°38'49.0"N 8°45'26.0"W`. */
+export function formatDms(lat: number, lon: number): string {
+  return `${toDms(lat, 'N', 'S')} ${toDms(lon, 'E', 'W')}`;
+}
+
+/**
+ * Parses coordinates typed as either decimal ("36.7509, -4.0527") or DMS
+ * (`40°38'49.0"N 8°45'26.0"W`). Returns null if the text matches neither format or the
+ * resulting values fall outside valid latitude/longitude ranges.
+ */
+export function parseCoordinates(text: string): { lat: number; lon: number } | null {
+  const trimmed = text.trim();
+
+  const decimalMatch = trimmed.match(DECIMAL_COORDS_RE);
+  if (decimalMatch) {
+    const lat = parseFloat(decimalMatch[1]);
+    const lon = parseFloat(decimalMatch[2]);
+    return isValidCoordinate(lat, lon) ? { lat, lon } : null;
+  }
+
+  const dmsMatch = trimmed.match(DMS_COORDS_RE);
+  if (dmsMatch) {
+    const [, latDeg, latMin, latSec, latHem, lonDeg, lonMin, lonSec, lonHem] = dmsMatch;
+    const lat = dmsToDecimal(Number(latDeg), Number(latMin), Number(latSec), latHem.toUpperCase());
+    const lon = dmsToDecimal(Number(lonDeg), Number(lonMin), Number(lonSec), lonHem.toUpperCase());
+    return isValidCoordinate(lat, lon) ? { lat, lon } : null;
+  }
+
+  return null;
+}
+
 /**
  * Masks a metal ring by hiding the 3 middle digits with `*` and showing the rest,
  * giving the user most of the code without exposing it fully.

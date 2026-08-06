@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
-import { FH, todayIso } from '../utils';
+import { FH, formatDms, parseCoordinates, todayIso } from '../utils';
 import { RecordMap } from '../maps';
 import { ImageIcon } from '../components/icons';
 import { RingCodeHint, RING_CODE_HINT } from '../components/RingCodeHint';
@@ -62,6 +62,8 @@ export function RecordPage({
   const [submitError, setSubmitError] = useState('');
   const [blinkMap, setBlinkMap] = useState(false);
   const [ringHintOpen, setRingHintOpen] = useState(false);
+  const [coordInput, setCoordInput] = useState('');
+  const [coordInputError, setCoordInputError] = useState('');
   const mapRef = useRef<HTMLDivElement>(null);
   const hasPinRef = useRef(false);
 
@@ -117,6 +119,34 @@ export function RecordPage({
     setErrors((prev) => (prev.coords !== undefined ? { ...prev, coords: undefined } : prev));
   }, []);
 
+  // Clicking or dragging the map is the map -> field direction: the coordinates field always
+  // shows the DMS form of wherever the pin landed.
+  const handleMapPick = useCallback(
+    (lat: number, lon: number) => {
+      setPin(lat, lon);
+      setCoordInput(formatDms(lat, lon));
+      setCoordInputError('');
+    },
+    [setPin],
+  );
+
+  // The field -> map direction: parsed on blur (not on every keystroke) and, unlike the map
+  // pick above, the typed text is left exactly as the user entered it rather than reformatted.
+  const handleCoordBlur = () => {
+    if (coordInput.trim() === '') {
+      setCoordInputError('');
+      return;
+    }
+    const parsed = parseCoordinates(coordInput);
+    if (!parsed) {
+      setCoordInputError('Use decimal (36.7509, -4.0527) or DMS (40°38\'49.0"N 8°45\'26.0"W) format.');
+      return;
+    }
+    setCoordInputError('');
+    setPin(parsed.lat, parsed.lon);
+    setFlyTo({ lat: parsed.lat, lon: parsed.lon });
+  };
+
   const onPhoto = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0] ?? null;
     setPhotoFile(f);
@@ -129,7 +159,6 @@ export function RecordPage({
   const hasPin = !Number.isNaN(parsedLat) && !Number.isNaN(parsedLon);
   const pinLat = hasPin ? parsedLat : null;
   const pinLon = hasPin ? parsedLon : null;
-  const coordText = hasPin ? `${parsedLat.toFixed(4)}, ${parsedLon.toFixed(4)}` : 'No pin dropped';
 
   const ringFormatInvalid = form.ring.trim() !== '' && !RING_CODE_RE.test(form.ring.trim());
 
@@ -179,6 +208,8 @@ export function RecordPage({
       setErrors({});
       setPhotoFile(null);
       setPhotoLabel('Add a photo (optional)');
+      setCoordInput('');
+      setCoordInputError('');
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Could not save the sighting. Please try again.');
     } finally {
@@ -358,12 +389,26 @@ export function RecordPage({
             blinkMap ? 'animate-fh-blink' : ''
           }`}
         >
-          <div className="flex items-center justify-between px-2 pb-3 pt-1">
-            <div className="text-[13.5px] font-semibold text-cream-2">Click the map to drop a pin</div>
-            <div className="font-mono text-[12px] text-mist">{coordText}</div>
+          <div className="px-2 pb-3 pt-1">
+            <div className="mb-1.5 text-[13.5px] font-semibold text-cream-2">
+              Click the map, or type coordinates
+            </div>
+            <input
+              value={coordInput}
+              onChange={(e) => {
+                setCoordInput(e.target.value);
+                if (coordInputError) setCoordInputError('');
+              }}
+              onBlur={handleCoordBlur}
+              placeholder={`e.g. ${formatDms(FH.lat, FH.lon)} or 36.7509, -4.0527`}
+              className={`w-full rounded-[8px] border bg-navy-3 px-2.5 py-2 font-mono text-[12.5px] text-cream-2 outline-none placeholder:text-mist focus:border-teal ${
+                coordInputError ? 'border-[#e0836a]' : 'border-white/15'
+              }`}
+            />
+            {coordInputError && <div className="mt-1.5 text-[11.5px] text-[#f0a58f]">{coordInputError}</div>}
           </div>
           <div className="h-[520px] w-full overflow-hidden rounded-[11px]">
-            <RecordMap lat={pinLat} lon={pinLon} onPick={setPin} flyTo={flyTo} />
+            <RecordMap lat={pinLat} lon={pinLon} onPick={handleMapPick} flyTo={flyTo} />
           </div>
           {errors.coords ? (
             <div className="px-2 pb-1 pt-[11px] text-[12.5px] text-[#f0a58f]">{errors.coords}</div>
