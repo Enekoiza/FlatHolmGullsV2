@@ -1,0 +1,210 @@
+namespace Api.IntegrationTests.Tests;
+
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Api.IntegrationTests.Fakes;
+using Api.IntegrationTests.Harness;
+using Api.IntegrationTests.Support;
+using Application.Features.Admin.Import;
+using Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using Xunit;
+
+/// <summary>
+/// Bulk-imports sightings from a spreadsheet: unlike the gulls import (which creates new
+/// birdbto rows), each row here must resolve to an *existing* bird via its colour ring, and a
+/// successful import can flip the bird's Alive flag if the imported sighting is the most recent.
+/// </summary>
+public sealed class ImportSpotlogsTests : IntegrationTestBase
+{
+    public ImportSpotlogsTests(FlatHolmGullsWebAppFactory factory) : base(factory)
+    {
+    }
+
+    private static Dictionary<string, string> DefaultMapping() => new()
+    {
+        [SpotlogImportFields.ColourRingCode] = "ColourRingCode",
+        [SpotlogImportFields.RingColour] = "RingColour",
+        [SpotlogImportFields.Ts] = "Ts",
+        [SpotlogImportFields.Latitude] = "Latitude",
+        [SpotlogImportFields.Longitude] = "Longitude",
+        [SpotlogImportFields.IsAlive] = "IsAlive",
+        [SpotlogImportFields.Email] = "Email",
+        [SpotlogImportFields.Age] = "Age",
+        [SpotlogImportFields.Notes] = "Notes",
+    };
+
+    private async Task<HttpResponseMessage> CommitAsync(string csv, Dictionary<string, string>? mapping = null)
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "sightings.csv");
+        form.Add(new StringContent(JsonSerializer.Serialize(mapping ?? DefaultMapping())), "mapping");
+
+        return await client.PostAsync("/admin/import/spotlogs/commit", form);
+    }
+
+    [Fact]
+    public async Task Import_reports_row_level_errors_and_inserts_the_valid_rows()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS101", colourRingCode: "S01", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S01,White,10/01/2026,51.38,-3.13,Alive,,, valid row
+            S99,White,10/01/2026,51.38,-3.13,Alive,,,unknown ring
+            S01,White,15/13/2026,51.38,-3.13,Alive,,,bad date
+            S01,White,10/01/2026,999,-3.13,Alive,,,bad latitude
+            S01,White,10/01/2026,51.38,-3.13,Maybe,,,bad status
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+
+        result!.Inserted.ShouldBe(1);
+        result.Skipped.ShouldBe(4);
+        result.Errors.Count.ShouldBe(4);
+        result.Errors.ShouldContain(e => e.Row == 3 && e.Message.Contains("ring", StringComparison.OrdinalIgnoreCase));
+        result.Errors.ShouldContain(e => e.Row == 4 && e.Message.Contains("date", StringComparison.OrdinalIgnoreCase));
+        result.Errors.ShouldContain(e => e.Row == 5 && e.Message.Contains("Latitude", StringComparison.OrdinalIgnoreCase));
+        result.Errors.ShouldContain(e => e.Row == 6 && e.Message.Contains("status", StringComparison.OrdinalIgnoreCase));
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var spotlog = await dbContext.Spotlogs.AsNoTracking().SingleAsync(s => s.MetalRing == "GJS101");
+        spotlog.PlaceName.ShouldBe(FakeReverseGeocoder.PlaceName);
+        spotlog.IsAlive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Resolving_a_reused_colour_ring_matches_the_most_recently_ringed_bird()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS102OLD", colourRingCode: "S02", colourRingColour: "White", ts: new DateTime(2018, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS102NEW", colourRingCode: "S02", colourRingColour: "White", ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S02,White,10/01/2026,51.38,-3.13,Alive,,,
+            """;
+
+        (await this.CommitAsync(csv)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var spotlog = await dbContext.Spotlogs.AsNoTracking().SingleAsync(s => s.MetalRing!.StartsWith("GJS102"));
+        spotlog.MetalRing.ShouldBe("GJS102NEW");
+    }
+
+    [Fact]
+    public async Task The_ring_colour_match_is_case_insensitive()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS103", colourRingCode: "S03", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S03,white,10/01/2026,51.38,-3.13,Alive,,,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Importing_a_more_recent_dead_sighting_marks_the_bird_dead()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS104", colourRingCode: "S04", colourRingColour: "White", alive: true));
+            await db.SaveChangesAsync();
+            db.Spotlogs.Add(SeedData.Sighting("GJS104", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: true));
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S04,White,15/06/2026,51.38,-3.13,Dead,,,found dead
+            """;
+
+        (await this.CommitAsync(csv)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJS104");
+        bird.Alive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Importing_an_older_alive_sighting_does_not_override_a_more_recent_death()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS105", colourRingCode: "S05", colourRingColour: "White", alive: false));
+            await db.SaveChangesAsync();
+            db.Spotlogs.Add(SeedData.Sighting("GJS105", ts: new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: false));
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S05,White,01/01/2020,51.38,-3.13,Alive,,,old backdated record
+            """;
+
+        (await this.CommitAsync(csv)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJS105");
+        bird.Alive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Committing_without_a_token_returns_401()
+    {
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent("ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive"u8.ToArray());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "sightings.csv");
+        form.Add(new StringContent(JsonSerializer.Serialize(DefaultMapping())), "mapping");
+
+        var response = await client.PostAsync("/admin/import/spotlogs/commit", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task The_template_endpoint_returns_a_file_with_no_data_rows()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync("/admin/import/spotlogs/template?format=csv");
+
+        response.EnsureSuccessStatusCode();
+        var csv = await response.Content.ReadAsStringAsync();
+        csv.Trim().Split('\n').Length.ShouldBe(1);
+        csv.ShouldContain("colour_ring_code");
+    }
+}

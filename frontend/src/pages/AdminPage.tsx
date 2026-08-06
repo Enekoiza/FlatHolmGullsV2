@@ -853,6 +853,72 @@ function Visitors() {
 /* ------------------------------ Import ----------------------------- */
 
 function Import() {
+  const [mode, setMode] = useState<api.ImportKind>('gulls');
+
+  return (
+    <div className="max-w-[900px]">
+      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Import</h1>
+      <p className="m-0 mb-5 text-[14.5px] text-slate">
+        Bulk-load data from an Excel (.xlsx) or CSV file. Columns the app can’t recognise are left
+        for you to map before importing.
+      </p>
+
+      <div className="mb-5 inline-flex overflow-hidden rounded-[10px] border border-line-2">
+        {(
+          [
+            ['gulls', 'Import gulls'],
+            ['spotlogs', 'Import sightings'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setMode(key)}
+            className={`cursor-pointer px-4 py-2 text-[13.5px] font-semibold ${
+              mode === key ? 'bg-teal text-white' : 'bg-white text-ink hover:bg-cream-3'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'gulls' ? (
+        <ImportFlow
+          kind="gulls"
+          description="Upload a file of ringed gulls to add to the ringing register."
+          fileHint="Choose a .xlsx or .csv file"
+          rowNoun="gulls"
+          skippedHint="Skipped rows had no metal ring or already exist in the register."
+          analyse={api.importPreview}
+          commit={api.importCommit}
+        />
+      ) : (
+        <ImportFlow
+          kind="spotlogs"
+          description="Upload a file of sightings — each row is matched to a gull by its colour ring."
+          fileHint="Choose a .xlsx or .csv file"
+          rowNoun="sightings"
+          skippedHint="Skipped rows had a colour ring that couldn’t be matched to a gull, or invalid data."
+          analyse={api.importSpotlogsPreview}
+          commit={api.importSpotlogsCommit}
+        />
+      )}
+    </div>
+  );
+}
+
+interface ImportFlowProps {
+  kind: api.ImportKind;
+  description: string;
+  fileHint: string;
+  rowNoun: string;
+  skippedHint: string;
+  analyse: (file: File) => Promise<ImportPreview>;
+  commit: (file: File, mapping: Record<string, string>) => Promise<ImportResult>;
+}
+
+function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse, commit }: ImportFlowProps) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -860,6 +926,8 @@ function Import() {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [templateFormat, setTemplateFormat] = useState<'csv' | 'xlsx'>('xlsx');
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   function reset() {
     setPreview(null);
@@ -874,13 +942,13 @@ function Import() {
     reset();
   }
 
-  async function analyse() {
+  async function runAnalyse() {
     if (!file) return;
     setAnalysing(true);
     setError('');
     setResult(null);
     try {
-      const p = await api.importPreview(file);
+      const p = await analyse(file);
       setPreview(p);
       const initial: Record<string, string> = {};
       p.fields.forEach((f) => {
@@ -908,7 +976,7 @@ function Import() {
       Object.entries(mapping).forEach(([k, v]) => {
         if (v) cleaned[k] = v;
       });
-      const r = await api.importCommit(file, cleaned);
+      const r = await commit(file, cleaned);
       setResult(r);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The import failed.');
@@ -917,23 +985,51 @@ function Import() {
     }
   }
 
+  async function downloadTemplate() {
+    setDownloadingTemplate(true);
+    setError('');
+    try {
+      await api.downloadImportTemplate(kind, templateFormat);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not download the template.');
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  }
+
   return (
-    <div className="max-w-[900px]">
-      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Import gulls</h1>
-      <p className="m-0 mb-5 text-[14.5px] text-slate">
-        Upload an Excel (.xlsx) or CSV file of ringed gulls. Columns the app can’t recognise are left
-        for you to map before importing into the ringing register.
-      </p>
+    <div>
+      <p className="m-0 mb-4 text-[14px] text-slate">{description}</p>
+
+      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-cream px-5 py-3.5 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+        <span className="text-[13px] text-sand">Not sure what columns to use?</span>
+        <select
+          value={templateFormat}
+          onChange={(e) => setTemplateFormat(e.target.value as 'csv' | 'xlsx')}
+          className="rounded-[8px] border border-line-2 bg-white px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-teal"
+        >
+          <option value="xlsx">Excel</option>
+          <option value="csv">CSV</option>
+        </select>
+        <button
+          type="button"
+          onClick={downloadTemplate}
+          disabled={downloadingTemplate}
+          className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1.5 text-[13px] font-semibold text-ink hover:bg-cream-3 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {downloadingTemplate ? 'Preparing…' : 'Download template'}
+        </button>
+      </div>
 
       <div className="mb-5 rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d]">
             <FileDownIcon />
-            <span>{file ? file.name : 'Choose a .xlsx or .csv file'}</span>
+            <span>{file ? file.name : fileHint}</span>
             <input type="file" accept=".xlsx,.xlsm,.csv" onChange={onFile} className="hidden" />
           </label>
           <button
-            onClick={analyse}
+            onClick={runAnalyse}
             disabled={!file || analysing}
             className="cursor-pointer rounded-[10px] border border-teal bg-teal px-5 py-2.5 text-[14px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -1055,12 +1151,10 @@ function Import() {
       {result && (
         <div className="mt-5 rounded-2xl border border-[#b9d7c5] bg-[#e6f0e9] p-5">
           <div className="text-[15px] font-semibold text-[#1c6b4a]">
-            Imported {result.inserted} gulls · {result.skipped} skipped
+            Imported {result.inserted} {rowNoun} · {result.skipped} skipped
           </div>
           {result.skipped > 0 && (
-            <div className="mt-1 text-[13px] text-[#3d6b54]">
-              Skipped rows had no metal ring or already exist in the register.
-            </div>
+            <div className="mt-1 text-[13px] text-[#3d6b54]">{skippedHint}</div>
           )}
           {result.errors.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-[13px] text-[#9c3a24]">

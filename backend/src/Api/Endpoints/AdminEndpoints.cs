@@ -245,6 +245,44 @@ public static class AdminEndpoints
             .WithSummary("Import ringed gulls from the uploaded file into BirdBto using the supplied column mapping.")
             .Produces<ImportBirdsResponse>();
 
+        group.MapGet("/import/template", (ISpreadsheetWriter writer, string? format) =>
+                BuildTemplateFile(writer, ImportFields.All.Select(f => f.AutoDetect[0]).ToList(), "gulls-import-template", format))
+            .WithName("ImportTemplate")
+            .WithSummary("Download a blank template showing the columns expected by the gulls import.");
+
+        group.MapPost("/import/spotlogs/preview", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                var (fileName, content) = await ReadUploadAsync(request, ct);
+                var response = await sender.Send(new ImportSpotlogsPreviewCommand(fileName, content), ct);
+                return Results.Ok(response);
+            })
+            .DisableAntiforgery()
+            .WithName("ImportSpotlogsPreview")
+            .WithSummary("Parse an uploaded Excel/CSV file of sightings and return its columns and detected field mapping.")
+            .Produces<ImportPreviewResponse>();
+
+        group.MapPost("/import/spotlogs/commit", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                var (fileName, content) = await ReadUploadAsync(request, ct);
+                var form = await request.ReadFormAsync(ct);
+                var mappingJson = form["mapping"].ToString();
+                var mapping = string.IsNullOrWhiteSpace(mappingJson)
+                    ? new Dictionary<string, string>()
+                    : JsonSerializer.Deserialize<Dictionary<string, string>>(mappingJson, JsonOptions) ?? [];
+
+                var response = await sender.Send(new ImportSpotlogsCommand(fileName, content, mapping), ct);
+                return Results.Ok(response);
+            })
+            .DisableAntiforgery()
+            .WithName("ImportSpotlogsCommit")
+            .WithSummary("Import sightings from the uploaded file, resolving each row's colour ring to a gull.")
+            .Produces<ImportSpotlogsResponse>();
+
+        group.MapGet("/import/spotlogs/template", (ISpreadsheetWriter writer, string? format) =>
+                BuildTemplateFile(writer, SpotlogImportFields.All.Select(f => f.AutoDetect[0]).ToList(), "sightings-import-template", format))
+            .WithName("ImportSpotlogsTemplate")
+            .WithSummary("Download a blank template showing the columns expected by the sightings import.");
+
         group.MapGet("/export", async (
                 string? since,
                 string? format,
@@ -301,6 +339,21 @@ public static class AdminEndpoints
             .WithSummary("Export all page visitors (IP records) as CSV or Excel.");
 
         return app;
+    }
+
+    private static IResult BuildTemplateFile(ISpreadsheetWriter writer, IReadOnlyList<string> headers, string fileNameStem, string? format)
+    {
+        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
+        {
+            var csv = BuildCsv(new ExportData(headers, []));
+            return Results.File(csv, "text/csv", $"{fileNameStem}.csv");
+        }
+
+        var xlsx = writer.WriteXlsx(headers, [], "Template");
+        return Results.File(
+            xlsx,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"{fileNameStem}.xlsx");
     }
 
     private static byte[] BuildCsv(ExportData data)

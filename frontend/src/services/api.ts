@@ -401,6 +401,44 @@ export async function importCommit(
   return await res.json();
 }
 
+export async function importSpotlogsPreview(file: File): Promise<ImportPreview> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`${API_BASE}/admin/import/spotlogs/preview`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function importSpotlogsCommit(
+  file: File,
+  mapping: Record<string, string>,
+): Promise<ImportResult> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  form.append('mapping', JSON.stringify(mapping));
+  const res = await fetch(`${API_BASE}/admin/import/spotlogs/commit`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export type ImportKind = 'gulls' | 'spotlogs';
+
+export async function downloadImportTemplate(kind: ImportKind, format: 'csv' | 'xlsx'): Promise<void> {
+  const path = kind === 'gulls' ? '/admin/import/template' : '/admin/import/spotlogs/template';
+  const query = new URLSearchParams({ format });
+  const res = await fetch(`${API_BASE}${path}?${query.toString()}`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  await saveResponseAsFile(res, `${kind}-import-template.${format}`);
+}
+
 export async function recordVisit(): Promise<void> {
   try {
     await fetch(`${API_BASE}/visits`, { method: 'POST' });
