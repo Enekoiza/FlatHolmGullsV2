@@ -12,6 +12,7 @@ using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
 using Application.Features.Admin.Notifications;
 using Application.Features.Admin.NotificationRecipients;
+using Application.Features.Admin.Spotlogs;
 using Infrastructure.Identity;
 using MediatR;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -176,6 +177,45 @@ public static class AdminEndpoints
             .WithName("UpdateAdminBird")
             .WithSummary("Correct a bird's biological/observational data (not its ring identity).")
             .Produces<AdminBirdDto>();
+
+        group.MapGet("/birds/{metalRing}/spotlogs", async (string metalRing, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new ListSpotlogsQuery(metalRing), ct)))
+            .WithName("ListAdminSpotlogs")
+            .WithSummary("List a bird's sightings for manual data correction.")
+            .Produces<IReadOnlyList<AdminSpotlogDto>>();
+
+        group.MapPut("/spotlogs/{spotId:int}", async (
+                int spotId,
+                UpdateSpotlogRequest body,
+                ISender sender,
+                CancellationToken ct) =>
+            {
+                var command = new UpdateSpotlogCommand(
+                    spotId,
+                    body.Ts,
+                    body.SubmissionTs,
+                    body.Latitude,
+                    body.Longitude,
+                    body.Email,
+                    body.GridRef,
+                    body.PlaceName,
+                    body.Age,
+                    body.Notes,
+                    body.IsAlive);
+                return Results.Ok(await sender.Send(command, ct));
+            })
+            .WithName("UpdateAdminSpotlog")
+            .WithSummary("Correct a sighting's data.")
+            .Produces<AdminSpotlogDto>();
+
+        group.MapDelete("/spotlogs/{spotId:int}", async (int spotId, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new DeleteSpotlogCommand(spotId), ct);
+                return Results.NoContent();
+            })
+            .WithName("DeleteAdminSpotlog")
+            .WithSummary("Delete a sighting and any photos it references.")
+            .Produces(StatusCodes.Status204NoContent);
 
         group.MapPost("/import/preview", async (HttpRequest request, ISender sender, CancellationToken ct) =>
             {

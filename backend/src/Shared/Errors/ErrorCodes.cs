@@ -28,5 +28,7 @@ public static class ErrorCodes
 
     public const string RecipientNotFound = "recipient_not_found";
 
+    public const string SpotlogNotFound = "spotlog_not_found";
+
     public const string Unexpected = "unexpected_error";
 }

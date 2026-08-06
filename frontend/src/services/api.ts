@@ -546,6 +546,61 @@ export async function updateAdminBird(metalRing: string, payload: UpdateAdminBir
   return await res.json();
 }
 
+export interface AdminSpotlog {
+  spotId: number;
+  ts: string;
+  sightedDateDisplay: string;
+  submissionTs: string | null;
+  latitude: number;
+  longitude: number;
+  email: string | null;
+  gridRef: string | null;
+  placeName: string | null;
+  age: string | null;
+  notes: string | null;
+  isAlive: boolean;
+  photoCount: number;
+}
+
+export interface UpdateAdminSpotlogPayload {
+  ts: string;
+  submissionTs: string | null;
+  latitude: number;
+  longitude: number;
+  email: string | null;
+  gridRef: string | null;
+  placeName: string | null;
+  age: string | null;
+  notes: string | null;
+  isAlive: boolean;
+}
+
+export async function listAdminSpotlogs(metalRing: string): Promise<AdminSpotlog[]> {
+  const res = await fetch(`${API_BASE}/admin/birds/${encodeURIComponent(metalRing)}/spotlogs`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function updateAdminSpotlog(spotId: number, payload: UpdateAdminSpotlogPayload): Promise<AdminSpotlog> {
+  const res = await fetch(`${API_BASE}/admin/spotlogs/${spotId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function deleteAdminSpotlog(spotId: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/spotlogs/${spotId}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
 export interface RingColourDto {
   name: string;
   enabled: boolean;

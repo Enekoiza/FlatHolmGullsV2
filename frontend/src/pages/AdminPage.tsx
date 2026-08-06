@@ -9,6 +9,7 @@ import * as api from '../services/api';
 import type {
   AdminBird,
   AdminOverview,
+  AdminSpotlog,
   ImportPreview,
   ImportResult,
   Observer,
@@ -1116,6 +1117,55 @@ function blankOrNull(value: string): string | null {
   return value.trim() === '' ? null : value;
 }
 
+interface SpotlogEditForm {
+  ts: string;
+  submissionTs: string;
+  latitude: string;
+  longitude: string;
+  email: string;
+  gridRef: string;
+  placeName: string;
+  age: string;
+  notes: string;
+  isAlive: boolean;
+}
+
+function toSpotlogEditForm(s: AdminSpotlog): SpotlogEditForm {
+  return {
+    ts: s.ts.slice(0, 10),
+    submissionTs: s.submissionTs?.slice(0, 10) ?? '',
+    latitude: s.latitude.toString(),
+    longitude: s.longitude.toString(),
+    email: s.email ?? '',
+    gridRef: s.gridRef ?? '',
+    placeName: s.placeName ?? '',
+    age: s.age ?? '',
+    notes: s.notes ?? '',
+    isAlive: s.isAlive,
+  };
+}
+
+function isSpotlogDirty(original: AdminSpotlog, form: SpotlogEditForm | undefined): boolean {
+  if (!form) return false;
+  const originalForm = toSpotlogEditForm(original);
+  return (Object.keys(originalForm) as (keyof SpotlogEditForm)[]).some((key) => originalForm[key] !== form[key]);
+}
+
+function toSpotlogPayload(form: SpotlogEditForm): api.UpdateAdminSpotlogPayload {
+  return {
+    ts: form.ts,
+    submissionTs: form.submissionTs.trim() === '' ? null : form.submissionTs,
+    latitude: Number(form.latitude),
+    longitude: Number(form.longitude),
+    email: blankOrNull(form.email),
+    gridRef: blankOrNull(form.gridRef),
+    placeName: blankOrNull(form.placeName),
+    age: blankOrNull(form.age),
+    notes: blankOrNull(form.notes),
+    isAlive: form.isAlive,
+  };
+}
+
 function DataManipulation() {
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
@@ -1127,11 +1177,56 @@ function DataManipulation() {
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
 
+  const [spotlogs, setSpotlogs] = useState<AdminSpotlog[] | null>(null);
+  const [spotlogForms, setSpotlogForms] = useState<Record<number, SpotlogEditForm>>({});
+  const [spotlogsLoading, setSpotlogsLoading] = useState(false);
+  const [spotlogsError, setSpotlogsError] = useState('');
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [rowDeleting, setRowDeleting] = useState<number | null>(null);
+
   const selectBird = (bird: AdminBird) => {
     setSelected(bird);
     setForm(toEditForm(bird));
     setSaveError('');
     setSaved(false);
+    setSpotlogs(null);
+    setSpotlogsError('');
+    setDeleteConfirmId(null);
+
+    setSpotlogsLoading(true);
+    api
+      .listAdminSpotlogs(bird.metalRing)
+      .then((rows) => {
+        setSpotlogs(rows);
+        setSpotlogForms(Object.fromEntries(rows.map((r) => [r.spotId, toSpotlogEditForm(r)])));
+      })
+      .catch((err) => {
+        setSpotlogsError(err instanceof Error ? err.message : 'Could not load this bird’s sightings.');
+      })
+      .finally(() => setSpotlogsLoading(false));
+  };
+
+  const setSpotlogField = (spotId: number, patch: Partial<SpotlogEditForm>) => {
+    setSpotlogForms((current) => ({ ...current, [spotId]: { ...current[spotId], ...patch } }));
+  };
+
+  const deleteSpotlog = async (spotId: number) => {
+    setRowDeleting(spotId);
+    setSpotlogsError('');
+    try {
+      await api.deleteAdminSpotlog(spotId);
+      setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
+      setSpotlogForms((current) => {
+        const next = { ...current };
+        delete next[spotId];
+        return next;
+      });
+    } catch (err) {
+      setSpotlogsError(err instanceof Error ? err.message : 'Could not delete that sighting.');
+    } finally {
+      setRowDeleting(null);
+      setDeleteConfirmId(null);
+    }
   };
 
   const runSearch = async (e: FormEvent) => {
@@ -1165,6 +1260,7 @@ function DataManipulation() {
     if (!selected || !form) return;
     setSaving(true);
     setSaveError('');
+    setSpotlogsError('');
     setSaved(false);
     try {
       const updated = await api.updateAdminBird(selected.metalRing, {
@@ -1184,6 +1280,21 @@ function DataManipulation() {
       // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show
       // stale values for the row just saved.
       setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
+
+      const dirtyRows = (spotlogs ?? []).filter((s) => isSpotlogDirty(s, spotlogForms[s.spotId]));
+      if (dirtyRows.length > 0) {
+        const savedRows = await Promise.all(
+          dirtyRows.map((row) => api.updateAdminSpotlog(row.spotId, toSpotlogPayload(spotlogForms[row.spotId]))),
+        );
+        setSpotlogs((current) =>
+          (current ?? []).map((s) => savedRows.find((r) => r.spotId === s.spotId) ?? s));
+        setSpotlogForms((current) => {
+          const next = { ...current };
+          for (const row of savedRows) next[row.spotId] = toSpotlogEditForm(row);
+          return next;
+        });
+      }
+
       setSaved(true);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Could not save the changes.');
@@ -1388,6 +1499,174 @@ function DataManipulation() {
               <span className="text-[13px] font-medium text-[#1c6b4a]">Saved.</span>
             )}
           </div>
+        </div>
+      )}
+
+      {selected && (
+        <div className="mt-6 max-w-[1100px] overflow-hidden rounded-2xl border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+          <div className="flex items-center justify-between gap-3 border-b border-line-3 px-6 py-4">
+            <div>
+              <div className="text-[15px] font-semibold text-ink">Sightings</div>
+              <p className="m-0 mt-0.5 text-[13px] text-slate">
+                Every logged sighting for this bird. Edit a field directly, then use “Save changes”
+                above to persist it. Deleting a row also removes any photos attached to it.
+              </p>
+            </div>
+            {spotlogs && <CountBadge value={spotlogs.length} label="Sightings" />}
+          </div>
+
+          {spotlogsError && (
+            <div className="px-6 pt-4">
+              <ActionErrorBanner message={spotlogsError} onDismiss={() => setSpotlogsError('')} />
+            </div>
+          )}
+
+          {spotlogsLoading && <PanelMessage>Loading sightings…</PanelMessage>}
+
+          {!spotlogsLoading && spotlogs && spotlogs.length === 0 && (
+            <PanelMessage>No sightings recorded for this bird.</PanelMessage>
+          )}
+
+          {!spotlogsLoading && spotlogs && spotlogs.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1000px] border-collapse text-[13.5px]">
+                <thead>
+                  <tr className="border-b border-line-3 text-slate-2">
+                    <th className={TH}>Date</th>
+                    <th className={TH}>Status</th>
+                    <th className={TH}>Latitude</th>
+                    <th className={TH}>Longitude</th>
+                    <th className={TH}>Place</th>
+                    <th className={TH}>Grid ref</th>
+                    <th className={TH}>Email</th>
+                    <th className={TH}>Age</th>
+                    <th className={TH}>Notes</th>
+                    <th className={TH}>Photos</th>
+                    <th className={TH} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {spotlogs.map((s) => {
+                    const rowForm = spotlogForms[s.spotId];
+                    if (!rowForm) return null;
+                    const confirming = deleteConfirmId === s.spotId;
+                    const busy = rowDeleting === s.spotId;
+                    return (
+                      <tr key={s.spotId} className="border-b border-line-3 align-top last:border-b-0">
+                        <td className="px-3 py-2.5">
+                          <input
+                            type="date"
+                            value={rowForm.ts}
+                            onChange={(e) => setSpotlogField(s.spotId, { ts: e.target.value })}
+                            className={`${DM_INPUT} min-w-[135px]`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <select
+                            value={rowForm.isAlive ? 'alive' : 'dead'}
+                            onChange={(e) => setSpotlogField(s.spotId, { isAlive: e.target.value === 'alive' })}
+                            className={DM_INPUT}
+                          >
+                            <option value="alive">Alive</option>
+                            <option value="dead">Dead</option>
+                          </select>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <input
+                            value={rowForm.latitude}
+                            onChange={(e) => setSpotlogField(s.spotId, { latitude: e.target.value })}
+                            className={`${DM_INPUT} min-w-[100px] font-mono`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <input
+                            value={rowForm.longitude}
+                            onChange={(e) => setSpotlogField(s.spotId, { longitude: e.target.value })}
+                            className={`${DM_INPUT} min-w-[100px] font-mono`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <input
+                            value={rowForm.placeName}
+                            onChange={(e) => setSpotlogField(s.spotId, { placeName: e.target.value })}
+                            className={`${DM_INPUT} min-w-[140px]`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <input
+                            value={rowForm.gridRef}
+                            onChange={(e) => setSpotlogField(s.spotId, { gridRef: e.target.value })}
+                            className={`${DM_INPUT} min-w-[100px] font-mono`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <input
+                            value={rowForm.email}
+                            onChange={(e) => setSpotlogField(s.spotId, { email: e.target.value })}
+                            className={`${DM_INPUT} min-w-[160px]`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <input
+                            value={rowForm.age}
+                            onChange={(e) => setSpotlogField(s.spotId, { age: e.target.value })}
+                            className={`${DM_INPUT} min-w-[90px]`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <textarea
+                            value={rowForm.notes}
+                            onChange={(e) => setSpotlogField(s.spotId, { notes: e.target.value })}
+                            rows={1}
+                            className={`${DM_INPUT} min-w-[160px] resize-y`}
+                          />
+                        </td>
+                        <td className="px-3 py-2.5 text-center text-slate">{s.photoCount || '—'}</td>
+                        <td className="px-3 py-2.5">
+                          {!confirming ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirmId(s.spotId)}
+                              aria-label="Delete sighting"
+                              className="cursor-pointer rounded-[8px] p-1.5 text-[#9c3a24] hover:bg-[#fbeae5]"
+                            >
+                              <TrashIcon />
+                            </button>
+                          ) : (
+                            <div className="flex min-w-[190px] flex-col gap-1.5">
+                              <span className="text-[12px] text-[#9c3a24]">
+                                {s.photoCount > 0
+                                  ? `Delete this sighting and its ${s.photoCount} photo${s.photoCount === 1 ? '' : 's'}?`
+                                  : 'Delete this sighting?'}
+                              </span>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => deleteSpotlog(s.spotId)}
+                                  disabled={busy}
+                                  className="cursor-pointer rounded-[8px] border border-rust bg-rust px-3 py-1 text-[12.5px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {busy ? 'Deleting…' : 'Confirm'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteConfirmId(null)}
+                                  disabled={busy}
+                                  className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1 text-[12.5px] font-medium text-ink"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>
