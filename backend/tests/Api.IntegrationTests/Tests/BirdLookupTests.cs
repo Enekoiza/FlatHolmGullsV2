@@ -78,6 +78,30 @@ public sealed class BirdLookupTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Lookup_by_a_reused_colour_ring_with_tied_ringing_dates_returns_a_stable_order()
+    {
+        // Both birds share the exact same Ts (e.g. two legacy rows with the same, or no, real
+        // ringing date) — without a secondary sort key, MySQL gives no ordering guarantee among
+        // tied rows, so the same query could non-deterministically return a different bird
+        // first across calls. MetalRing descending as the tiebreaker makes this deterministic.
+        var tiedTs = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJTIE001", colourRingCode: "R88", colourRingColour: "White", ts: tiedTs));
+            db.Birds.Add(SeedData.Bird(metalRing: "GJTIE002", colourRingCode: "R88", colourRingColour: "White", ts: tiedTs));
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+
+        var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?colourRingCode=R88");
+
+        response!.Birds.Count.ShouldBe(2);
+        response.Birds[0].Bird.MetalRing.ShouldBe("GJTIE002");
+        response.Birds[1].Bird.MetalRing.ShouldBe("GJTIE001");
+    }
+
+    [Fact]
     public async Task Lookup_for_a_bird_with_a_legacy_zero_date_sighting_returns_200_with_an_unknown_date()
     {
         await this.SeedAsync(async db =>

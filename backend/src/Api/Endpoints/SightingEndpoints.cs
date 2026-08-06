@@ -2,6 +2,7 @@ namespace Api.Endpoints;
 
 using System.Globalization;
 using Api.Common;
+using Application.Abstractions;
 using Application.Features.Sightings.Submit;
 using Application.Features.Visitors;
 using Domain.Enums;
@@ -16,7 +17,7 @@ public static class SightingEndpoints
 
     public static IEndpointRouteBuilder MapSightingEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/sightings", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+        app.MapPost("/sightings", async (HttpRequest request, ISender sender, PhotoUploadOptions uploadOptions, CancellationToken ct) =>
             {
                 if (!request.HasFormContentType)
                 {
@@ -25,7 +26,7 @@ public static class SightingEndpoints
                 }
 
                 var form = await request.ReadFormAsync(ct);
-                var (command, failures) = await BuildCommandAsync(form, ct);
+                var (command, failures) = await BuildCommandAsync(form, uploadOptions.MaxFileCount, ct);
 
                 if (failures.Count > 0)
                 {
@@ -67,9 +68,20 @@ public static class SightingEndpoints
     }
 
     private static async Task<(SubmitSightingCommand? Command, List<ValidationFailure> Failures)> BuildCommandAsync(
-        IFormCollection form, CancellationToken cancellationToken)
+        IFormCollection form, int maxFileCount, CancellationToken cancellationToken)
     {
         var failures = new List<ValidationFailure>();
+
+        // Checked before the buffering loop below, not just by SubmitSightingCommandValidator
+        // afterwards — an anonymous caller could otherwise stay under the total request-body
+        // size limit (Program.cs) while sending far more files than the count limit allows,
+        // forcing the server to fully copy and array-allocate every one of them before the
+        // validator ever got a chance to reject the request for having too many.
+        if (form.Files.Count > maxFileCount)
+        {
+            failures.Add(new ValidationFailure("Photos", $"You can attach at most {maxFileCount} photos."));
+            return (null, failures);
+        }
 
         var colourRingCode = form["ColourRingCode"].ToString();
         var ringColour = form["RingColour"].ToString();

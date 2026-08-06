@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
@@ -125,12 +125,15 @@ export function BirdRecordPage({
 
   const mapRef = useRef<HTMLDivElement>(null);
 
-  const selectEntry = (id: string) => {
+  // Memoized so it keeps a stable identity across renders — passed as TrackerMap's onSelect,
+  // which each SightingMarker's memoized eventHandlers depends on (see maps.tsx); an unstable
+  // callback here would silently defeat that memoization.
+  const selectEntry = useCallback((id: string) => {
     setSelectedId(id);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  };
+  }, []);
 
   return (
     <div>

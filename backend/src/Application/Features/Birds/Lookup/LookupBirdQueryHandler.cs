@@ -74,9 +74,14 @@ public sealed class LookupBirdQueryHandler
     private Task<List<BirdBto>> FindByColourRingAsync(string colourRingCode, CancellationToken cancellationToken)
     {
         var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
+        // Secondary sort on MetalRing so a reused colour ring with tied/zero Ts values returns
+        // birds in a stable, repeatable order (see SubmitSightingCommandHandler.ResolveBirdAsync
+        // for the same fix — there it affects which bird a sighting attaches to, here it affects
+        // display order, but both should be deterministic).
         return this.dbContext.Birds
             .Where(b => b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix)
             .OrderByDescending(b => b.Ts)
+            .ThenByDescending(b => b.MetalRing)
             .ToListAsync(cancellationToken);
     }
 

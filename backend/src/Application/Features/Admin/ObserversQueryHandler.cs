@@ -39,6 +39,13 @@ public sealed class ObserversQueryHandler : IRequestHandler<ObserversQuery, IRea
                 return new ObserverDto(contact.Name, contact.Address, count, last?.ToBritishDate());
             })
             .OrderByDescending(o => o.Sightings)
+            // EmailContact has no CreatedTs to pre-limit the query by (unlike
+            // SubscribersQueryHandler/VisitorsQueryHandler), and this list is sorted by sighting
+            // count — capping before that sort would risk dropping a long-time, highly-active
+            // observer in favour of someone recently added. Capping the sorted result is a
+            // partial mitigation: it doesn't reduce the underlying GroupBy scan, but it bounds
+            // what's actually serialized and sent to the client.
+            .Take(500)
             .ToList();
     }
 }

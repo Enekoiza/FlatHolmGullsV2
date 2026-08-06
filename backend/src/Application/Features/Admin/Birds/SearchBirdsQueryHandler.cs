@@ -27,6 +27,7 @@ public sealed class SearchBirdsQueryHandler : IRequestHandler<SearchBirdsQuery, 
                 b.MetalRing.Contains(request.Search) ||
                 (b.ColourRingCode != null && (b.ColourRingCode.Contains(withPrefix) || b.ColourRingCode.Contains(withoutPrefix))))
             .OrderByDescending(b => b.Ts)
+            .ThenByDescending(b => b.MetalRing)
             .Take(MaxResults)
             .ToListAsync(cancellationToken);
 

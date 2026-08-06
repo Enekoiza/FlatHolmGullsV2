@@ -243,6 +243,68 @@ public sealed class SubmitSightingTests : IntegrationTestBase
         email.Html.ShouldContain("A note about the sighting");
     }
 
+    [Fact]
+    public async Task Subscriber_email_html_escapes_the_ring_display_value()
+    {
+        // ColourRingColour/ColourRingCode come from admin CSV/XLSX import with only a length
+        // check (ColourRingParser.cs), not a character restriction, so a crafted value could
+        // inject markup into this email if it isn't encoded.
+        const string metalRing = "GJESCAPE";
+        const string colourRingColour = "<b>Evil</b>";
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing, "R99", colourRingColour));
+            db.RingSubscribers.Add(new RingSubscriber
+            {
+                MetalRing = metalRing,
+                Email = "subscriber@example.test",
+                IsActive = true,
+                CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "R99", ringColour: colourRingColour, email: "someone-else@example.test"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var email = this.Factory.EmailQueue.Enqueued.Single(m => m.To == "subscriber@example.test");
+        email.Html.ShouldContain("&lt;b&gt;Evil&lt;/b&gt;");
+        email.Html.ShouldNotContain("<b>Evil</b>");
+    }
+
+    [Fact]
+    public async Task Concurrent_death_and_resurrection_reports_never_leave_the_bird_alive()
+    {
+        // The bird starts alive with no prior sightings, so both requests see isMostRecent=true
+        // before either commits. Without the row lock (SubmitSightingCommandHandler), the
+        // "reported alive" request could read a stale Alive=true, slip past
+        // VerifyNotAlreadyDeadAsync's guard, and silently resurrect a gull the concurrent
+        // "reported dead" request had just correctly marked dead. Whichever request's lock
+        // section runs first, the death report can never be silently overwritten back to alive
+        // afterwards — so the bird's final state must always converge on dead.
+        await this.SeedBirdAsync(metalRing: "GJRACE01", colourRingCode: "F:J80", colourRingColour: "Orange");
+        var client = this.CreateClient();
+
+        var deadTask = client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J80", ringColour: "Orange", status: "Dead"));
+        var aliveTask = client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J80", ringColour: "Orange", status: "Alive"));
+        var responses = await Task.WhenAll(deadTask, aliveTask);
+
+        // Reporting dead is never rejected by the resurrection guard, regardless of race order.
+        responses[0].StatusCode.ShouldBe(HttpStatusCode.Created);
+        // The alive report either won the race (ran before the death committed) or lost it
+        // (ran after, and was correctly rejected) — both are valid outcomes of a fair race.
+        responses[1].StatusCode.ShouldBeOneOf(HttpStatusCode.Created, (HttpStatusCode)422);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.SingleAsync(b => b.MetalRing == "GJRACE01");
+        bird.Alive.ShouldBeFalse();
+    }
+
     private static readonly byte[] ValidJpegBytes =
         [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01];
 

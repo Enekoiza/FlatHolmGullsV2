@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
 import { FH, compressImage, formatDms, parseCoordinates, todayIso } from '../utils';
@@ -176,21 +176,22 @@ export function RecordPage({
     setPhotoError('');
   };
 
-  // One object URL per photo, for the thumbnail strip. Revoked whenever the set of photos
-  // changes (including on unmount) so removed/replaced files don't leak blob URLs.
-  const photoPreviews = useMemo(() => {
+  // One object URL per photo, for the thumbnail strip. Created and revoked together in a
+  // single effect — creating them in useMemo would leak blob URLs, since React may discard a
+  // memo's result (e.g. Strict Mode's double-invoke in development) without ever running the
+  // cleanup that would otherwise revoke it.
+  const [photoPreviews, setPhotoPreviews] = useState<Map<number, string>>(new Map());
+
+  useEffect(() => {
     const map = new Map<number, string>();
     for (const p of photos) {
       map.set(p.id, URL.createObjectURL(p.file));
     }
-    return map;
-  }, [photos]);
-
-  useEffect(() => {
+    setPhotoPreviews(map);
     return () => {
-      photoPreviews.forEach((url) => URL.revokeObjectURL(url));
+      map.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [photoPreviews]);
+  }, [photos]);
 
   const parsedLat = parseFloat(form.lat);
   const parsedLon = parseFloat(form.lon);
@@ -443,10 +444,10 @@ export function RecordPage({
             <div className="mt-1 flex items-center gap-3">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || processingPhotos}
                 className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? 'Saving…' : 'Save sighting'}
+                {submitting ? 'Saving…' : processingPhotos ? 'Processing photos…' : 'Save sighting'}
               </button>
               <span className="text-[12.5px] text-sand">
                 Fields marked <span className="text-rust">*</span> are required.

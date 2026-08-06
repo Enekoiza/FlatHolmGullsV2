@@ -31,6 +31,13 @@ public sealed class FlatHolmGullsDbContext(DbContextOptions<FlatHolmGullsDbConte
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public async Task LockBirdForUpdateAsync(string metalRing, CancellationToken cancellationToken)
+    {
+        await this.Birds
+            .FromSqlInterpolated($"SELECT * FROM birdbto WHERE MetalRing = {metalRing} FOR UPDATE")
+            .FirstAsync(cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

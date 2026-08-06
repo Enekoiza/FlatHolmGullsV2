@@ -16,8 +16,11 @@ public sealed class SubscribersQueryHandler : IRequestHandler<SubscribersQuery, 
 
     public async Task<IReadOnlyList<SubscriberDto>> Handle(SubscribersQuery request, CancellationToken cancellationToken)
     {
+        // Same defensive cap VisitorsQueryHandler uses — this admin list has no pagination UI,
+        // so an unbounded query would eventually load the whole table into memory on every view.
         var subscribers = await this.dbContext.RingSubscribers.AsNoTracking()
             .OrderByDescending(r => r.CreatedTs)
+            .Take(500)
             .ToListAsync(cancellationToken);
 
         var metalRings = subscribers.Select(r => r.MetalRing).Distinct().ToList();

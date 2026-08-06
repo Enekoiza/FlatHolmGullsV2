@@ -53,11 +53,46 @@ public sealed class SubmitSightingCommandHandler
             .FirstOrDefaultAsync(cancellationToken);
         var isMostRecent = latestExisting is null || sightingUtc >= latestExisting.Ts;
 
+        // Runs in its own short transaction, immediately, in isolation from everything else in
+        // this method — no photo storage or other external I/O inside this scope — so a second
+        // near-simultaneous submission for the same bird can't race this decision: without the
+        // lock, both requests could read a stale bird.Alive, both pass
+        // VerifyNotAlreadyDeadAsync's check, and the second SaveChangesAsync would silently
+        // overwrite the first's Alive value — in the worst case resurrecting a gull the first
+        // request had just correctly marked dead. FOR UPDATE forces the second request to wait
+        // for the first to commit and then see its up-to-date value instead. Deliberately its
+        // own SaveChangesAsync rather than riding along with the spotlog insert below: EF's
+        // retrying execution strategy (Infrastructure.DependencyInjection's
+        // EnableRetryOnFailure) requires user-managed transactions to run inside
+        // CreateExecutionStrategy(), whose retry contract assumes the wrapped work is safe to
+        // replay from scratch — true here (no side effects outside the DB), not true once photo
+        // storage I/O is involved.
         var wasAlive = bird.Alive;
         if (isMostRecent)
         {
-            await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
-            bird.Alive = isAlive;
+            await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
+                await this.dbContext.LockBirdForUpdateAsync(metalRing, cancellationToken);
+                wasAlive = bird.Alive;
+
+                try
+                {
+                    await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
+                }
+                catch
+                {
+                    // VerifyNotAlreadyDeadAsync already saved its own rejection notification
+                    // before throwing — commit that write (instead of letting the transaction's
+                    // disposal roll it back) before propagating the rejection to the caller.
+                    await transaction.CommitAsync(cancellationToken);
+                    throw;
+                }
+
+                bird.Alive = isAlive;
+                await this.dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            });
         }
 
         var placeName = await this.geocoder.GetPlaceNameAsync(request.Latitude, request.Longitude, cancellationToken);
@@ -224,8 +259,12 @@ public sealed class SubmitSightingCommandHandler
         var ring = DisplayRing(bird);
 
         var subject = $"New sighting logged for gull {ring}";
+        // Ring/colour values originate from admin CSV/XLSX import with only a length check
+        // (ColourRingParser.cs), not a character restriction, so this must be encoded — unlike
+        // the plain subject line above, this value lands in HTML.
+        var encodedRing = System.Net.WebUtility.HtmlEncode(ring);
         var html =
-            $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{ring}</strong> " +
+            $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{encodedRing}</strong> " +
             "that you asked to follow on the Flat Holm Gulls scheme.</p>" +
             "<p>Thank you for contributing to our seabird ringing project.</p>" +
             "<p>— Flat Holm Gulls</p>";
@@ -293,7 +332,11 @@ public sealed class SubmitSightingCommandHandler
             rows.Add(Row("Place", spotlog.PlaceName));
         }
 
-        rows.Add(Row("Coordinates", $"{spotlog.Latitude}, {spotlog.Longitude}"));
+        rows.Add(Row(
+            "Coordinates",
+            string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"{spotlog.Latitude}, {spotlog.Longitude}")));
 
         if (!string.IsNullOrWhiteSpace(request.ObserverName))
         {
@@ -424,7 +467,13 @@ public sealed class SubmitSightingCommandHandler
 
         var bird = await this.dbContext.Birds
             .Where(b => (b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix) && b.ColourRingColour == ringColour)
+            // A reused colour ring can have two birds tied on Ts (both unringed/legacy zero
+            // dates, or genuinely the same date) — without a secondary sort, MySQL gives no
+            // ordering guarantee among tied rows, so the same query could non-deterministically
+            // resolve to a different bird across executions. MetalRing as a tiebreaker makes
+            // this deterministic; which bird wins the tie doesn't matter, only that it's stable.
             .OrderByDescending(b => b.Ts)
+            .ThenByDescending(b => b.MetalRing)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (bird is null)

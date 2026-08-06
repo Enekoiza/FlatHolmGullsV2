@@ -90,6 +90,25 @@ public sealed class AdminNotificationRecipientsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Two_concurrent_adds_for_the_same_email_never_500()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        // Both requests pass the pre-check (AnyAsync) before either commits, so the second
+        // SaveChangesAsync trips the unique index — must be translated to the same friendly
+        // 400 the sequential-duplicate path gives, not an unhandled 500.
+        var first = client.PostAsJsonAsync(
+            "/admin/notification-recipients", new AddNotificationRecipientRequest("racer@example.test"));
+        var second = client.PostAsJsonAsync(
+            "/admin/notification-recipients", new AddNotificationRecipientRequest("racer@example.test"));
+        var responses = await Task.WhenAll(first, second);
+
+        responses.ShouldContain(r => r.StatusCode == HttpStatusCode.Created);
+        responses.ShouldContain(r => r.StatusCode == HttpStatusCode.BadRequest);
+        responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.Created || r.StatusCode == HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Adding_a_malformed_email_returns_400_with_validation_failed()
     {
         var client = await this.CreateAuthenticatedClientAsync();

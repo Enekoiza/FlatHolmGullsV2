@@ -58,6 +58,7 @@ public static class DependencyInjection
 
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<FlatHolmGullsDbContext>>().CreateDbContext());
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<FlatHolmGullsDbContext>());
+        services.AddSingleton<IApplicationDbContextFactory, ApplicationDbContextFactory>();
 
         services.AddIdentityCore<IdentityUser>(options =>
             {

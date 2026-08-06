@@ -60,6 +60,46 @@ public sealed class UploadLimitTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Too_many_small_files_under_the_byte_limit_still_returns_400_not_500()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJUPLOAD2", "F:U02", "Orange"));
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent("F:U02"), "ColourRingCode" },
+            { new StringContent("Orange"), "RingColour" },
+            { new StringContent("Alive"), "Status" },
+            { new StringContent("HerringGull"), "Species" },
+            { new StringContent("2026-01-10"), "Date" },
+            { new StringContent("51.38"), "Latitude" },
+            { new StringContent("-3.13"), "Longitude" },
+        };
+
+        // 4 tiny photos — each well under the 2000-byte-per-file limit (so the multipart body
+        // size cap never trips), but one more than the configured MaxFileCount of 3. This must
+        // be rejected on count alone, before SightingEndpoints.BuildCommandAsync's file loop
+        // ever tries to buffer a fourth file.
+        byte[] jpegMagic = [0xFF, 0xD8, 0xFF, 0xE0];
+        for (var i = 0; i < 4; i++)
+        {
+            var photoContent = new ByteArrayContent(jpegMagic);
+            photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            form.Add(photoContent, "Photos", $"photo{i}.jpg");
+        }
+
+        var response = await client.PostAsync("/sightings", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("validation_failed");
+    }
+
+    [Fact]
     public async Task Uploading_an_unsupported_file_type_for_import_returns_400_not_500()
     {
         var client = await this.CreateAuthenticatedClientAsync();

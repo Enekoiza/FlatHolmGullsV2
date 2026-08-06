@@ -156,6 +156,31 @@ function FlyToSelected({ sighting }: { sighting: MapPoint | null }) {
   return null;
 }
 
+/** A single sighting marker with its own memoized eventHandlers — an inline object literal on
+ * <Marker eventHandlers={{...}}> would otherwise get a new identity on every re-render of the
+ * parent TrackerMap (e.g. every time a different sighting is selected), and react-leaflet
+ * tears down and re-registers the marker's click listener whenever that object's identity
+ * changes (same class of bug ClickToPlace above and RecordMap's dragEventHandlers avoid). */
+function SightingMarker({
+  sighting,
+  selected,
+  onSelect,
+}: {
+  sighting: MapPoint;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const eventHandlers = useMemo(() => ({ click: () => onSelect(sighting.id) }), [onSelect, sighting.id]);
+  return (
+    <Marker
+      position={[sighting.lat, sighting.lon]}
+      icon={pinFor(selected)}
+      zIndexOffset={selected ? 1000 : 0}
+      eventHandlers={eventHandlers}
+    />
+  );
+}
+
 export function TrackerMap({
   ring,
   sightings,
@@ -194,13 +219,7 @@ export function TrackerMap({
         />
       )}
       {sightings.map((s) => (
-        <Marker
-          key={s.id}
-          position={[s.lat, s.lon]}
-          icon={pinFor(s.id === selectedId)}
-          zIndexOffset={s.id === selectedId ? 1000 : 0}
-          eventHandlers={{ click: () => onSelect(s.id) }}
-        />
+        <SightingMarker key={s.id} sighting={s} selected={s.id === selectedId} onSelect={onSelect} />
       ))}
       <FitBounds points={points} />
       <FlyToSelected sighting={selected} />

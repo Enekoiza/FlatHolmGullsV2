@@ -42,7 +42,24 @@ public sealed class AddNotificationRecipientCommandHandler
         };
 
         this.dbContext.AdminNotificationRecipients.Add(recipient);
-        await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Two concurrent adds for the same email raced past the AnyAsync check above and
+            // both tried to insert — the unique index on Email caught the second one. Translate
+            // it into the same friendly error the non-race path already gives, instead of a 500.
+            foreach (var entry in this.dbContext.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            throw new BadRequestException(
+                ErrorCodes.RecipientAlreadyExists, "That email is already in the list.");
+        }
 
         return new NotificationRecipientDto(recipient.Id, recipient.Email, recipient.IsActive, recipient.CreatedTs.ToBritishDate());
     }

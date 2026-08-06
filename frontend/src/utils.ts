@@ -66,7 +66,11 @@ function dmsToDecimal(degrees: number, minutes: number, seconds: number, hemisph
 }
 
 function toDms(value: number, positiveHemisphere: string, negativeHemisphere: string): string {
-  const hemisphere = value >= 0 ? positiveHemisphere : negativeHemisphere;
+  // `-0 >= 0` is true in JS, so a value that's exactly negative zero (possible after floating
+  // point subtraction near the equator/prime meridian) would otherwise show the positive
+  // hemisphere for a coordinate that's meant to be negative.
+  const isNegative = value < 0 || Object.is(value, -0);
+  const hemisphere = isNegative ? negativeHemisphere : positiveHemisphere;
   const abs = Math.abs(value);
   let degrees = Math.floor(abs);
   let minutes = Math.floor((abs - degrees) * 60);
@@ -109,6 +113,11 @@ export function parseCoordinates(text: string): { lat: number; lon: number } | n
   const dmsMatch = trimmed.match(DMS_COORDS_RE);
   if (dmsMatch) {
     const [, latDeg, latMin, latSec, latHem, lonDeg, lonMin, lonSec, lonHem] = dmsMatch;
+    // The regex only bounds these to 1-2 digits (0-99) — without this check, "10°99'99"N"
+    // would silently parse as 11.65° instead of being rejected as the malformed input it is.
+    if (Number(latMin) >= 60 || Number(latSec) >= 60 || Number(lonMin) >= 60 || Number(lonSec) >= 60) {
+      return null;
+    }
     const lat = dmsToDecimal(Number(latDeg), Number(latMin), Number(latSec), latHem.toUpperCase());
     const lon = dmsToDecimal(Number(lonDeg), Number(lonMin), Number(lonSec), lonHem.toUpperCase());
     return isValidCoordinate(lat, lon) ? { lat, lon } : null;
