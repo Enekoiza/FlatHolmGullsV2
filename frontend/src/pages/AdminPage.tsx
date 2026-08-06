@@ -1503,7 +1503,7 @@ function DataManipulation() {
       )}
 
       {selected && (
-        <div className="mt-6 max-w-[1100px] overflow-hidden rounded-2xl border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
+        <div className="mt-6 w-full overflow-hidden rounded-2xl border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
           <div className="flex items-center justify-between gap-3 border-b border-line-3 px-6 py-4">
             <div>
               <div className="text-[15px] font-semibold text-ink">Sightings</div>
