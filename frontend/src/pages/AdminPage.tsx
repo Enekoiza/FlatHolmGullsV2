@@ -1532,6 +1532,7 @@ function DataManipulation() {
               <table className="w-full min-w-[1000px] border-collapse text-[13.5px]">
                 <thead>
                   <tr className="border-b border-line-3 text-slate-2">
+                    <th className={TH} />
                     <th className={TH}>Date</th>
                     <th className={TH}>Status</th>
                     <th className={TH}>Latitude</th>
@@ -1542,7 +1543,6 @@ function DataManipulation() {
                     <th className={TH}>Age</th>
                     <th className={TH}>Notes</th>
                     <th className={TH}>Photos</th>
-                    <th className={TH} />
                   </tr>
                 </thead>
                 <tbody>
@@ -1553,6 +1553,44 @@ function DataManipulation() {
                     const busy = rowDeleting === s.spotId;
                     return (
                       <tr key={s.spotId} className="border-b border-line-3 align-top last:border-b-0">
+                        <td className="px-3 py-2.5">
+                          {!confirming ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirmId(s.spotId)}
+                              aria-label="Delete sighting"
+                              className="cursor-pointer rounded-[8px] p-1.5 text-[#9c3a24] hover:bg-[#fbeae5]"
+                            >
+                              <TrashIcon />
+                            </button>
+                          ) : (
+                            <div className="flex min-w-[190px] flex-col gap-1.5">
+                              <span className="text-[12px] text-[#9c3a24]">
+                                {s.photoCount > 0
+                                  ? `Delete this sighting and its ${s.photoCount} photo${s.photoCount === 1 ? '' : 's'}?`
+                                  : 'Delete this sighting?'}
+                              </span>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => deleteSpotlog(s.spotId)}
+                                  disabled={busy}
+                                  className="cursor-pointer rounded-[8px] border border-rust bg-rust px-3 py-1 text-[12.5px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {busy ? 'Deleting…' : 'Confirm'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteConfirmId(null)}
+                                  disabled={busy}
+                                  className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1 text-[12.5px] font-medium text-ink"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </td>
                         <td className="px-3 py-2.5">
                           <input
                             type="date"
@@ -1622,44 +1660,6 @@ function DataManipulation() {
                           />
                         </td>
                         <td className="px-3 py-2.5 text-center text-slate">{s.photoCount || '—'}</td>
-                        <td className="px-3 py-2.5">
-                          {!confirming ? (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteConfirmId(s.spotId)}
-                              aria-label="Delete sighting"
-                              className="cursor-pointer rounded-[8px] p-1.5 text-[#9c3a24] hover:bg-[#fbeae5]"
-                            >
-                              <TrashIcon />
-                            </button>
-                          ) : (
-                            <div className="flex min-w-[190px] flex-col gap-1.5">
-                              <span className="text-[12px] text-[#9c3a24]">
-                                {s.photoCount > 0
-                                  ? `Delete this sighting and its ${s.photoCount} photo${s.photoCount === 1 ? '' : 's'}?`
-                                  : 'Delete this sighting?'}
-                              </span>
-                              <div className="flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => deleteSpotlog(s.spotId)}
-                                  disabled={busy}
-                                  className="cursor-pointer rounded-[8px] border border-rust bg-rust px-3 py-1 text-[12.5px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  {busy ? 'Deleting…' : 'Confirm'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteConfirmId(null)}
-                                  disabled={busy}
-                                  className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1 text-[12.5px] font-medium text-ink"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </td>
                       </tr>
                     );
                   })}
