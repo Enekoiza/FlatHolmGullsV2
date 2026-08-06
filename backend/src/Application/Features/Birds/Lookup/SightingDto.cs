@@ -4,7 +4,7 @@ public sealed record SightingDto(
     int SpotId,
     DateTime SightedDateUtc,
     string SightedDateDisplay,
-    DateTime SubmissionDateUtc,
+    DateTime? SubmissionDateUtc,
     decimal Latitude,
     decimal Longitude,
     string Status,

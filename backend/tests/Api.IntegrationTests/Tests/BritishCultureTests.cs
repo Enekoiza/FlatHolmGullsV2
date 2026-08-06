@@ -29,4 +29,14 @@ public sealed class BritishCultureTests
 
         utc.ToBritishDateTime().ShouldBe("15/01/2026 10:00");
     }
+
+    [Fact]
+    public void The_zero_date_sentinel_displays_as_unknown_instead_of_year_one()
+    {
+        // What MySqlConnector's ConvertZeroDateTime=true produces for a legacy "0000-00-00".
+        var sentinel = DateTime.MinValue;
+
+        sentinel.ToBritishDate().ShouldBe("—");
+        sentinel.ToBritishDateTime().ShouldBe("—");
+    }
 }

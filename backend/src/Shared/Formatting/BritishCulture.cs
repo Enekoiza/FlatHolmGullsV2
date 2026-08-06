@@ -10,16 +10,26 @@ public static class BritishCulture
 
     public const string ShortDateTimeFormat = "dd/MM/yyyy HH:mm";
 
+    /// <summary>Shown instead of a formatted date when the stored value is the sentinel that
+    /// ConvertZeroDateTime produces for a legacy MySQL "0000-00-00" datetime.</summary>
+    public const string UnknownDateDisplay = "—";
+
     // Every stored timestamp is UTC (IDateTimeProvider.UtcNow), but the UI must show the
     // observer-facing British local time — otherwise every display is an hour off during BST
     // (late March to late October) and can even show the wrong calendar day just after midnight.
     private static readonly TimeZoneInfo UkTimeZone = ResolveUkTimeZone();
 
     public static string ToBritishDate(this DateTime value) =>
-        ToUkLocal(value).ToString(ShortDateFormat, Culture);
+        IsZeroDateSentinel(value) ? UnknownDateDisplay : ToUkLocal(value).ToString(ShortDateFormat, Culture);
 
     public static string ToBritishDateTime(this DateTime value) =>
-        ToUkLocal(value).ToString(ShortDateTimeFormat, Culture);
+        IsZeroDateSentinel(value) ? UnknownDateDisplay : ToUkLocal(value).ToString(ShortDateTimeFormat, Culture);
+
+    // The connection string forces ConvertZeroDateTime=true (see Infrastructure.DependencyInjection)
+    // so a legacy "0000-00-00" MySQL datetime round-trips as DateTime.MinValue instead of
+    // throwing. That's not a real sighting/ringing date, so it's shown as unknown rather than
+    // the misleading "01/01/0001" the UK timezone conversion would otherwise produce.
+    private static bool IsZeroDateSentinel(DateTime value) => value == DateTime.MinValue;
 
     private static DateTime ToUkLocal(DateTime value)
     {

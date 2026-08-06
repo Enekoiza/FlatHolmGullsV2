@@ -46,7 +46,7 @@ pipeline.
 
 | Key | Meaning |
 |---|---|
-| `ConnectionStrings:FlatHolmGulls` | MySQL connection string. |
+| `ConnectionStrings:FlatHolmGulls` | MySQL connection string. `ConvertZeroDateTime=true` is forced in `Infrastructure.DependencyInjection` regardless of what's configured here — the pre-existing production database has legacy `0000-00-00` datetimes that would otherwise crash any read that touches them. Don't add or override it in `api.env`; it's a no-op there. |
 | `Jwt:Issuer` / `Jwt:Audience` | JWT issuer/audience. |
 | `Jwt:SigningKey` | Symmetric signing key (**secret**, 32+ chars). |
 | `Jwt:ExpiryMinutes` | Token lifetime. |

@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MySqlConnector;
 
 public static class DependencyInjection
 {
@@ -29,9 +30,22 @@ public static class DependencyInjection
         configuration.GetSection(PhotoUploadOptions.SectionName).Bind(uploadOptions);
         services.AddSingleton(uploadOptions);
 
-        var connectionString = configuration.GetConnectionString(ConnectionStringName)
+        var configuredConnectionString = configuration.GetConnectionString(ConnectionStringName)
             ?? throw new InvalidOperationException(
                 $"Missing connection string 'ConnectionStrings:{ConnectionStringName}'.");
+
+        // The production database is a pre-existing MySQL instance that predates this app and
+        // contains legacy "0000-00-00" datetimes (birdbto.Ts, spotlog.Ts/SubmissionTs) that
+        // MySQL allows but .NET's DateTime cannot represent. Without this, MySqlConnector throws
+        // InvalidCastException the moment such a row is read, turning an otherwise-successful
+        // query into an unhandled 500 for every bird that has one. Forcing it here — rather than
+        // relying on every deployment's connection string to include it — means local dev, CI,
+        // and production all get the same safe behaviour regardless of api.env.
+        var connectionStringBuilder = new MySqlConnectionStringBuilder(configuredConnectionString)
+        {
+            ConvertZeroDateTime = true,
+        };
+        var connectionString = connectionStringBuilder.ConnectionString;
 
         var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
 

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
 using Application.Features.Admin;
+using Domain.Entities;
 using Shouldly;
 using Xunit;
 
@@ -59,5 +60,40 @@ public sealed class AdminOverviewTests : IntegrationTestBase
         var recent = overview!.Recent.ShouldHaveSingleItem();
         recent.MetalRing.ShouldBe("GJ9999");
         recent.ColourRingCode.ShouldBe("A11");
+    }
+
+    [Fact]
+    public async Task Overview_excludes_a_null_submission_timestamp_from_the_30_day_count_without_erroring()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var now = this.Factory.Clock.UtcNow;
+
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJNULLSUB"));
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJNULLSUB", submissionTs: now.AddDays(-5)));
+
+            // spotlog is a pre-existing table (see backend/README.md "Prerequisites") whose real
+            // schema allows NULL SubmissionTs on legacy rows — must not be countable as "within
+            // the last 30 days" (we don't know when it was submitted) and must not crash the
+            // aggregate query that used to assume a non-nullable DateTime.
+            db.Spotlogs.Add(new Spotlog
+            {
+                Ts = now.AddDays(-5),
+                SubmissionTs = null,
+                Latitude = 51.38m,
+                Longitude = -3.13m,
+                IsAlive = true,
+                MetalRing = "GJNULLSUB",
+                PlaceName = "Flat Holm",
+            });
+        });
+
+        var overview = await client.GetFromJsonAsync<AdminOverviewResponse>("/admin/overview");
+
+        overview!.TotalSightings.ShouldBe(2);
+        overview.SightingsLast30Days.ShouldBe(1);
     }
 }
