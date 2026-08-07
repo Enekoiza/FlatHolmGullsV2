@@ -5,8 +5,9 @@ using MediatR;
 
 /// <summary>
 /// Edits the mutable fields of a bird's record. Deliberately excludes MetalRing (the row's
-/// identity) and ColourRingCode/ColourRingColour (the ring itself) — this command corrects
-/// biological/observational data, not the ring identity.
+/// identity) and ColourRingCode (the ring's alphanumeric code) — this command corrects
+/// biological/observational data, not the ring's code identity. ColourRingColour is included:
+/// a misrecorded ring colour is a data-entry correction, same as any other field here.
 /// </summary>
 public sealed record UpdateBirdCommand(
     string MetalRing,
@@ -15,6 +16,7 @@ public sealed record UpdateBirdCommand(
     bool Alive,
     string? Age,
     string? ColourRingPosition,
+    string? ColourRingColour,
     decimal? Latitude,
     decimal? Longitude,
     string? GridRef,

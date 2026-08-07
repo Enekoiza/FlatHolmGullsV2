@@ -15,8 +15,9 @@ using Xunit;
 
 /// <summary>
 /// The admin Data Manipulation tab lets an admin correct a bird's biological/observational data
-/// (species, alive/dead, age, etc.) without touching the ring identity itself, and every change
-/// must be captured in the audit log with the before/after values.
+/// (species, alive/dead, age, ring colour, etc.) without touching the metal ring or colour ring
+/// code — its identity — and every change must be captured in the audit log with the
+/// before/after values.
 /// </summary>
 public sealed class AdminBirdEditTests : IntegrationTestBase
 {
@@ -112,6 +113,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
             Alive: false,
             Age: "Adult",
             ColourRingPosition: "Right-below",
+            ColourRingColour: "White",
             Latitude: 51.5m,
             Longitude: -3.2m,
             GridRef: "ST123456",
@@ -135,7 +137,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Updating_a_bird_never_changes_its_metal_ring_or_colour_ring()
+    public async Task Updating_a_bird_never_changes_its_metal_ring_or_colour_ring_code()
     {
         await this.SeedAsync(db =>
         {
@@ -144,7 +146,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest("Female", "Herring Gull", true, "Adult", "Left-below", null, null, null, null, null);
+        var request = new UpdateBirdRequest("Female", "Herring Gull", true, "Adult", "Left-below", "White", null, null, null, null, null);
 
         var response = await client.PutAsJsonAsync("/admin/birds/GJ7004", request);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -154,14 +156,38 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ7004");
         bird.MetalRing.ShouldBe("GJ7004");
         bird.ColourRingCode.ShouldBe("J74");
-        bird.ColourRingColour.ShouldBe("White");
+    }
+
+    [Fact]
+    public async Task Updating_a_bird_can_correct_its_colour_ring_colour()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ7013", colourRingCode: "J83", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var request = new UpdateBirdRequest("Female", "Herring Gull", true, "Adult", "Left-below", "Orange", null, null, null, null, null);
+
+        var response = await client.PutAsJsonAsync("/admin/birds/GJ7013", request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<AdminBirdDto>();
+        updated!.ColourRingColour.ShouldBe("Orange");
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ7013");
+        bird.ColourRingColour.ShouldBe("Orange");
+        bird.ColourRingCode.ShouldBe("J83");
     }
 
     [Fact]
     public async Task Updating_an_unknown_metal_ring_returns_404()
     {
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, null, true, null, null, null, null, null, null, null);
+        var request = new UpdateBirdRequest(null, null, true, null, null, null, null, null, null, null, null);
 
         var response = await client.PutAsJsonAsync("/admin/birds/DOES-NOT-EXIST", request);
 
@@ -174,7 +200,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         await this.SeedAsync(db => { db.Birds.Add(SeedData.Bird(metalRing: "GJ7005", colourRingCode: "J75", colourRingColour: "White")); return Task.CompletedTask; });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, new string('X', 51), true, null, null, null, null, null, null, null);
+        var request = new UpdateBirdRequest(null, new string('X', 51), true, null, null, null, null, null, null, null, null);
 
         var response = await client.PutAsJsonAsync("/admin/birds/GJ7005", request);
 
@@ -195,7 +221,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         // show up in the diff alongside the two fields that actually changed.
         var request = new UpdateBirdRequest(
             Sex: "Unknown", Specie: "Lesser Black-backed Gull", Alive: false, Age: null,
-            ColourRingPosition: null, Latitude: null, Longitude: null, GridRef: null, PlaceName: null,
+            ColourRingPosition: null, ColourRingColour: "White", Latitude: null, Longitude: null, GridRef: null, PlaceName: null,
             RingedDateUtc: new DateTime(2020, 6, 1, 0, 0, 0, DateTimeKind.Utc));
 
         (await client.PutAsJsonAsync("/admin/birds/GJ7006", request)).EnsureSuccessStatusCode();
@@ -232,7 +258,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         });
 
         var admin = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest("Unknown", "Herring Gull", false, null, null, null, null, null, null, null);
+        var request = new UpdateBirdRequest("Unknown", "Herring Gull", false, null, null, "White", null, null, null, null, null);
         (await admin.PutAsJsonAsync("/admin/birds/GJ7009", request)).EnsureSuccessStatusCode();
 
         var anonymous = this.CreateClient();
@@ -265,7 +291,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, null, true, null, null, null, null, null, null, null);
+        var request = new UpdateBirdRequest(null, null, true, null, null, "White", null, null, null, null, null);
 
         (await client.PutAsJsonAsync("/admin/birds/GJ7010", request)).EnsureSuccessStatusCode();
 
@@ -282,7 +308,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         await this.SeedAsync(db => { db.Birds.Add(SeedData.Bird(metalRing: "GJ7011", colourRingCode: "J81", colourRingColour: "White")); return Task.CompletedTask; });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, null, true, null, null, 91m, null, null, null, null);
+        var request = new UpdateBirdRequest(null, null, true, null, null, null, 91m, null, null, null, null);
 
         var response = await client.PutAsJsonAsync("/admin/birds/GJ7011", request);
 
@@ -295,7 +321,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         await this.SeedAsync(db => { db.Birds.Add(SeedData.Bird(metalRing: "GJ7012", colourRingCode: "J82", colourRingColour: "White")); return Task.CompletedTask; });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, null, true, null, null, null, null, null, null, this.Factory.Clock.UtcNow.AddDays(10));
+        var request = new UpdateBirdRequest(null, null, true, null, null, null, null, null, null, null, this.Factory.Clock.UtcNow.AddDays(10));
 
         var response = await client.PutAsJsonAsync("/admin/birds/GJ7012", request);
 
@@ -320,6 +346,7 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
             Alive: true,
             Age: null,
             ColourRingPosition: null,
+            ColourRingColour: "White",
             Latitude: null,
             Longitude: null,
             GridRef: null,

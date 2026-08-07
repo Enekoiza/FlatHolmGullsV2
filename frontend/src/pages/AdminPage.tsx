@@ -45,7 +45,7 @@ export function AdminPage({
       {tab === 'visitors' && <Visitors />}
       {tab === 'import' && <Import />}
       {tab === 'export' && <Export />}
-      {tab === 'data-manipulation' && <DataManipulation />}
+      {tab === 'data-manipulation' && <DataManipulation ringColours={ringColours} />}
       {tab === 'configuration' && <Configuration colours={ringColours} onToggle={onToggleColour} />}
     </div>
   );
@@ -1189,6 +1189,7 @@ interface BirdEditForm {
   alive: boolean;
   age: string;
   colourRingPosition: string;
+  colourRingColour: string;
   latitude: string;
   longitude: string;
   gridRef: string;
@@ -1203,6 +1204,7 @@ function toEditForm(bird: AdminBird): BirdEditForm {
     alive: bird.alive,
     age: bird.age ?? '',
     colourRingPosition: bird.colourRingPosition ?? '',
+    colourRingColour: bird.colourRingColour ?? '',
     latitude: bird.latitude?.toString() ?? '',
     longitude: bird.longitude?.toString() ?? '',
     gridRef: bird.gridRef ?? '',
@@ -1264,7 +1266,7 @@ function toSpotlogPayload(form: SpotlogEditForm): api.UpdateAdminSpotlogPayload 
   };
 }
 
-function DataManipulation() {
+function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) {
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -1367,6 +1369,7 @@ function DataManipulation() {
         alive: form.alive,
         age: blankOrNull(form.age),
         colourRingPosition: blankOrNull(form.colourRingPosition),
+        colourRingColour: blankOrNull(form.colourRingColour),
         latitude: form.latitude.trim() === '' ? null : Number(form.latitude),
         longitude: form.longitude.trim() === '' ? null : Number(form.longitude),
         gridRef: blankOrNull(form.gridRef),
@@ -1410,8 +1413,8 @@ function DataManipulation() {
         <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Data Manipulation</h1>
         <p className="m-0 text-[14.5px] text-slate">
           Search for a gull by its metal ring or colour ring code and correct its record — species,
-          alive/dead status, age, and the rest of its stored data. The metal ring and colour ring
-          themselves cannot be changed here.
+          alive/dead status, age, colour ring colour, and the rest of its stored data. The metal
+          ring and colour ring code cannot be changed here.
         </p>
       </div>
 
@@ -1532,6 +1535,22 @@ function DataManipulation() {
                 onChange={(e) => setForm({ ...form, colourRingPosition: e.target.value })}
                 className={DM_INPUT}
               />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Colour ring colour</label>
+              <select
+                value={form.colourRingColour}
+                onChange={(e) => setForm({ ...form, colourRingColour: e.target.value })}
+                className={DM_INPUT}
+              >
+                <option value="">—</option>
+                {ringColours.map((c) => (
+                  <option key={c.name} value={c.name}>{c.name}</option>
+                ))}
+                {form.colourRingColour && !ringColours.some((c) => c.name === form.colourRingColour) && (
+                  <option value={form.colourRingColour}>{form.colourRingColour}</option>
+                )}
+              </select>
             </div>
             <div>
               <label className={DM_LABEL}>Ringed date</label>

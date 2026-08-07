@@ -35,6 +35,7 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
         bird.Alive = request.Alive;
         bird.Age = request.Age;
         bird.ColourRingPosition = request.ColourRingPosition;
+        bird.ColourRingColour = request.ColourRingColour;
         bird.Latitude = request.Latitude;
         bird.Longitude = request.Longitude;
         bird.GridRef = request.GridRef;

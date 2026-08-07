@@ -559,6 +559,7 @@ export interface UpdateAdminBirdPayload {
   alive: boolean;
   age: string | null;
   colourRingPosition: string | null;
+  colourRingColour: string | null;
   latitude: number | null;
   longitude: number | null;
   gridRef: string | null;

@@ -51,7 +51,7 @@ public sealed class AuditLoggingTests : IntegrationTestBase
         });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, "Lesser Black-backed Gull", true, null, null, null, null, null, null, null);
+        var request = new UpdateBirdRequest(null, "Lesser Black-backed Gull", true, null, null, "White", null, null, null, null, null);
         (await client.PutAsJsonAsync("/admin/birds/GJAUDIT1", request)).EnsureSuccessStatusCode();
 
         using var scope = this.Factory.Services.CreateScope();

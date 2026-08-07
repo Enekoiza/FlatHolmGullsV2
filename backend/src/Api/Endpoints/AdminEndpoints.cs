@@ -167,6 +167,7 @@ public static class AdminEndpoints
                     body.Alive,
                     body.Age,
                     body.ColourRingPosition,
+                    body.ColourRingColour,
                     body.Latitude,
                     body.Longitude,
                     body.GridRef,

@@ -6,6 +6,7 @@ public sealed record UpdateBirdRequest(
     bool Alive,
     string? Age,
     string? ColourRingPosition,
+    string? ColourRingColour,
     decimal? Latitude,
     decimal? Longitude,
     string? GridRef,

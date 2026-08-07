@@ -14,6 +14,7 @@ public sealed class UpdateBirdCommandValidator : AbstractValidator<UpdateBirdCom
         RuleFor(x => x.Specie).MaximumLength(50).WithMessage("Species must be 50 characters or fewer.");
         RuleFor(x => x.Age).MaximumLength(50).WithMessage("Age must be 50 characters or fewer.");
         RuleFor(x => x.ColourRingPosition).MaximumLength(20).WithMessage("Ring position must be 20 characters or fewer.");
+        RuleFor(x => x.ColourRingColour).MaximumLength(20).WithMessage("Ring colour must be 20 characters or fewer.");
         RuleFor(x => x.GridRef).MaximumLength(20).WithMessage("Grid reference must be 20 characters or fewer.");
         RuleFor(x => x.PlaceName).MaximumLength(255).WithMessage("Place name must be 255 characters or fewer.");
 
