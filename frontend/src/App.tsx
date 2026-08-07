@@ -138,6 +138,9 @@ export function App() {
 
       <footer className="flex flex-wrap items-center gap-2 bg-navy px-[26px] py-[22px] text-[12.5px] text-mist">
         <span>Flat Holm Gulls · Flat Holm Ringing Group</span>
+        <a href="mailto:admin@enizama.com" className="ml-auto text-mist hover:text-cream-2">
+          Developed by Eneko (admin@enizama.com)
+        </a>
       </footer>
     </div>
   );
