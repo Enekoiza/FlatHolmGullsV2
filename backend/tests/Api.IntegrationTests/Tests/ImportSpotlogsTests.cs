@@ -205,6 +205,27 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
         response.EnsureSuccessStatusCode();
         var csv = await response.Content.ReadAsStringAsync();
         csv.Trim().Split('\n').Length.ShouldBe(1);
-        csv.ShouldContain("colour_ring_code");
+        csv.ShouldContain("Colour Ring Code");
+    }
+
+    [Fact]
+    public async Task Re_uploading_the_downloaded_template_headers_auto_detects_every_required_field()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var template = await client.GetAsync("/admin/import/spotlogs/template?format=csv");
+        template.EnsureSuccessStatusCode();
+        var headerLine = (await template.Content.ReadAsStringAsync()).Trim();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(headerLine));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "sightings.csv");
+
+        var response = await client.PostAsync("/admin/import/spotlogs/preview", form);
+
+        response.EnsureSuccessStatusCode();
+        var preview = await response.Content.ReadFromJsonAsync<ImportPreviewResponse>();
+        preview!.Fields.Where(f => f.Required).ShouldAllBe(f => f.DetectedColumn != null);
     }
 }

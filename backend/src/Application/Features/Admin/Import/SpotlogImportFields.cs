@@ -14,14 +14,14 @@ public static class SpotlogImportFields
 
     public static readonly IReadOnlyList<ImportFieldDefinition> All =
     [
-        new(ColourRingCode, "Colour ring code", true, ["colour_ring_code", "colourringcode", "ring_code"]),
-        new(RingColour, "Colour ring colour", true, ["ring_colour", "ringcolour", "colour", "color"]),
-        new(Ts, "Sighting date", true, ["ts", "date", "sighting_date"]),
-        new(Latitude, "Latitude", true, ["latitude", "lat"]),
-        new(Longitude, "Longitude", true, ["longitude", "lon", "long"]),
-        new(IsAlive, "Status (alive/dead)", true, ["is_alive", "isalive", "status", "alive"]),
-        new(Email, "Email", false, ["email"]),
-        new(Age, "Age", false, ["age"]),
-        new(Notes, "Notes", false, ["notes"]),
+        new(ColourRingCode, "Colour Ring Code", true, ["Colour Ring Code", "colour_ring_code", "colourringcode", "ring_code"]),
+        new(RingColour, "Colour Ring Colour", true, ["Colour Ring Colour", "ring_colour", "ringcolour", "colour", "color"]),
+        new(Ts, "Sighting Date", true, ["Sighting Date", "ts", "date", "sighting_date"]),
+        new(Latitude, "Latitude", true, ["Latitude", "latitude", "lat"]),
+        new(Longitude, "Longitude", true, ["Longitude", "longitude", "lon", "long"]),
+        new(IsAlive, "Is Alive", true, ["Is Alive", "is_alive", "isalive", "status", "alive"]),
+        new(Email, "Email", false, ["Email", "email"]),
+        new(Age, "Age", false, ["Age", "age"]),
+        new(Notes, "Notes", false, ["Notes", "notes"]),
     ];
 }
