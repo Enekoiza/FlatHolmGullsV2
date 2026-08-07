@@ -73,6 +73,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         var longitudeIndex = RequiredColumnIndex(SpotlogImportFields.Longitude, "longitude");
         var isAliveIndex = RequiredColumnIndex(SpotlogImportFields.IsAlive, "status");
         var emailIndex = OptionalColumnIndex(SpotlogImportFields.Email);
+        var observerNameIndex = OptionalColumnIndex(SpotlogImportFields.ObserverName);
         var ageIndex = OptionalColumnIndex(SpotlogImportFields.Age);
         var notesIndex = OptionalColumnIndex(SpotlogImportFields.Notes);
 
@@ -83,6 +84,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
 
         var errors = new List<ImportRowError>();
         var toAdd = new List<Spotlog>();
+        var observerNames = new List<(string Email, string Name)>();
         var submissionTs = this.clock.UtcNow;
 
         foreach (var row in data.Rows)
@@ -144,6 +146,13 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
 
             var placeName = await this.geocoder.GetPlaceNameAsync(latitude.Value, longitude.Value, cancellationToken);
 
+            var email = emailIndex is null ? null : NullIfBlank(Value(values, emailIndex));
+            var observerName = observerNameIndex is null ? null : NullIfBlank(Value(values, observerNameIndex));
+            if (email is not null && observerName is not null)
+            {
+                observerNames.Add((email, observerName));
+            }
+
             toAdd.Add(new Spotlog
             {
                 MetalRing = bird.MetalRing,
@@ -152,7 +161,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                 Latitude = latitude.Value,
                 Longitude = longitude.Value,
                 IsAlive = isAlive.Value,
-                Email = emailIndex is null ? null : NullIfBlank(Value(values, emailIndex)),
+                Email = email,
                 Age = age,
                 Notes = notesIndex is null ? null : NullIfBlank(Value(values, notesIndex)),
                 PlaceName = placeName,
@@ -175,9 +184,65 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
             }
 
             await this.ReconcileAliveStatusAsync(toAdd, cancellationToken);
+            await this.PairObserverNamesAsync(observerNames, cancellationToken);
         }
 
         return new ImportSpotlogsResponse(toAdd.Count, data.Rows.Count - toAdd.Count, errors);
+    }
+
+    /// <summary>
+    /// Mirrors SubmitSightingCommandHandler.PairEmailWithNameAsync — a name is only ever
+    /// attached to an email that doesn't already have one, never overwritten — but batched: an
+    /// admin import processes many rows sequentially with no race between them, so there's no
+    /// need for the single-submission path's per-row check-then-insert.
+    /// </summary>
+    private async Task PairObserverNamesAsync(IReadOnlyList<(string Email, string Name)> observerNames, CancellationToken cancellationToken)
+    {
+        if (observerNames.Count == 0)
+        {
+            return;
+        }
+
+        // First name seen per email wins, matching the single-submission "don't overwrite an
+        // existing pairing" rule extended across the rows of one file.
+        var firstNameByEmail = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (email, name) in observerNames)
+        {
+            firstNameByEmail.TryAdd(email, name);
+        }
+
+        var candidateEmails = firstNameByEmail.Keys.ToList();
+        var alreadyPaired = await this.dbContext.EmailContacts.AsNoTracking()
+            .Where(e => candidateEmails.Contains(e.Address!))
+            .Select(e => e.Address!)
+            .ToListAsync(cancellationToken);
+
+        var toPair = firstNameByEmail
+            .Where(kv => !alreadyPaired.Contains(kv.Key))
+            .Select(kv => new EmailContact { Address = kv.Key, Name = kv.Value })
+            .ToList();
+
+        if (toPair.Count == 0)
+        {
+            return;
+        }
+
+        this.dbContext.EmailContacts.AddRange(toPair);
+
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent public submission paired one of these emails first, tripping the
+            // unique index — the pairing exists either way, so this isn't an error. Detach the
+            // Added entries so nothing re-attempts (and re-fails on) the same insert later.
+            foreach (var entry in this.dbContext.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
     }
 
     /// <summary>

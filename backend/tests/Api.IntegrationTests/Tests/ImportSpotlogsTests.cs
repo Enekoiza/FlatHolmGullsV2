@@ -35,6 +35,7 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
         [SpotlogImportFields.Longitude] = "Longitude",
         [SpotlogImportFields.IsAlive] = "IsAlive",
         [SpotlogImportFields.Email] = "Email",
+        [SpotlogImportFields.ObserverName] = "Name",
         [SpotlogImportFields.Age] = "Age",
         [SpotlogImportFields.Notes] = "Notes",
     };
@@ -178,6 +179,53 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
         var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
         var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJS105");
         bird.Alive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Importing_a_row_with_email_and_name_pairs_them_in_the_contact_book()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS106", colourRingCode: "S06", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Name,Age,Notes
+            S06,White,10/01/2026,51.38,-3.13,Alive,new-import-observer@example.test,Jane Observer,,
+            """;
+
+        (await this.CommitAsync(csv)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var contact = await dbContext.EmailContacts.AsNoTracking()
+            .SingleAsync(e => e.Address == "new-import-observer@example.test");
+        contact.Name.ShouldBe("Jane Observer");
+    }
+
+    [Fact]
+    public async Task Importing_a_name_for_an_email_that_already_has_one_does_not_overwrite_it()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS107", colourRingCode: "S07", colourRingColour: "White"));
+            db.EmailContacts.Add(new Domain.Entities.EmailContact { Address = "existing-observer@example.test", Name = "Original Name" });
+            await db.SaveChangesAsync();
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Name,Age,Notes
+            S07,White,10/01/2026,51.38,-3.13,Alive,existing-observer@example.test,Different Name,,
+            """;
+
+        (await this.CommitAsync(csv)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var contact = await dbContext.EmailContacts.AsNoTracking()
+            .SingleAsync(e => e.Address == "existing-observer@example.test");
+        contact.Name.ShouldBe("Original Name");
     }
 
     [Fact]

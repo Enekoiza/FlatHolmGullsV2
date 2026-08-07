@@ -9,6 +9,7 @@ public static class SpotlogImportFields
     public const string Longitude = "longitude";
     public const string IsAlive = "isAlive";
     public const string Email = "email";
+    public const string ObserverName = "observerName";
     public const string Age = "age";
     public const string Notes = "notes";
 
@@ -21,6 +22,7 @@ public static class SpotlogImportFields
         new(Longitude, "Longitude", true, ["Longitude", "longitude", "lon", "long"]),
         new(IsAlive, "Is Alive", true, ["Is Alive", "is_alive", "isalive", "status", "alive"]),
         new(Email, "Email", false, ["Email", "email"]),
+        new(ObserverName, "Name", false, ["Name", "name", "observer_name", "observername", "observer"]),
         new(Age, "Age", false, ["Age", "age"]),
         new(Notes, "Notes", false, ["Notes", "notes"]),
     ];
