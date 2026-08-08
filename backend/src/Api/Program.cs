@@ -150,6 +150,7 @@ app.MapPhotoEndpoints();
 app.MapAdminEndpoints();
 app.MapVisitorEndpoints();
 app.MapSubscriptionEndpoints();
+app.MapStatisticsEndpoints();
 
 app.Run();
 

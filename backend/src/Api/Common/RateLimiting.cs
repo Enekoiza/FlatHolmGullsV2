@@ -10,6 +10,7 @@ public static class RateLimiting
     public const string LookupPolicy = "lookup";
     public const string VisitsPolicy = "visits";
     public const string SubscriptionsPolicy = "subscriptions";
+    public const string StatisticsPolicy = "statistics";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -90,6 +91,20 @@ public static class RateLimiting
             // login — without a limit here the token space (a GUID) is still infeasible to
             // brute-force, but this caps the attempt rate regardless.
             options.AddPolicy(SubscriptionsPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromSeconds(windowSeconds),
+                    QueueLimit = queueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /statistics is anonymous and runs a handful of GROUP BY aggregate queries per
+            // request — capped like the other anonymous routes so a loop can't hammer MySQL.
+            options.AddPolicy(StatisticsPolicy, httpContext =>
             {
                 var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions

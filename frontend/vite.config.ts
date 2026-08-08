@@ -9,6 +9,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           leaflet: ['leaflet', 'react-leaflet', 'leaflet.markercluster'],
+          recharts: ['recharts'],
         },
       },
     },

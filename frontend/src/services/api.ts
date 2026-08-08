@@ -732,6 +732,35 @@ export async function updateMySubscriptions(
   if (!res.ok) throw await toApiError(res);
 }
 
+export interface YearCount {
+  year: number;
+  sightings: number;
+}
+
+export interface CountryCount {
+  country: string;
+  visitors: number;
+}
+
+export interface OldestBird {
+  ring: string;
+  metalRing: string;
+  ringedYear: number;
+  yearsSinceRinging: number;
+}
+
+export interface StatisticsResult {
+  sightingsByYear: YearCount[];
+  visitorCountries: CountryCount[];
+  oldestLivingBirds: OldestBird[];
+}
+
+export async function getStatistics(): Promise<StatisticsResult> {
+  const res = await fetch(`${API_BASE}/statistics`);
+  if (!res.ok) throw await toApiError(res);
+  return await res.json();
+}
+
 export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;

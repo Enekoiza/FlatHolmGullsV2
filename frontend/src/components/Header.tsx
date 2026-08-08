@@ -63,6 +63,10 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
             <Link to="/about" className={NAV_OUTLINE}>
               About
             </Link>
+
+            <Link to="/statistics" className={NAV_OUTLINE}>
+              Statistics
+            </Link>
           </>
         )}
       </div>

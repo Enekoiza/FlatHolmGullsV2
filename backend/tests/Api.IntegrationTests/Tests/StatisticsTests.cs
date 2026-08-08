@@ -1,0 +1,101 @@
+namespace Api.IntegrationTests.Tests;
+
+using System.Net;
+using System.Net.Http.Json;
+using Api.IntegrationTests.Harness;
+using Api.IntegrationTests.Support;
+using Application.Features.Statistics;
+using Domain.Entities;
+using Shouldly;
+using Xunit;
+
+public sealed class StatisticsTests : IntegrationTestBase
+{
+    public StatisticsTests(FlatHolmGullsWebAppFactory factory) : base(factory)
+    {
+    }
+
+    [Fact]
+    public async Task Statistics_is_public()
+    {
+        var client = this.CreateClient();
+
+        var response = await client.GetAsync("/statistics");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Sightings_are_grouped_by_year()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird());
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: new DateTime(2024, 11, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: new DateTime(2025, 5, 1, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        stats!.SightingsByYear.ShouldContain(y => y.Year == 2024 && y.Sightings == 2);
+        stats.SightingsByYear.ShouldContain(y => y.Year == 2025 && y.Sightings == 1);
+
+        // Ordered ascending by year, not by count.
+        var years = stats.SightingsByYear.Select(y => y.Year).ToList();
+        years.ShouldBe(years.OrderBy(y => y).ToList());
+    }
+
+    [Fact]
+    public async Task Visitor_countries_only_counts_visitors_who_submitted_data_and_orders_descending()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Visitors.Add(new Visitor { Country = "United Kingdom", IsDataSubmitted = true, Ts = DateTime.UtcNow });
+            db.Visitors.Add(new Visitor { Country = "United Kingdom", IsDataSubmitted = true, Ts = DateTime.UtcNow });
+            db.Visitors.Add(new Visitor { Country = "France", IsDataSubmitted = true, Ts = DateTime.UtcNow });
+            // Never submitted data — just browsed. Must not be counted.
+            db.Visitors.Add(new Visitor { Country = "Germany", IsDataSubmitted = false, Ts = DateTime.UtcNow });
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        stats!.VisitorCountries.ShouldNotContain(c => c.Country == "Germany");
+        stats.VisitorCountries.ShouldContain(c => c.Country == "United Kingdom" && c.Visitors == 2);
+        stats.VisitorCountries.ShouldContain(c => c.Country == "France" && c.Visitors == 1);
+        stats.VisitorCountries.First().Country.ShouldBe("United Kingdom");
+    }
+
+    [Fact]
+    public async Task Oldest_living_birds_excludes_dead_birds_and_unknown_ringing_dates_and_orders_oldest_first()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0001", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0002", ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Dead — excluded even though it's the oldest.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0003", ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: false));
+            // No ringing date on record — excluded. SeedData.Bird's `ts` parameter falls back
+            // to a default date when null, so the entity is built directly here instead.
+            var noRingingDate = SeedData.Bird(metalRing: "GJ0004", alive: true);
+            noRingingDate.Ts = null;
+            db.Birds.Add(noRingingDate);
+            await db.SaveChangesAsync();
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        stats!.OldestLivingBirds.ShouldNotContain(b => b.MetalRing == "GJ0003");
+        stats.OldestLivingBirds.ShouldNotContain(b => b.MetalRing == "GJ0004");
+        stats.OldestLivingBirds.Count.ShouldBe(2);
+        stats.OldestLivingBirds[0].MetalRing.ShouldBe("GJ0001");
+        stats.OldestLivingBirds[1].MetalRing.ShouldBe("GJ0002");
+        stats.OldestLivingBirds[0].YearsSinceRinging.ShouldBeGreaterThan(stats.OldestLivingBirds[1].YearsSinceRinging);
+    }
+}
