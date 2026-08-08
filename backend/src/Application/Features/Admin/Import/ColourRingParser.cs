@@ -41,6 +41,10 @@ public static class ColourRingParser
             code = (rest.Length > 0 && rest[0] == ':' ? rest[1..] : rest).Trim();
         }
 
+        // Every ring is stored upper-case (see Shared.Formatting.ColourRingCode.Normalize) —
+        // this is the only path that creates a bird's ColourRingCode from raw spreadsheet input.
+        code = Shared.Formatting.ColourRingCode.Normalize(code)!;
+
         return !string.IsNullOrWhiteSpace(code);
     }
 }

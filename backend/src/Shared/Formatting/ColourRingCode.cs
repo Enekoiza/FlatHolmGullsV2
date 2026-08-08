@@ -16,4 +16,12 @@ public static class ColourRingCode
             ? (trimmed, trimmed[SchemePrefix.Length..])
             : (SchemePrefix + trimmed, trimmed);
     }
+
+    /// <summary>
+    /// Every colour ring code (and metal ring) is stored upper-case — this is the single place
+    /// that invariant is enforced for values on their way into the database, so every write path
+    /// (bird import, admin edits) applies exactly the same rule.
+    /// </summary>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(code))]
+    public static string? Normalize(string? code) => code?.Trim().ToUpperInvariant();
 }

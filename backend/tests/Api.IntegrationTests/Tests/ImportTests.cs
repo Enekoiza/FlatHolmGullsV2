@@ -6,6 +6,9 @@ using System.Text;
 using System.Text.Json;
 using Api.IntegrationTests.Harness;
 using Application.Features.Admin.Import;
+using Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
@@ -50,5 +53,42 @@ public sealed class ImportTests : IntegrationTestBase
         result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("date", StringComparison.OrdinalIgnoreCase));
         result.Errors.ShouldContain(e => e.Row == 3 && e.Message.Contains("blank", StringComparison.OrdinalIgnoreCase));
         result.Errors.ShouldContain(e => e.Row == 4 && e.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Importing_a_bird_normalizes_its_metal_ring_and_colour_ring_code_to_upper_case()
+    {
+        const string csv = """
+            RingNo,Date,LeftLeg
+            gj200,01/01/2026,w:j64
+            """;
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "birds.csv");
+
+        var mapping = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [ImportFields.MetalRing] = "RingNo",
+            [ImportFields.Date] = "Date",
+            [ImportFields.LeftColourRing] = "LeftLeg",
+        });
+        form.Add(new StringContent(mapping), "mapping");
+
+        var response = await client.PostAsync("/admin/import/commit", form);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportBirdsResponse>();
+        result!.Inserted.ShouldBe(1);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ200");
+        bird.MetalRing.ShouldBe("GJ200");
+        bird.ColourRingCode.ShouldBe("J64");
+        bird.ColourRingColour.ShouldBe("White");
     }
 }

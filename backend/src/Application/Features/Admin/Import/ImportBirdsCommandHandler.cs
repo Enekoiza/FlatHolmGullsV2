@@ -85,7 +85,9 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
             var rowNumber = row.SourceRow;
             var values = row.Values;
 
-            var metalRing = Value(values, metalRingIndex).Trim();
+            // Every ring is stored upper-case (see Shared.Formatting.ColourRingCode.Normalize) —
+            // this is the only path that creates a bird's MetalRing from raw spreadsheet input.
+            var metalRing = Shared.Formatting.ColourRingCode.Normalize(Value(values, metalRingIndex))!;
             if (string.IsNullOrWhiteSpace(metalRing))
             {
                 errors.Add(new ImportRowError(rowNumber, "The metal ring is blank."));
