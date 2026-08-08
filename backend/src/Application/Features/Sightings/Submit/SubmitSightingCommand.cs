@@ -14,4 +14,5 @@ public sealed record SubmitSightingCommand(
     string? ObserverName,
     string? Email,
     string? Notes,
+    bool NotifyOnFutureSightings,
     IReadOnlyList<UploadedPhoto> Photos) : IRequest<SubmitSightingResponse>;

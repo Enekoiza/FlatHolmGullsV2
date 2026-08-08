@@ -89,6 +89,7 @@ public static class SightingEndpoints
         var observerName = NullIfBlank(form["ObserverName"].ToString());
         var email = NullIfBlank(form["Email"].ToString());
         var notes = NullIfBlank(form["Notes"].ToString());
+        var notifyOnFutureSightings = bool.TryParse(form["NotifyOnFutureSightings"].ToString(), out var notify) && notify;
 
         var status = ParseEnum<SightingStatus>(form["Status"].ToString(), "Status", "status", failures);
         var species = ParseEnum<GullSpecies>(form["Species"].ToString(), "Species", "species", failures);
@@ -124,6 +125,7 @@ public static class SightingEndpoints
                 observerName,
                 email,
                 notes,
+                notifyOnFutureSightings,
                 photos),
             failures);
     }

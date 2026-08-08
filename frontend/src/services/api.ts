@@ -166,6 +166,7 @@ export interface SubmitSightingInput {
   observer: string;
   email: string;
   notes: string;
+  notifyOnFutureSightings: boolean;
   photos: File[];
 }
 
@@ -726,6 +727,7 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
   form.append('ObserverName', input.observer.trim());
   form.append('Email', input.email.trim());
   form.append('Notes', input.notes.trim());
+  form.append('NotifyOnFutureSightings', String(input.notifyOnFutureSightings));
   for (const photo of input.photos) {
     form.append('photos', photo, photo.name);
   }

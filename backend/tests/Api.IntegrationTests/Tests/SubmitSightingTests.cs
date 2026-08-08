@@ -117,10 +117,10 @@ public sealed class SubmitSightingTests : IntegrationTestBase
 
         var first = client.PostAsync(
             "/sightings",
-            BuildForm(colourRingCode: "F:J68", ringColour: "Orange", email: email));
+            BuildForm(colourRingCode: "F:J68", ringColour: "Orange", email: email, notifyOnFutureSightings: true));
         var second = client.PostAsync(
             "/sightings",
-            BuildForm(colourRingCode: "F:J68", ringColour: "Orange", email: email));
+            BuildForm(colourRingCode: "F:J68", ringColour: "Orange", email: email, notifyOnFutureSightings: true));
         var responses = await Task.WhenAll(first, second);
 
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.Created);
@@ -275,6 +275,34 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Submitting_without_notify_flag_saves_the_email_but_does_not_subscribe_or_notify()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0012", colourRingCode: "F:J75", colourRingColour: "Orange");
+        var client = this.CreateClient();
+        const string email = "no-thanks@example.test";
+
+        var firstForm = BuildForm(colourRingCode: "F:J75", ringColour: "Orange", email: email, notifyOnFutureSightings: false);
+        firstForm.Add(new StringContent("No Thanks"), "ObserverName");
+        var firstResponse = await client.PostAsync("/sightings", firstForm);
+        firstResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+            var subscribed = await dbContext.RingSubscribers.AnyAsync(r => r.MetalRing == "GJ0012" && r.Email == email);
+            subscribed.ShouldBeFalse();
+            var pairedContact = await dbContext.EmailContacts.AnyAsync(c => c.Address == email);
+            pairedContact.ShouldBeTrue();
+        }
+
+        var secondResponse = await client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J75", ringColour: "Orange"));
+        secondResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        this.Factory.EmailQueue.Enqueued.ShouldNotContain(m => m.To == email);
+    }
+
+    [Fact]
     public async Task Concurrent_death_and_resurrection_reports_never_leave_the_bird_alive()
     {
         // The bird starts alive with no prior sightings, so both requests see isMostRecent=true
@@ -333,7 +361,8 @@ public sealed class SubmitSightingTests : IntegrationTestBase
         string status = "Alive",
         string species = "HerringGull",
         string? date = null,
-        string? email = null)
+        string? email = null,
+        bool notifyOnFutureSightings = false)
     {
         var form = new MultipartFormDataContent
         {
@@ -344,6 +373,7 @@ public sealed class SubmitSightingTests : IntegrationTestBase
             { new StringContent(date ?? "2026-01-10"), "Date" },
             { new StringContent("51.38"), "Latitude" },
             { new StringContent("-3.13"), "Longitude" },
+            { new StringContent(notifyOnFutureSightings.ToString()), "NotifyOnFutureSightings" },
         };
 
         if (email is not null)

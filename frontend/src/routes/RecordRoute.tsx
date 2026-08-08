@@ -16,6 +16,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     observer,
     email,
     notes,
+    notifyOnFutureSightings,
     photos,
     sighting,
   }: SubmitPayload) => {
@@ -30,6 +31,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
       observer,
       email,
       notes,
+      notifyOnFutureSightings,
       photos,
     });
 

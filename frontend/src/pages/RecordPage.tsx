@@ -28,6 +28,7 @@ export interface SubmitPayload {
   observer: string;
   email: string;
   notes: string;
+  notifyOnFutureSightings: boolean;
   photos: File[];
   sighting: Sighting;
 }
@@ -43,6 +44,7 @@ const blankForm = (colour: string): SightingForm => ({
   email: '',
   notes: '',
   status: 'Alive',
+  notifyOnFutureSightings: false,
 });
 
 type Errors = Partial<Record<'ring' | 'colour' | 'date' | 'coords', string>>;
@@ -240,6 +242,7 @@ export function RecordPage({
         observer: form.observer.trim(),
         email: form.email.trim(),
         notes: form.notes.trim(),
+        notifyOnFutureSightings: form.email.trim() !== '' && form.notifyOnFutureSightings,
         photos: photos.map((p) => p.file),
         sighting,
       });
@@ -345,13 +348,34 @@ export function RecordPage({
                 <input
                   type="email"
                   value={form.email}
-                  onChange={set('email')}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setForm((f) => ({ ...f, email: v, notifyOnFutureSightings: v.trim() === '' ? false : f.notifyOnFutureSightings }));
+                  }}
                   placeholder="you@example.com"
                   maxLength={255}
                   className={INPUT}
                 />
               </div>
             </div>
+
+            {form.email.trim() !== '' && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-line-2 bg-cream-3 px-3.5 py-3 text-[13px] text-slate">
+                <input
+                  type="checkbox"
+                  checked={form.notifyOnFutureSightings}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setForm((f) => ({ ...f, notifyOnFutureSightings: checked }));
+                  }}
+                  className="mt-0.5 h-4 w-4 flex-none cursor-pointer accent-rust"
+                />
+                <span>
+                  Email me at <strong className="text-ink">{form.email.trim()}</strong> whenever someone else reports
+                  a new sighting of this gull.
+                </span>
+              </label>
+            )}
 
             <div>
               <label className={LABEL}>Bird condition</label>

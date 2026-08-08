@@ -61,4 +61,5 @@ export interface SightingForm {
   email: string;
   notes: string;
   status: LifeStatus;
+  notifyOnFutureSightings: boolean;
 }

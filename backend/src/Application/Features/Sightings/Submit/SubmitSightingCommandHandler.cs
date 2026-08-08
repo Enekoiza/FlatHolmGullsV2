@@ -190,7 +190,14 @@ public sealed class SubmitSightingCommandHandler
         // concurrent submission for the same ring/email pair against a unique index. Isolating
         // it in its own SaveChangesAsync — after the sighting and its photos are already safely
         // committed — means losing this race never costs the caller their sighting.
-        await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
+        //
+        // Gated on an explicit opt-in checkbox: the email/name above are always saved so an
+        // admin can follow up manually, but only a submitter who asked to be notified gets
+        // enrolled to receive future sighting emails for this ring.
+        if (request.NotifyOnFutureSightings)
+        {
+            await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
+        }
 
         return new(spotlog.SpotId, metalRing, storedPhotoNames);
     }
