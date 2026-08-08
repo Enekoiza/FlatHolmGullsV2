@@ -30,6 +30,10 @@ public static class DependencyInjection
         configuration.GetSection(PhotoUploadOptions.SectionName).Bind(uploadOptions);
         services.AddSingleton(uploadOptions);
 
+        var appOptions = new AppOptions();
+        configuration.GetSection(AppOptions.SectionName).Bind(appOptions);
+        services.AddSingleton(appOptions);
+
         var configuredConnectionString = configuration.GetConnectionString(ConnectionStringName)
             ?? throw new InvalidOperationException(
                 $"Missing connection string 'ConnectionStrings:{ConnectionStringName}'.");

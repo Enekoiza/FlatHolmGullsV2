@@ -1,6 +1,7 @@
 namespace Application.Features.Sightings.Submit;
 
 using Application.Abstractions;
+using Application.Common.Email;
 using Application.Common.Exceptions;
 using Domain.Entities;
 using Domain.Enums;
@@ -17,19 +18,22 @@ public sealed class SubmitSightingCommandHandler
     private readonly IDateTimeProvider clock;
     private readonly IReverseGeocoder geocoder;
     private readonly IEmailQueue emailQueue;
+    private readonly AppOptions appOptions;
 
     public SubmitSightingCommandHandler(
         IApplicationDbContext dbContext,
         IPhotoStorage photoStorage,
         IDateTimeProvider clock,
         IReverseGeocoder geocoder,
-        IEmailQueue emailQueue)
+        IEmailQueue emailQueue,
+        AppOptions appOptions)
     {
         this.dbContext = dbContext;
         this.photoStorage = photoStorage;
         this.clock = clock;
         this.geocoder = geocoder;
         this.emailQueue = emailQueue;
+        this.appOptions = appOptions;
     }
 
     public async Task<SubmitSightingResponse> Handle(SubmitSightingCommand request, CancellationToken cancellationToken)
@@ -257,17 +261,8 @@ public sealed class SubmitSightingCommandHandler
             .ToListAsync(cancellationToken);
 
         var ring = DisplayRing(bird);
-
         var subject = $"New sighting logged for gull {ring}";
-        // Ring/colour values originate from admin CSV/XLSX import with only a length check
-        // (ColourRingParser.cs), not a character restriction, so this must be encoded — unlike
-        // the plain subject line above, this value lands in HTML.
-        var encodedRing = System.Net.WebUtility.HtmlEncode(ring);
-        var html =
-            $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{encodedRing}</strong> " +
-            "that you asked to follow on the Flat Holm Gulls scheme.</p>" +
-            "<p>Thank you for contributing to our seabird ringing project.</p>" +
-            "<p>— Flat Holm Gulls</p>";
+        var html = BuildSubscriberNotificationHtml(ring, this.appOptions.PublicUrl);
 
         foreach (var email in recipients)
         {
@@ -278,6 +273,20 @@ public sealed class SubmitSightingCommandHandler
 
             await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
         }
+    }
+
+    private static string BuildSubscriberNotificationHtml(string ring, string publicUrl)
+    {
+        // Ring/colour values originate from admin CSV/XLSX import with only a length check
+        // (ColourRingParser.cs), not a character restriction, so this must be encoded.
+        var encodedRing = System.Net.WebUtility.HtmlEncode(ring);
+        var body =
+            $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{encodedRing}</strong> " +
+            "that you asked to follow on the Flat Holm Gulls scheme.</p>" +
+            EmailTemplate.Button("View this gull", $"{publicUrl.TrimEnd('/')}/bird/{Uri.EscapeDataString(ring)}") +
+            "<p>Thank you for contributing to our seabird ringing project.</p>";
+
+        return EmailTemplate.Wrap($"New sighting logged for gull {ring}", body);
     }
 
     private async Task NotifyAdminRecipientsAsync(
@@ -313,26 +322,25 @@ public sealed class SubmitSightingCommandHandler
     private static string BuildAdminNotificationHtml(
         BirdBto bird, Spotlog spotlog, SubmitSightingCommand request, string ring, int photoCount, bool becameDead)
     {
-        var rows = new List<string>
+        var rows = new List<(string Label, string Value)>
         {
-            Row("Ring", ring),
-            Row("Metal ring", bird.MetalRing),
+            ("Ring", ring),
+            ("Metal ring", bird.MetalRing),
         };
 
         if (!string.IsNullOrWhiteSpace(bird.Specie))
         {
-            rows.Add(Row("Species", bird.Specie));
+            rows.Add(("Species", bird.Specie));
         }
 
-        rows.Add(Row("Status", spotlog.IsAlive ? "Alive" : "Dead"));
-        rows.Add(Row("Sighting date", spotlog.Ts.ToBritishDate()));
+        rows.Add(("Sighting date", spotlog.Ts.ToBritishDate()));
 
         if (!string.IsNullOrWhiteSpace(spotlog.PlaceName))
         {
-            rows.Add(Row("Place", spotlog.PlaceName));
+            rows.Add(("Place", spotlog.PlaceName));
         }
 
-        rows.Add(Row(
+        rows.Add((
             "Coordinates",
             string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
@@ -340,33 +348,33 @@ public sealed class SubmitSightingCommandHandler
 
         if (!string.IsNullOrWhiteSpace(request.ObserverName))
         {
-            rows.Add(Row("Observer name", request.ObserverName));
+            rows.Add(("Observer name", request.ObserverName));
         }
 
         if (!string.IsNullOrWhiteSpace(request.Email))
         {
-            rows.Add(Row("Observer email", request.Email));
+            rows.Add(("Observer email", request.Email));
         }
 
         if (!string.IsNullOrWhiteSpace(spotlog.Notes))
         {
-            rows.Add(Row("Notes", spotlog.Notes));
+            rows.Add(("Notes", spotlog.Notes));
         }
 
-        rows.Add(Row("Photos submitted", photoCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        rows.Add(("Photos submitted", photoCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
+        var statusBadge = EmailTemplate.Badge(spotlog.IsAlive ? "Alive" : "Dead", danger: !spotlog.IsAlive);
         var deathBanner = becameDead
-            ? "<p><strong>This gull has just been marked as dead.</strong></p>"
+            ? "<p style=\"margin:0 0 14px;font-weight:600;color:#d8452a;\">This gull has just been marked as dead.</p>"
             : string.Empty;
 
-        return $"<p>Hello,</p>{deathBanner}<p>A new sighting has just been logged on the Flat Holm Gulls scheme:</p>" +
-            $"<table>{string.Join(string.Empty, rows)}</table>" +
-            "<p>— Flat Holm Gulls</p>";
-    }
+        var body =
+            $"<p>Hello,</p>{deathBanner}" +
+            $"<p>A new sighting has just been logged on the Flat Holm Gulls scheme. {statusBadge}</p>" +
+            EmailTemplate.DetailTable(rows);
 
-    private static string Row(string label, string value) =>
-        $"<tr><td><strong>{System.Net.WebUtility.HtmlEncode(label)}</strong></td>" +
-        $"<td>{System.Net.WebUtility.HtmlEncode(value)}</td></tr>";
+        return EmailTemplate.Wrap($"New sighting logged for gull {ring}", body);
+    }
 
     private async Task PairEmailWithNameAsync(string? email, string? name, CancellationToken cancellationToken)
     {
