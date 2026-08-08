@@ -702,6 +702,35 @@ export async function deleteAdminNotificationRecipient(id: number): Promise<void
   if (!res.ok) throw await authedError(res);
 }
 
+export interface MySubscription {
+  id: number;
+  ring: string;
+  isActive: boolean;
+}
+
+export interface MySubscriptionsResult {
+  email: string;
+  subscriptions: MySubscription[];
+}
+
+export async function getMySubscriptions(token: string): Promise<MySubscriptionsResult> {
+  const res = await fetch(`${API_BASE}/subscriptions/${encodeURIComponent(token)}`);
+  if (!res.ok) throw await toApiError(res);
+  return await res.json();
+}
+
+export async function updateMySubscriptions(
+  token: string,
+  subscriptions: { id: number; isActive: boolean }[],
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/subscriptions/${encodeURIComponent(token)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscriptions }),
+  });
+  if (!res.ok) throw await toApiError(res);
+}
+
 export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;

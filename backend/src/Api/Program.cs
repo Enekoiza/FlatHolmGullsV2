@@ -149,6 +149,7 @@ app.MapBirdEndpoints();
 app.MapPhotoEndpoints();
 app.MapAdminEndpoints();
 app.MapVisitorEndpoints();
+app.MapSubscriptionEndpoints();
 
 app.Run();
 

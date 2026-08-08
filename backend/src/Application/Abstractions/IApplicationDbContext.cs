@@ -29,6 +29,8 @@ public interface IApplicationDbContext : IAsyncDisposable
 
     DbSet<AdminNotificationRecipient> AdminNotificationRecipients { get; }
 
+    DbSet<EmailPreferenceToken> EmailPreferenceTokens { get; }
+
     ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);

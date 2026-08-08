@@ -30,5 +30,7 @@ public static class ErrorCodes
 
     public const string SpotlogNotFound = "spotlog_not_found";
 
+    public const string PreferenceTokenNotFound = "preference_token_not_found";
+
     public const string Unexpected = "unexpected_error";
 }

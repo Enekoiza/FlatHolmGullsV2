@@ -275,6 +275,35 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Subscriber_email_includes_an_unsubscribe_link_with_their_preference_token()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0013", colourRingCode: "F:J76", colourRingColour: "Orange");
+        var client = this.CreateClient();
+        const string subscriberEmail = "follower@example.test";
+
+        var subscribeResponse = await client.PostAsync(
+            "/sightings",
+            BuildForm(colourRingCode: "F:J76", ringColour: "Orange", email: subscriberEmail, notifyOnFutureSightings: true));
+        subscribeResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        string token;
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+            token = await dbContext.EmailPreferenceTokens.Where(t => t.Email == subscriberEmail).Select(t => t.Token).SingleAsync();
+        }
+
+        this.Factory.EmailQueue.Enqueued.Clear();
+
+        var secondResponse = await client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J76", ringColour: "Orange"));
+        secondResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var email = this.Factory.EmailQueue.Enqueued.Single(m => m.To == subscriberEmail);
+        email.Html.ShouldContain($"/unsubscribe/{token}");
+    }
+
+    [Fact]
     public async Task Submitting_without_notify_flag_saves_the_email_but_does_not_subscribe_or_notify()
     {
         await this.SeedBirdAsync(metalRing: "GJ0012", colourRingCode: "F:J75", colourRingColour: "Orange");

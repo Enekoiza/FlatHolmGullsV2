@@ -9,6 +9,7 @@ public static class RateLimiting
     public const string LoginPolicy = "login";
     public const string LookupPolicy = "lookup";
     public const string VisitsPolicy = "visits";
+    public const string SubscriptionsPolicy = "subscriptions";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -74,6 +75,21 @@ public static class RateLimiting
             // rate limit — an unlimited loop here can both inflate the visitor table without
             // bound and exhaust that third party's quota for every real visitor.
             options.AddPolicy(VisitsPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromSeconds(windowSeconds),
+                    QueueLimit = queueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /subscriptions/{token} is anonymous and keyed by an opaque token rather than a
+            // login — without a limit here the token space (a GUID) is still infeasible to
+            // brute-force, but this caps the attempt rate regardless.
+            options.AddPolicy(SubscriptionsPolicy, httpContext =>
             {
                 var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions

@@ -14,6 +14,9 @@ const AdminRoute = lazy(() => import('./routes/AdminRoute').then((m) => ({ defau
 const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const UnsubscribeRoute = lazy(() =>
+  import('./routes/UnsubscribeRoute').then((m) => ({ default: m.UnsubscribeRoute })),
+);
 
 function RouteFallback() {
   return <div className="py-16 text-center text-[15px] text-slate">Loading…</div>;
@@ -121,6 +124,7 @@ export function App() {
               <Route path="/about" element={<AboutPage />} />
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
+              <Route path="/unsubscribe/:token" element={<UnsubscribeRoute />} />
             </Route>
 
             <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />

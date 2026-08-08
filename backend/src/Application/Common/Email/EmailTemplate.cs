@@ -87,6 +87,13 @@ public static class EmailTemplate
         </table>
         """;
 
+    public static string SecondaryLink(string text, string url) =>
+        $"""
+        <p style="margin:18px 0 0;border-top:1px solid {Line};padding-top:14px;">
+          <a href="{WebUtility.HtmlEncode(url)}" style="font-family:Arial,Helvetica,sans-serif;font-size:12.5px;color:{Slate};text-decoration:underline;">{WebUtility.HtmlEncode(text)}</a>
+        </p>
+        """;
+
     public static string Badge(string text, bool danger)
     {
         var background = danger ? Rust : "#2f7d8f";

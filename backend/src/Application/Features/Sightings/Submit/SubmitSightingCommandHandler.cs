@@ -245,6 +245,42 @@ public sealed class SubmitSightingCommandHandler
             // sighting that has already been safely recorded.
             this.DetachAddedEntries();
         }
+
+        await this.EnsurePreferenceTokenAsync(email, cancellationToken);
+    }
+
+    // Every subscribed address needs an opaque token so a future notification email can link to
+    // a "manage your preferences" page without ever putting the address itself in a URL (browser
+    // history, Referer headers, server logs). Runs after the subscription commit above, in its
+    // own isolated save for the same reason as the rest of this file: losing a race on this
+    // "nice to have" token must never fail a sighting that already saved successfully.
+    private async Task EnsurePreferenceTokenAsync(string email, CancellationToken cancellationToken)
+    {
+        var alreadyHasToken = await this.dbContext.EmailPreferenceTokens.AsNoTracking()
+            .AnyAsync(t => t.Email == email, cancellationToken);
+
+        if (alreadyHasToken)
+        {
+            return;
+        }
+
+        this.dbContext.EmailPreferenceTokens.Add(new EmailPreferenceToken
+        {
+            Email = email,
+            Token = Guid.NewGuid().ToString("N"),
+            CreatedTs = this.clock.UtcNow,
+        });
+
+        try
+        {
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent submission created this email's token first, tripping the unique
+            // index. The token exists either way.
+            this.DetachAddedEntries();
+        }
     }
 
     // After a caught DbUpdateException, EF Core leaves the failed entities Added in the change
@@ -262,36 +298,57 @@ public sealed class SubmitSightingCommandHandler
 
     private async Task NotifySubscribersAsync(BirdBto bird, string? submitterEmail, CancellationToken cancellationToken)
     {
+        // The == / != below run as SQL under the table's case-insensitive (_ci) collation, so
+        // this is effectively the same OrdinalIgnoreCase comparison the rest of this file uses —
+        // just translatable, unlike string.Equals(..., StringComparison), which EF Core's MySQL
+        // provider cannot turn into SQL and throws at query time.
         var recipients = await this.dbContext.RingSubscribers.AsNoTracking()
-            .Where(r => r.MetalRing == bird.MetalRing && r.IsActive)
+            .Where(r => r.MetalRing == bird.MetalRing && r.IsActive && r.Email != submitterEmail)
             .Select(r => r.Email)
+            .Distinct()
             .ToListAsync(cancellationToken);
+
+        if (recipients.Count == 0)
+        {
+            return;
+        }
+
+        // Fetched once for every recipient rather than per-recipient — SubscribeToRingAsync
+        // guarantees every subscriber has a token, but a legacy subscriber row predating the
+        // unsubscribe feature (before the 0016 migration's backfill ran) might not.
+        var tokensByEmail = await this.dbContext.EmailPreferenceTokens.AsNoTracking()
+            .Where(t => recipients.Contains(t.Email))
+            .ToDictionaryAsync(t => t.Email, t => t.Token, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var ring = DisplayRing(bird);
         var subject = $"New sighting logged for gull {ring}";
-        var html = BuildSubscriberNotificationHtml(ring, this.appOptions.PublicUrl);
 
         foreach (var email in recipients)
         {
-            if (string.Equals(email, submitterEmail, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
+            var token = tokensByEmail.GetValueOrDefault(email);
+            var html = BuildSubscriberNotificationHtml(ring, this.appOptions.PublicUrl, token);
             await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
         }
     }
 
-    private static string BuildSubscriberNotificationHtml(string ring, string publicUrl)
+    private static string BuildSubscriberNotificationHtml(string ring, string publicUrl, string? unsubscribeToken)
     {
         // Ring/colour values originate from admin CSV/XLSX import with only a length check
         // (ColourRingParser.cs), not a character restriction, so this must be encoded.
         var encodedRing = System.Net.WebUtility.HtmlEncode(ring);
+        var trimmedPublicUrl = publicUrl.TrimEnd('/');
         var body =
             $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{encodedRing}</strong> " +
             "that you asked to follow on the Flat Holm Gulls scheme.</p>" +
-            EmailTemplate.Button("View this gull", $"{publicUrl.TrimEnd('/')}/bird/{Uri.EscapeDataString(ring)}") +
+            EmailTemplate.Button("View this gull", $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(ring)}") +
             "<p>Thank you for contributing to our seabird ringing project.</p>";
+
+        if (unsubscribeToken is not null)
+        {
+            body += EmailTemplate.SecondaryLink(
+                "Manage which gulls you get emailed about",
+                $"{trimmedPublicUrl}/unsubscribe/{Uri.EscapeDataString(unsubscribeToken)}");
+        }
 
         return EmailTemplate.Wrap($"New sighting logged for gull {ring}", body);
     }
