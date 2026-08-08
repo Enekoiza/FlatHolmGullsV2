@@ -13,7 +13,13 @@ CREATE TABLE IF NOT EXISTS `emailpreferencetoken` (
 
 -- Backfill so every address that already subscribed before this feature existed gets a working
 -- unsubscribe link on their very next notification email, without waiting on a new subscription.
-INSERT INTO `emailpreferencetoken` (`Email`, `Token`, `CreatedTs`)
+-- IGNORE (mirrors 0007_ringsubscriber.sql's own backfill against the same real, pre-existing
+-- data): two ringsubscriber rows can hold emails that are distinct byte strings but collate-equal
+-- under this table's utf8mb4_general_ci (e.g. differing only in case), which DISTINCT does not
+-- always collapse the same way the UNIQUE KEY below enforces it — a plain INSERT then aborts the
+-- whole statement on the first such collision. Whichever row wins the tie doesn't matter, only
+-- that every address ends up with exactly one token.
+INSERT IGNORE INTO `emailpreferencetoken` (`Email`, `Token`, `CreatedTs`)
 SELECT DISTINCT `Email`, UUID(), UTC_TIMESTAMP(6)
 FROM `ringsubscriber`
 WHERE `Email` NOT IN (SELECT `Email` FROM `emailpreferencetoken`);
