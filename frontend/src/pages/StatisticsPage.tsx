@@ -189,8 +189,8 @@ export function StatisticsPage() {
                     radius={[0, 6, 6, 0]}
                     cursor="pointer"
                     onClick={(data) => {
-                      const metalRing = (data as { metalRing?: string })?.metalRing;
-                      if (metalRing) window.location.assign(`/bird/${encodeURIComponent(metalRing)}`);
+                      const colourRingCode = (data as { colourRingCode?: string })?.colourRingCode;
+                      if (colourRingCode) window.location.assign(`/bird/${encodeURIComponent(colourRingCode)}`);
                     }}
                   />
                 </BarChart>
@@ -199,8 +199,8 @@ export function StatisticsPage() {
             {state.data.oldestLivingBirds.length > 0 && (
               <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-slate">
                 {state.data.oldestLivingBirds.map((bird) => (
-                  <li key={bird.metalRing}>
-                    <Link to={`/bird/${encodeURIComponent(bird.metalRing)}`} className="font-mono text-teal-deep hover:underline">
+                  <li key={bird.colourRingCode}>
+                    <Link to={`/bird/${encodeURIComponent(bird.colourRingCode)}`} className="font-mono text-teal-deep hover:underline">
                       {bird.ring}
                     </Link>
                   </li>

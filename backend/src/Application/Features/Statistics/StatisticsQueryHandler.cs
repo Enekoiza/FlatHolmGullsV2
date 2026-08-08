@@ -61,11 +61,18 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
 
     private async Task<IReadOnlyList<OldestBirdDto>> GetOldestLivingBirdsAsync(CancellationToken cancellationToken)
     {
+        // "Oldest gulls still flying" means still being seen, not merely ringed a long time ago —
+        // a bird ringed decades ago with no re-sighting since has no evidence it's still alive.
+        // Also requires a colour ring code: the chart identifies birds by colour ring only (never
+        // by metal ring), so a bird without one has no way to be shown here.
         var birds = await this.dbContext.Birds.AsNoTracking()
-            .Where(b => b.Alive && b.Ts != null)
+            .Where(b => b.Alive
+                && b.Ts != null
+                && b.ColourRingCode != null
+                && this.dbContext.Spotlogs.Any(s => s.MetalRing == b.MetalRing))
             .OrderBy(b => b.Ts)
             .Take(OldestBirdCount)
-            .Select(b => new { b.MetalRing, b.ColourRingCode, b.ColourRingColour, b.Ts })
+            .Select(b => new { b.ColourRingCode, b.ColourRingColour, b.Ts })
             .ToListAsync(cancellationToken);
 
         var now = this.clock.UtcNow;
@@ -83,12 +90,8 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
                 var label = new[] { b.ColourRingColour, b.ColourRingCode }
                     .Where(part => !string.IsNullOrWhiteSpace(part));
                 var ring = string.Join(" ", label);
-                if (string.IsNullOrWhiteSpace(ring))
-                {
-                    ring = b.MetalRing;
-                }
 
-                return new OldestBirdDto(ring, b.MetalRing, ringedDate.Year, Math.Max(years, 0));
+                return new OldestBirdDto(ring, b.ColourRingCode!, ringedDate.Year, Math.Max(years, 0));
             })
             .ToList();
     }

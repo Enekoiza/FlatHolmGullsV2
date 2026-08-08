@@ -744,7 +744,7 @@ export interface CountryCount {
 
 export interface OldestBird {
   ring: string;
-  metalRing: string;
+  colourRingCode: string;
   ringedYear: number;
   yearsSinceRinging: number;
 }

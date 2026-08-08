@@ -72,30 +72,35 @@ public sealed class StatisticsTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Oldest_living_birds_excludes_dead_birds_and_unknown_ringing_dates_and_orders_oldest_first()
+    public async Task Oldest_living_birds_requires_a_sighting_and_never_exposes_the_metal_ring()
     {
         await this.SeedAsync(async db =>
         {
-            db.Birds.Add(SeedData.Bird(metalRing: "GJ0001", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
-            db.Birds.Add(SeedData.Bird(metalRing: "GJ0002", ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
-            // Dead — excluded even though it's the oldest.
-            db.Birds.Add(SeedData.Bird(metalRing: "GJ0003", ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: false));
-            // No ringing date on record — excluded. SeedData.Bird's `ts` parameter falls back
-            // to a default date when null, so the entity is built directly here instead.
-            var noRingingDate = SeedData.Bird(metalRing: "GJ0004", alive: true);
-            noRingingDate.Ts = null;
-            db.Birds.Add(noRingingDate);
+            // Ringed 2015, alive, has a sighting — should appear.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0001", colourRingCode: "S1", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Ringed 2020, alive, has a sighting — should appear, but after GJ0001.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0002", colourRingCode: "S2", ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Dead — excluded even though it's the oldest and has a sighting.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0003", colourRingCode: "S3", ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: false));
+            // Ringed 2001 (the oldest of all), alive, but never re-sighted — the exact scenario
+            // from the user's example: ringed long ago but with no evidence it's still around.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0005", colourRingCode: "S5", ts: new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Alive, has a sighting, but no colour ring code — can't be shown by colour ring, so excluded.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0006", colourRingCode: null!, ts: new DateTime(2012, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
             await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ0001"));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0002"));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0003"));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0006"));
         });
 
         var client = this.CreateClient();
         var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
 
-        stats!.OldestLivingBirds.ShouldNotContain(b => b.MetalRing == "GJ0003");
-        stats.OldestLivingBirds.ShouldNotContain(b => b.MetalRing == "GJ0004");
-        stats.OldestLivingBirds.Count.ShouldBe(2);
-        stats.OldestLivingBirds[0].MetalRing.ShouldBe("GJ0001");
-        stats.OldestLivingBirds[1].MetalRing.ShouldBe("GJ0002");
+        stats!.OldestLivingBirds.Count.ShouldBe(2);
+        stats.OldestLivingBirds[0].ColourRingCode.ShouldBe("S1");
+        stats.OldestLivingBirds[1].ColourRingCode.ShouldBe("S2");
         stats.OldestLivingBirds[0].YearsSinceRinging.ShouldBeGreaterThan(stats.OldestLivingBirds[1].YearsSinceRinging);
     }
 }
