@@ -46,12 +46,12 @@ public sealed class AuditLoggingTests : IntegrationTestBase
     {
         await this.SeedAsync(db =>
         {
-            db.Birds.Add(SeedData.Bird(metalRing: "GJAUDIT1", colourRingCode: "JA1", colourRingColour: "White", specie: "Herring Gull"));
+            db.Birds.Add(SeedData.Bird(metalRing: "GJAUDIT1", colourRingCode: "J91", colourRingColour: "White", specie: "Herring Gull"));
             return Task.CompletedTask;
         });
 
         var client = await this.CreateAuthenticatedClientAsync();
-        var request = new UpdateBirdRequest(null, "Lesser Black-backed Gull", true, null, null, "White", null, null, null, null, null);
+        var request = new UpdateBirdRequest(null, "Lesser Black-backed Gull", true, null, null, "J91", "White", null, null, null, null, null);
         (await client.PutAsJsonAsync("/admin/birds/GJAUDIT1", request)).EnsureSuccessStatusCode();
 
         using var scope = this.Factory.Services.CreateScope();

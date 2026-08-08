@@ -1189,6 +1189,7 @@ interface BirdEditForm {
   alive: boolean;
   age: string;
   colourRingPosition: string;
+  colourRingCode: string;
   colourRingColour: string;
   latitude: string;
   longitude: string;
@@ -1204,6 +1205,7 @@ function toEditForm(bird: AdminBird): BirdEditForm {
     alive: bird.alive,
     age: bird.age ?? '',
     colourRingPosition: bird.colourRingPosition ?? '',
+    colourRingCode: bird.colourRingCode ?? '',
     colourRingColour: bird.colourRingColour ?? '',
     latitude: bird.latitude?.toString() ?? '',
     longitude: bird.longitude?.toString() ?? '',
@@ -1276,6 +1278,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [confirmingRingCodeChange, setConfirmingRingCodeChange] = useState(false);
 
   const [spotlogs, setSpotlogs] = useState<AdminSpotlog[] | null>(null);
   const [spotlogForms, setSpotlogForms] = useState<Record<number, SpotlogEditForm>>({});
@@ -1289,6 +1292,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setForm(toEditForm(bird));
     setSaveError('');
     setSaved(false);
+    setConfirmingRingCodeChange(false);
     setSpotlogs(null);
     setSpotlogsError('');
     setDeleteConfirmId(null);
@@ -1356,12 +1360,28 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     }
   };
 
-  const save = async () => {
+  // Comparing trimmed/upper-cased against the bird's stored code: the backend normalizes to
+  // upper-case on save, so re-saving "f:j64" against a stored "F:J64" is not a real change and
+  // shouldn't trigger the confirmation prompt.
+  const ringCodeChanged = (): boolean =>
+    !!selected && form!.colourRingCode.trim().toUpperCase() !== (selected.colourRingCode ?? '').toUpperCase();
+
+  const save = () => {
+    if (!selected || !form) return;
+    if (ringCodeChanged() && !confirmingRingCodeChange) {
+      setConfirmingRingCodeChange(true);
+      return;
+    }
+    void performSave();
+  };
+
+  const performSave = async () => {
     if (!selected || !form) return;
     setSaving(true);
     setSaveError('');
     setSpotlogsError('');
     setSaved(false);
+    setConfirmingRingCodeChange(false);
     try {
       const updated = await api.updateAdminBird(selected.metalRing, {
         sex: blankOrNull(form.sex),
@@ -1369,6 +1389,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         alive: form.alive,
         age: blankOrNull(form.age),
         colourRingPosition: blankOrNull(form.colourRingPosition),
+        colourRingCode: blankOrNull(form.colourRingCode),
         colourRingColour: blankOrNull(form.colourRingColour),
         latitude: form.latitude.trim() === '' ? null : Number(form.latitude),
         longitude: form.longitude.trim() === '' ? null : Number(form.longitude),
@@ -1413,8 +1434,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Data Manipulation</h1>
         <p className="m-0 text-[14.5px] text-slate">
           Search for a gull by its metal ring or colour ring code and correct its record — species,
-          alive/dead status, age, colour ring colour, and the rest of its stored data. The metal
-          ring and colour ring code cannot be changed here.
+          alive/dead status, age, colour ring code and colour, and the rest of its stored data. The
+          metal ring cannot be changed here. Changing the colour ring code needs confirmation: past
+          sightings stay linked to this bird, but future submissions and shared links using the old
+          code will no longer find it.
         </p>
       </div>
 
@@ -1480,7 +1503,9 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-sand">Colour ring</div>
-              <div className="mt-[3px] font-mono text-[16px] text-ink">{displayRing(selected)}</div>
+              <div className="mt-[3px] font-mono text-[16px] text-ink">
+                {[form.colourRingColour, form.colourRingCode].filter(Boolean).join(' ') || selected.metalRing}
+              </div>
             </div>
           </div>
 
@@ -1534,6 +1559,15 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                 value={form.colourRingPosition}
                 onChange={(e) => setForm({ ...form, colourRingPosition: e.target.value })}
                 className={DM_INPUT}
+              />
+            </div>
+            <div>
+              <label className={DM_LABEL}>Colour ring code</label>
+              <input
+                value={form.colourRingCode}
+                onChange={(e) => setForm({ ...form, colourRingCode: e.target.value.toUpperCase() })}
+                placeholder="e.g. F:J64, F:654 or 6JK"
+                className={`${DM_INPUT} font-mono`}
               />
             </div>
             <div>
@@ -1603,15 +1637,50 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
           )}
 
+          {confirmingRingCodeChange && (
+            <div className="mt-4 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-4 py-3">
+              <p className="m-0 text-[13.5px] font-medium text-[#9c3a24]">
+                Change the colour ring code from{' '}
+                <span className="font-mono">{selected.colourRingCode || '—'}</span> to{' '}
+                <span className="font-mono">{form.colourRingCode || '—'}</span>?
+              </p>
+              <p className="m-0 mt-1 text-[12.5px] text-[#9c3a24]">
+                This bird’s past sightings stay linked, but future public submissions or shared links
+                using the old code will no longer find it.
+              </p>
+            </div>
+          )}
+
           <div className="mt-5 flex items-center gap-3 border-t border-line-3 pt-4">
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : 'Save changes'}
-            </button>
+            {confirmingRingCodeChange ? (
+              <>
+                <button
+                  type="button"
+                  onClick={save}
+                  disabled={saving}
+                  className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? 'Saving…' : 'Confirm'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingRingCodeChange(false)}
+                  disabled={saving}
+                  className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-6 py-2.5 text-[14px] font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving}
+                className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? 'Saving…' : 'Save changes'}
+              </button>
+            )}
             {saved && !saveError && (
               <span className="text-[13px] font-medium text-[#1c6b4a]">Saved.</span>
             )}

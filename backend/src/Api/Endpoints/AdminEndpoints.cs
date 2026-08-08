@@ -167,6 +167,7 @@ public static class AdminEndpoints
                     body.Alive,
                     body.Age,
                     body.ColourRingPosition,
+                    body.ColourRingCode,
                     body.ColourRingColour,
                     body.Latitude,
                     body.Longitude,
@@ -176,7 +177,7 @@ public static class AdminEndpoints
                 return Results.Ok(await sender.Send(command, ct));
             })
             .WithName("UpdateAdminBird")
-            .WithSummary("Correct a bird's biological/observational data (not its ring identity).")
+            .WithSummary("Correct a bird's biological/observational data, including its colour ring code.")
             .Produces<AdminBirdDto>();
 
         group.MapGet("/birds/{metalRing}/spotlogs", async (string metalRing, ISender sender, CancellationToken ct) =>

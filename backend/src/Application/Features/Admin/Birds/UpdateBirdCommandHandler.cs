@@ -35,6 +35,10 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
         bird.Alive = request.Alive;
         bird.Age = request.Age;
         bird.ColourRingPosition = request.ColourRingPosition;
+        // Normalized to upper-case so this never re-introduces the case-only duplicates
+        // (e.g. "F:a1" vs "F:A1") that the sightings-import matcher had to be made
+        // case-insensitive to tolerate — every ring in the database should be upper-case.
+        bird.ColourRingCode = request.ColourRingCode?.Trim().ToUpperInvariant();
         bird.ColourRingColour = request.ColourRingColour;
         bird.Latitude = request.Latitude;
         bird.Longitude = request.Longitude;
