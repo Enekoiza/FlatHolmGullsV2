@@ -135,6 +135,42 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
         result!.Inserted.ShouldBe(1);
     }
 
+    /// <summary>
+    /// This resolution runs against a pre-fetched in-memory list of birds (see ResolveBird),
+    /// unlike the public submit/lookup paths which run the same match as SQL under the table's
+    /// case-insensitive collation — so it needs its own explicit case-insensitivity, on both the
+    /// "F:" scheme prefix and the code itself. Reproduces a real uploaded file that had "f:931"
+    /// where the stored code was "F:931".
+    /// </summary>
+    [Theory]
+    [InlineData("F:931")]
+    [InlineData("f:931")]
+    [InlineData("931")]
+    [InlineData("F:931", "blue")]
+    public async Task The_colour_ring_code_match_is_case_insensitive(string uploadedCode, string uploadedColour = "Blue")
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS108", colourRingCode: "F:931", colourRingColour: "Blue"));
+            return Task.CompletedTask;
+        });
+
+        var csv = $"""
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            {uploadedCode},{uploadedColour},10/01/2026,51.38,-3.13,Alive,,,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(1);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await dbContext.Spotlogs.AnyAsync(s => s.MetalRing == "GJS108")).ShouldBeTrue();
+    }
+
     [Fact]
     public async Task Importing_a_more_recent_dead_sighting_marks_the_bird_dead()
     {

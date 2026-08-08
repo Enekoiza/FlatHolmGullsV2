@@ -286,8 +286,14 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
     {
         var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
 
+        // This resolves against a pre-fetched in-memory list (see the comment above the caller),
+        // so unlike SubmitSightingCommandHandler/LookupBirdQueryHandler — which run this same
+        // match as SQL under the table's case-insensitive (_ci) collation — plain `==` here would
+        // be C#'s case-sensitive comparison and silently fail to match a code that differs only
+        // in case (e.g. an uploaded "f:931" against a stored "F:931").
         return birds
-            .Where(b => (b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix)
+            .Where(b => (string.Equals(b.ColourRingCode, withPrefix, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(b.ColourRingCode, withoutPrefix, StringComparison.OrdinalIgnoreCase))
                 && string.Equals(b.ColourRingColour, ringColour, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(b => b.Ts)
             .ThenByDescending(b => b.MetalRing)
