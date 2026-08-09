@@ -111,4 +111,36 @@ public sealed class StatisticsTests : IntegrationTestBase
         stats.OldestLivingBirds[1].ColourRingCode.ShouldBe("S2");
         stats.OldestLivingBirds[0].YearsSinceRinging.ShouldBeGreaterThan(stats.OldestLivingBirds[1].YearsSinceRinging);
     }
+
+    [Fact]
+    public async Task Oldest_living_birds_ranks_by_span_to_the_last_sighting_not_years_since_ringing_to_today()
+    {
+        await this.SeedAsync(async db =>
+        {
+            // Ringed long ago but only ever seen once, shortly after ringing — a 1-year
+            // confirmed span. Ranking by "today minus ringing date" would put this bird first
+            // (it'd show ~25 years); ranking by confirmed span must put it last.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0101", colourRingCode: "T1", ts: new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Ringed more recently, but re-sighted repeatedly over a decade — a 10-year
+            // confirmed span, longer than GJ0101's even though it was ringed later.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0102", colourRingCode: "T2", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ0101", ts: new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0102", ts: new DateTime(2016, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
+            // The most recent sighting is what counts — not the first or the count of rows.
+            db.Spotlogs.Add(SeedData.Sighting("GJ0102", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        var ordered = stats!.OldestLivingBirds.ToList();
+        var t1 = ordered.Single(b => b.ColourRingCode == "T1");
+        var t2 = ordered.Single(b => b.ColourRingCode == "T2");
+
+        t1.YearsSinceRinging.ShouldBe(1);
+        t2.YearsSinceRinging.ShouldBe(10);
+        ordered.IndexOf(t2).ShouldBeLessThan(ordered.IndexOf(t1));
+    }
 }

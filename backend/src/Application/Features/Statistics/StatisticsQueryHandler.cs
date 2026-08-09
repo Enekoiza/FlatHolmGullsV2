@@ -10,12 +10,10 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
     private const int OldestBirdCount = 10;
 
     private readonly IApplicationDbContext dbContext;
-    private readonly IDateTimeProvider clock;
 
-    public StatisticsQueryHandler(IApplicationDbContext dbContext, IDateTimeProvider clock)
+    public StatisticsQueryHandler(IApplicationDbContext dbContext)
     {
         this.dbContext = dbContext;
-        this.clock = clock;
     }
 
     public async Task<StatisticsResponse> Handle(StatisticsQuery request, CancellationToken cancellationToken)
@@ -61,42 +59,68 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
 
     private async Task<IReadOnlyList<OldestBirdDto>> GetOldestLivingBirdsAsync(CancellationToken cancellationToken)
     {
-        // "Oldest gulls still flying" means still being seen, not merely ringed a long time ago —
-        // a bird ringed decades ago with no re-sighting since has no evidence it's still alive.
-        // Also requires a non-blank colour ring code: the chart identifies birds by colour ring
-        // only (never by metal ring), and some legacy rows have ColourRingCode set to "" rather
-        // than NULL — a plain `!= null` check let those through with an empty label and a
+        // "Oldest gulls still flying" is ranked by confirmed lifespan — the span between ringing
+        // and the most recent sighting — not by "years since ringing until today", which would
+        // credit a bird with being alive right now even if its last confirmed sighting was years
+        // ago. Also requires a non-blank colour ring code: the chart identifies birds by colour
+        // ring only (never by metal ring), and some legacy rows have ColourRingCode set to ""
+        // rather than NULL — a plain `!= null` check let those through with an empty label and a
         // broken /bird/ link.
-        var birds = await this.dbContext.Birds.AsNoTracking()
+        var candidates = await this.dbContext.Birds.AsNoTracking()
             .Where(b => b.Alive
                 && b.Ts != null
                 && b.ColourRingCode != null
-                && b.ColourRingCode.Trim() != ""
-                && this.dbContext.Spotlogs.Any(s => s.MetalRing == b.MetalRing))
-            .OrderBy(b => b.Ts)
-            .Take(OldestBirdCount)
-            .Select(b => new { b.ColourRingCode, b.ColourRingColour, b.Ts })
+                && b.ColourRingCode.Trim() != "")
+            .Select(b => new { b.MetalRing, b.ColourRingCode, b.ColourRingColour, RingedDate = b.Ts!.Value })
             .ToListAsync(cancellationToken);
 
-        var now = this.clock.UtcNow;
+        // EF Core's MySqlConnector provider can't translate a record's positional constructor
+        // inside a GroupBy projection (see the sightingsByYear query above) — project to an
+        // anonymous type first, then map to a dictionary in memory.
+        var lastSightings = await this.dbContext.Spotlogs.AsNoTracking()
+            .GroupBy(s => s.MetalRing)
+            .Select(g => new { MetalRing = g.Key, LastSeen = g.Max(s => s.Ts) })
+            .ToListAsync(cancellationToken);
+        var lastSeenByRing = lastSightings
+            .Where(x => x.MetalRing != null)
+            .ToDictionary(x => x.MetalRing!, x => x.LastSeen, StringComparer.OrdinalIgnoreCase);
 
-        return birds
-            .Select(b =>
+        return candidates
+            .Select(b => lastSeenByRing.TryGetValue(b.MetalRing, out var lastSeen)
+                ? new { b.ColourRingCode, b.ColourRingColour, b.RingedDate, LastSeen = lastSeen }
+                : null)
+            // A bird with no spotlog entry at all has no confirmed sighting since ringing, so
+            // there's nothing to measure a span against — it can't appear on this chart.
+            .Where(x => x is not null)
+            .Select(x => new
             {
-                var ringedDate = b.Ts!.Value;
-                var years = now.Year - ringedDate.Year;
-                if (now.Month < ringedDate.Month || (now.Month == ringedDate.Month && now.Day < ringedDate.Day))
-                {
-                    years--;
-                }
-
-                var colourRingCode = b.ColourRingCode!.Trim();
-                var label = new[] { b.ColourRingColour, colourRingCode }
+                x!.ColourRingCode,
+                x.ColourRingColour,
+                x.RingedDate,
+                Years = YearsBetween(x.RingedDate, x.LastSeen),
+            })
+            .OrderByDescending(x => x.Years)
+            .Take(OldestBirdCount)
+            .Select(x =>
+            {
+                var colourRingCode = x.ColourRingCode!.Trim();
+                var label = new[] { x.ColourRingColour, colourRingCode }
                     .Where(part => !string.IsNullOrWhiteSpace(part));
                 var ring = string.Join(" ", label);
 
-                return new OldestBirdDto(ring, colourRingCode, ringedDate.Year, Math.Max(years, 0));
+                return new OldestBirdDto(ring, colourRingCode, x.RingedDate.Year, x.Years);
             })
             .ToList();
+    }
+
+    private static int YearsBetween(DateTime earlier, DateTime later)
+    {
+        var years = later.Year - earlier.Year;
+        if (later.Month < earlier.Month || (later.Month == earlier.Month && later.Day < earlier.Day))
+        {
+            years--;
+        }
+
+        return Math.Max(years, 0);
     }
 }

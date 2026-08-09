@@ -145,7 +145,7 @@ export function StatisticsPage() {
           <section className={`${CARD} lg:col-span-2`}>
             <h2 className={CARD_TITLE}>Oldest gulls still flying</h2>
             <p className={CARD_SUBTITLE}>
-              Living birds ranked by years since ringing. Click a bar to see its full record.
+              Longest confirmed span between ringing and the most recent sighting. Click a bar to see its full record.
             </p>
             {state.data.oldestLivingBirds.length === 0 ? (
               <div className={EMPTY}>No living, ringed birds on record yet.</div>
