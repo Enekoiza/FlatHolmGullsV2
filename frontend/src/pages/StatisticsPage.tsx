@@ -167,8 +167,8 @@ export function StatisticsPage() {
                   />
                   <YAxis
                     type="category"
-                    dataKey="ring"
-                    width={110}
+                    dataKey="colourRingCode"
+                    width={64}
                     tick={{ fontSize: 12, fill: '#5b6b6e', fontFamily: 'IBM Plex Mono, ui-monospace, monospace' }}
                     axisLine={false}
                     tickLine={false}
@@ -178,8 +178,9 @@ export function StatisticsPage() {
                     cursor={{ fill: 'rgba(216,69,42,0.08)' }}
                     formatter={(value) => [`${value} years`, 'Since ringing']}
                     labelFormatter={(label, payload) => {
-                      const year = payload?.[0]?.payload?.ringedYear;
-                      return year ? `${label} · ringed ${year}` : label;
+                      const entry = payload?.[0]?.payload as { ring?: string; ringedYear?: number } | undefined;
+                      const displayLabel = entry?.ring ?? label;
+                      return entry?.ringedYear ? `${displayLabel} · ringed ${entry.ringedYear}` : displayLabel;
                     }}
                   />
                   <Bar
@@ -199,9 +200,9 @@ export function StatisticsPage() {
             {state.data.oldestLivingBirds.length > 0 && (
               <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-slate">
                 {state.data.oldestLivingBirds.map((bird) => (
-                  <li key={bird.colourRingCode}>
+                  <li key={`${bird.colourRingCode}-${bird.ringedYear}`}>
                     <Link to={`/bird/${encodeURIComponent(bird.colourRingCode)}`} className="font-mono text-teal-deep hover:underline">
-                      {bird.ring}
+                      {bird.colourRingCode}
                     </Link>
                   </li>
                 ))}

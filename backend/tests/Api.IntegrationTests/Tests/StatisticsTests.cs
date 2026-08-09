@@ -87,12 +87,20 @@ public sealed class StatisticsTests : IntegrationTestBase
             db.Birds.Add(SeedData.Bird(metalRing: "GJ0005", colourRingCode: "S5", ts: new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
             // Alive, has a sighting, but no colour ring code — can't be shown by colour ring, so excluded.
             db.Birds.Add(SeedData.Bird(metalRing: "GJ0006", colourRingCode: null!, ts: new DateTime(2012, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Ringed 1990 — would head the list — but ColourRingCode is "" (legacy data has this
+            // instead of NULL). A bare `!= null` check would let it through with a blank label
+            // and a broken /bird/ link.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0007", colourRingCode: "", ts: new DateTime(1990, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            // Ringed 1991 — same issue but with a whitespace-only code instead of empty.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0008", colourRingCode: "   ", ts: new DateTime(1991, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
             await db.SaveChangesAsync();
 
             db.Spotlogs.Add(SeedData.Sighting("GJ0001"));
             db.Spotlogs.Add(SeedData.Sighting("GJ0002"));
             db.Spotlogs.Add(SeedData.Sighting("GJ0003"));
             db.Spotlogs.Add(SeedData.Sighting("GJ0006"));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0007"));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0008"));
         });
 
         var client = this.CreateClient();
