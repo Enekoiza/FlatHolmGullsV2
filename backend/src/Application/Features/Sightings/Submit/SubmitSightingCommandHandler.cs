@@ -326,12 +326,13 @@ public sealed class SubmitSightingCommandHandler
         foreach (var email in recipients)
         {
             var token = tokensByEmail.GetValueOrDefault(email);
-            var html = BuildSubscriberNotificationHtml(ring, this.appOptions.PublicUrl, token);
+            var html = BuildSubscriberNotificationHtml(bird, ring, this.appOptions.PublicUrl, token);
             await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
         }
     }
 
-    private static string BuildSubscriberNotificationHtml(string ring, string publicUrl, string? unsubscribeToken)
+    private static string BuildSubscriberNotificationHtml(
+        BirdBto bird, string ring, string publicUrl, string? unsubscribeToken)
     {
         // Ring/colour values originate from admin CSV/XLSX import with only a length check
         // (ColourRingParser.cs), not a character restriction, so this must be encoded.
@@ -340,7 +341,7 @@ public sealed class SubmitSightingCommandHandler
         var body =
             $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{encodedRing}</strong> " +
             "that you asked to follow on the Flat Holm Gulls scheme.</p>" +
-            EmailTemplate.Button("View this gull", $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(ring)}") +
+            EmailTemplate.Button("View this gull", BuildBirdLink(bird, trimmedPublicUrl)) +
             "<p>Thank you for contributing to our seabird ringing project.</p>";
 
         if (unsubscribeToken is not null)
@@ -513,6 +514,26 @@ public sealed class SubmitSightingCommandHandler
             .Where(part => !string.IsNullOrWhiteSpace(part)));
 
         return string.IsNullOrWhiteSpace(ring) ? bird.MetalRing : ring;
+    }
+
+    /// <summary>
+    /// Builds a link to the bird's public record page. Uses the colour ring code (with the
+    /// colour as a disambiguating query param, matching how the frontend resolves a reused
+    /// colour ring — see LookupBirdQueryHandler) rather than DisplayRing's combined
+    /// "colour code" label, which isn't a valid search value on its own. Falls back to the
+    /// metal ring when the bird has no colour ring code.
+    /// </summary>
+    private static string BuildBirdLink(BirdBto bird, string trimmedPublicUrl)
+    {
+        if (string.IsNullOrWhiteSpace(bird.ColourRingCode))
+        {
+            return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.MetalRing)}";
+        }
+
+        var link = $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.ColourRingCode)}";
+        return string.IsNullOrWhiteSpace(bird.ColourRingColour)
+            ? link
+            : $"{link}?colour={Uri.EscapeDataString(bird.ColourRingColour)}";
     }
 
     private static void VerifySpecies(BirdBto bird, GullSpecies selected)

@@ -326,6 +326,32 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Subscriber_email_links_to_the_bird_by_colour_ring_code_not_the_combined_display_label()
+    {
+        // Reproduces a reported bug: the "View this gull" button used DisplayRing's combined
+        // "colour code" label (e.g. "Blue F:E11") as the search value, which /bird/:ring can't
+        // resolve — it needs the bare code, with the colour as a disambiguator, matching how
+        // the frontend's colour ring lookup works.
+        await this.SeedBirdAsync(metalRing: "GJ0014", colourRingCode: "F:E11", colourRingColour: "Blue");
+        var client = this.CreateClient();
+        const string subscriberEmail = "watcher@example.test";
+
+        var subscribeResponse = await client.PostAsync(
+            "/sightings",
+            BuildForm(colourRingCode: "F:E11", ringColour: "Blue", email: subscriberEmail, notifyOnFutureSightings: true));
+        subscribeResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+        this.Factory.EmailQueue.Enqueued.Clear();
+
+        var secondResponse = await client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:E11", ringColour: "Blue"));
+        secondResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var email = this.Factory.EmailQueue.Enqueued.Single(m => m.To == subscriberEmail);
+        email.Html.ShouldContain("/bird/F%3AE11?colour=Blue");
+        email.Html.ShouldNotContain("Blue%20F%3AE11");
+    }
+
+    [Fact]
     public async Task Submitting_without_notify_flag_saves_the_email_but_does_not_subscribe_or_notify()
     {
         await this.SeedBirdAsync(metalRing: "GJ0012", colourRingCode: "F:J75", colourRingColour: "Orange");
