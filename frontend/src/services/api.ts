@@ -745,6 +745,7 @@ export interface CountryCount {
 export interface OldestBird {
   ring: string;
   colourRingCode: string;
+  colourRingColour: string;
   ringedYear: number;
   yearsSinceRinging: number;
 }
@@ -764,10 +765,12 @@ export async function getStatistics(): Promise<StatisticsResult> {
 export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;
+  colourRingColour?: string;
 }): Promise<BirdLookupResponse> {
   const query = new URLSearchParams();
   if (params.metalRing) query.set('metalRing', params.metalRing);
   if (params.colourRingCode) query.set('colourRingCode', params.colourRingCode);
+  if (params.colourRingColour) query.set('colourRingColour', params.colourRingColour);
 
   const res = await fetch(`${API_BASE}/birds/lookup?${query.toString()}`);
   if (!res.ok) throw await toApiError(res);

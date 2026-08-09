@@ -168,4 +168,26 @@ public sealed class StatisticsTests : IntegrationTestBase
         stats!.OldestLivingBirds.ShouldNotContain(b => b.ColourRingCode == "T9");
         stats.OldestLivingBirds.ShouldContain(b => b.ColourRingCode == "T8");
     }
+
+    [Fact]
+    public async Task Oldest_living_birds_exposes_the_colour_needed_to_disambiguate_a_reused_code()
+    {
+        // A reused colour ring code (Red 1ZF vs Green 1ZF) is exactly the scenario where a
+        // /bird/:ring link built from the code alone can land on the wrong bird — the chart
+        // must expose the colour so the frontend can pin the correct one.
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0301", colourRingCode: "1ZF", colourRingColour: "Red", ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ0301", ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        var bird = stats!.OldestLivingBirds.ShouldHaveSingleItem();
+        bird.ColourRingColour.ShouldBe("Red");
+        bird.Ring.ShouldBe("Red 1ZF");
+    }
 }

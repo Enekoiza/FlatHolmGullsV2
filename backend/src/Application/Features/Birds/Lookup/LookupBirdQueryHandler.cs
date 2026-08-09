@@ -26,7 +26,7 @@ public sealed class LookupBirdQueryHandler
         // callers that only look at the first record (the frontend does) need the most recently
         // ringed bird first, not an arbitrary one.
         var birds = string.IsNullOrWhiteSpace(request.MetalRing)
-            ? await this.FindByColourRingAsync(request.ColourRingCode!, cancellationToken)
+            ? await this.FindByColourRingAsync(request.ColourRingCode!, request.ColourRingColour, cancellationToken)
             : await this.dbContext.Birds.Where(b => b.MetalRing == request.MetalRing)
                 .OrderByDescending(b => b.Ts).ToListAsync(cancellationToken);
 
@@ -36,7 +36,7 @@ public sealed class LookupBirdQueryHandler
         // code before reporting not-found.
         if (birds.Count == 0 && !string.IsNullOrWhiteSpace(request.MetalRing))
         {
-            birds = await this.FindByColourRingAsync(request.MetalRing, cancellationToken);
+            birds = await this.FindByColourRingAsync(request.MetalRing, request.ColourRingColour, cancellationToken);
         }
 
         if (birds.Count == 0)
@@ -71,7 +71,8 @@ public sealed class LookupBirdQueryHandler
         return new(records);
     }
 
-    private Task<List<BirdBto>> FindByColourRingAsync(string colourRingCode, CancellationToken cancellationToken)
+    private Task<List<BirdBto>> FindByColourRingAsync(
+        string colourRingCode, string? colourRingColour, CancellationToken cancellationToken)
     {
         var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
         // Secondary sort on MetalRing so a reused colour ring with tied/zero Ts values returns
@@ -84,7 +85,12 @@ public sealed class LookupBirdQueryHandler
                 // ring — legacy rows can have this. It's still findable by metal ring (that
                 // lookup doesn't go through this method), just not by colour ring search.
                 && b.ColourRingColour != null
-                && b.ColourRingColour.Trim() != "")
+                && b.ColourRingColour.Trim() != ""
+                // Optional disambiguator: a code alone can be reused across birds of different
+                // colours (e.g. "Red 1ZF" and "Green 1ZF"). Callers that already know which
+                // colour they mean (the statistics chart) pass it to pin the exact bird instead
+                // of falling back to "most recently ringed", which isn't necessarily the same one.
+                && (colourRingColour == null || b.ColourRingColour == colourRingColour))
             .OrderByDescending(b => b.Ts)
             .ThenByDescending(b => b.MetalRing)
             .ToListAsync(cancellationToken);

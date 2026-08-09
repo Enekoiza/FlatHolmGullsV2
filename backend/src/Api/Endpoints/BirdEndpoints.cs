@@ -12,9 +12,10 @@ public static class BirdEndpoints
     {
         var group = app.MapGroup("/birds").WithTags("Birds");
 
-        group.MapGet("/lookup", async (string? metalRing, string? colourRingCode, ISender sender, CancellationToken ct) =>
+        group.MapGet("/lookup", async (
+                string? metalRing, string? colourRingCode, string? colourRingColour, ISender sender, CancellationToken ct) =>
             {
-                var response = await sender.Send(new LookupBirdQuery(metalRing, colourRingCode), ct);
+                var response = await sender.Send(new LookupBirdQuery(metalRing, colourRingCode, colourRingColour), ct);
                 return Results.Ok(response);
             })
             .AllowAnonymous()

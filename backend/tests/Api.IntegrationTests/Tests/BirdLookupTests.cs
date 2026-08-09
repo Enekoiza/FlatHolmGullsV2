@@ -101,6 +101,36 @@ public sealed class BirdLookupTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Lookup_by_a_reused_colour_ring_with_a_colour_returns_only_the_matching_bird()
+    {
+        // GJNEW (Green) is the more recently ringed of the two — without the colour, the
+        // lookup would fall back to "most recently ringed" and return GJNEW instead of the
+        // requested GJOLD (Red). This is the exact scenario reported as a bug: the statistics
+        // chart's tooltip said "Red 1RF" but the link landed on the Green bird.
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(
+                metalRing: "GJOLD",
+                colourRingCode: "1RF",
+                colourRingColour: "Red",
+                ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Birds.Add(SeedData.Bird(
+                metalRing: "GJNEW",
+                colourRingCode: "1RF",
+                colourRingColour: "Green",
+                ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+
+        var response = await client.GetFromJsonAsync<BirdLookupResponse>(
+            "/birds/lookup?colourRingCode=1RF&colourRingColour=Red");
+
+        response!.Birds.ShouldHaveSingleItem().Bird.MetalRing.ShouldBe("GJOLD");
+    }
+
+    [Fact]
     public async Task Lookup_by_a_reused_colour_ring_with_tied_ringing_dates_returns_a_stable_order()
     {
         // Both birds share the exact same Ts (e.g. two legacy rows with the same, or no, real

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import * as api from '../services/api';
 import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
@@ -18,6 +18,8 @@ interface BirdNavState {
 export function BirdRecordRoute() {
   const { ring = '' } = useParams();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const colour = searchParams.get('colour') ?? undefined;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -25,9 +27,11 @@ export function BirdRecordRoute() {
     setState({ status: 'loading' });
 
     // The backend falls back to a colour-ring-code match when a metalRing lookup finds
-    // nothing, so the frontend no longer needs to guess which kind of ring this is.
+    // nothing, so the frontend no longer needs to guess which kind of ring this is. `colour`
+    // disambiguates a colour ring code reused across birds of different colours — without it,
+    // the lookup falls back to "most recently ringed", which isn't necessarily the intended bird.
     api
-      .lookupBird({ metalRing: ring })
+      .lookupBird({ metalRing: ring, colourRingColour: colour })
       .then((response) => {
         if (!active) return;
         const bird = response.birds[0];
@@ -48,9 +52,11 @@ export function BirdRecordRoute() {
     return () => {
       active = false;
     };
-  }, [ring]);
+  }, [ring, colour]);
 
-  const canonicalPath = `/bird/${encodeURIComponent(ring)}`;
+  const canonicalPath = colour
+    ? `/bird/${encodeURIComponent(ring)}?colour=${encodeURIComponent(colour)}`
+    : `/bird/${encodeURIComponent(ring)}`;
 
   if (state.status === 'loading') {
     return (

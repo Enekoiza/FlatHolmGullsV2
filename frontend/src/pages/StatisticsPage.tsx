@@ -27,6 +27,15 @@ const COLOR_LINE = '#ddd0b6';
 
 const COUNTRY_PALETTE = [COLOR_TEAL, COLOR_TEAL_DEEP, COLOR_RUST, '#8a7a5c', '#5b6b6e'];
 
+// A colour ring code alone can be reused across birds of different colours (e.g. "Red 1ZF" and
+// "Green 1ZF") — the colour disambiguates which bird this bar/link means, so /bird/:ring doesn't
+// silently fall back to "most recently ringed" and land on the wrong one.
+function birdLink(colourRingCode: string, colourRingColour?: string): string {
+  return colourRingColour
+    ? `/bird/${encodeURIComponent(colourRingCode)}?colour=${encodeURIComponent(colourRingColour)}`
+    : `/bird/${encodeURIComponent(colourRingCode)}`;
+}
+
 type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
@@ -190,8 +199,8 @@ export function StatisticsPage() {
                     radius={[0, 6, 6, 0]}
                     cursor="pointer"
                     onClick={(data) => {
-                      const colourRingCode = (data as { colourRingCode?: string })?.colourRingCode;
-                      if (colourRingCode) window.location.assign(`/bird/${encodeURIComponent(colourRingCode)}`);
+                      const bird = data as { colourRingCode?: string; colourRingColour?: string };
+                      if (bird.colourRingCode) window.location.assign(birdLink(bird.colourRingCode, bird.colourRingColour));
                     }}
                   />
                 </BarChart>
@@ -200,8 +209,8 @@ export function StatisticsPage() {
             {state.data.oldestLivingBirds.length > 0 && (
               <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-slate">
                 {state.data.oldestLivingBirds.map((bird) => (
-                  <li key={`${bird.colourRingCode}-${bird.ringedYear}`}>
-                    <Link to={`/bird/${encodeURIComponent(bird.colourRingCode)}`} className="font-mono text-teal-deep hover:underline">
+                  <li key={`${bird.colourRingColour}-${bird.colourRingCode}`}>
+                    <Link to={birdLink(bird.colourRingCode, bird.colourRingColour)} className="font-mono text-teal-deep hover:underline">
                       {bird.colourRingCode}
                     </Link>
                   </li>

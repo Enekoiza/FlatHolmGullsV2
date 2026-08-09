@@ -107,11 +107,10 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
             .Select(x =>
             {
                 var colourRingCode = x.ColourRingCode!.Trim();
-                var label = new[] { x.ColourRingColour, colourRingCode }
-                    .Where(part => !string.IsNullOrWhiteSpace(part));
-                var ring = string.Join(" ", label);
+                var colourRingColour = x.ColourRingColour!.Trim();
+                var ring = $"{colourRingColour} {colourRingCode}";
 
-                return new OldestBirdDto(ring, colourRingCode, x.RingedDate.Year, x.Years);
+                return new OldestBirdDto(ring, colourRingCode, colourRingColour, x.RingedDate.Year, x.Years);
             })
             .ToList();
     }
