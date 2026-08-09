@@ -61,6 +61,28 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Submitting_a_colour_ring_for_a_bird_with_no_recorded_colour_returns_422_with_colour_ring_not_found()
+    {
+        // Legacy data: a colour ring code with no ColourRingColour on record isn't identifiable
+        // as a colour ring — a submission for it must be rejected exactly like an unknown ring,
+        // even though the code itself matches a real bird.
+        await this.SeedAsync(db =>
+        {
+            var bird = SeedData.Bird(metalRing: "GJ0012", colourRingCode: "Z77", colourRingColour: "Orange");
+            bird.ColourRingColour = null;
+            db.Birds.Add(bird);
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "Z77", ringColour: "Orange"));
+
+        response.StatusCode.ShouldBe((HttpStatusCode)422);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("colour_ring_not_found");
+    }
+
+    [Fact]
     public async Task Submitting_the_wrong_species_for_a_known_bird_returns_422_with_species_mismatch()
     {
         await this.SeedBirdAsync(metalRing: "GJ0002", colourRingCode: "F:J65", colourRingColour: "Orange", specie: "Lesser Black-backed Gull");

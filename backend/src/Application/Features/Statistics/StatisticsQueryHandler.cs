@@ -62,15 +62,18 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
         // "Oldest gulls still flying" is ranked by confirmed lifespan — the span between ringing
         // and the most recent sighting — not by "years since ringing until today", which would
         // credit a bird with being alive right now even if its last confirmed sighting was years
-        // ago. Also requires a non-blank colour ring code: the chart identifies birds by colour
-        // ring only (never by metal ring), and some legacy rows have ColourRingCode set to ""
-        // rather than NULL — a plain `!= null` check let those through with an empty label and a
-        // broken /bird/ link.
+        // ago. Also requires a non-blank colour ring code AND colour (the chart identifies birds
+        // by colour ring only, never by metal ring): some legacy rows have ColourRingCode and/or
+        // ColourRingColour set to "" rather than NULL, and a code without a colour isn't
+        // identifiable as a colour ring at all — a plain `!= null` check let those through with
+        // an incomplete label and a broken /bird/ link.
         var candidates = await this.dbContext.Birds.AsNoTracking()
             .Where(b => b.Alive
                 && b.Ts != null
                 && b.ColourRingCode != null
-                && b.ColourRingCode.Trim() != "")
+                && b.ColourRingCode.Trim() != ""
+                && b.ColourRingColour != null
+                && b.ColourRingColour.Trim() != "")
             .Select(b => new { b.MetalRing, b.ColourRingCode, b.ColourRingColour, RingedDate = b.Ts!.Value })
             .ToListAsync(cancellationToken);
 

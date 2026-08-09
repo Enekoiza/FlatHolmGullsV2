@@ -52,6 +52,29 @@ public sealed class BirdLookupTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Lookup_by_colour_ring_code_ignores_a_bird_with_no_recorded_colour_but_metal_ring_still_finds_it()
+    {
+        // Legacy data: a colour ring code with no ColourRingColour on record isn't identifiable
+        // as a colour ring at all — it must not surface via colour ring search, only by its
+        // metal ring.
+        await this.SeedAsync(db =>
+        {
+            var bird = SeedData.Bird(metalRing: "GJ3333", colourRingCode: "Z88");
+            bird.ColourRingColour = null;
+            db.Birds.Add(bird);
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+
+        var byColour = await client.GetAsync("/birds/lookup?colourRingCode=Z88");
+        byColour.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        var byMetal = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?metalRing=GJ3333");
+        byMetal!.Birds.ShouldHaveSingleItem().Bird.MetalRing.ShouldBe("GJ3333");
+    }
+
+    [Fact]
     public async Task Lookup_by_a_reused_colour_ring_returns_the_most_recently_ringed_bird_first()
     {
         await this.SeedAsync(db =>

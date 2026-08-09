@@ -143,4 +143,29 @@ public sealed class StatisticsTests : IntegrationTestBase
         t2.YearsSinceRinging.ShouldBe(10);
         ordered.IndexOf(t2).ShouldBeLessThan(ordered.IndexOf(t1));
     }
+
+    [Fact]
+    public async Task Oldest_living_birds_excludes_a_bird_with_no_recorded_colour_even_with_the_longest_span()
+    {
+        await this.SeedAsync(async db =>
+        {
+            // The longest confirmed span of all — ringed 1990, last seen 2025 — but with no
+            // ColourRingColour on record. It can't be shown by colour ring, so it must be
+            // excluded entirely, not just relabelled.
+            var noColour = SeedData.Bird(metalRing: "GJ0201", colourRingCode: "T9", ts: new DateTime(1990, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true);
+            noColour.ColourRingColour = null;
+            db.Birds.Add(noColour);
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0202", colourRingCode: "T8", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ0201", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0202", ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        stats!.OldestLivingBirds.ShouldNotContain(b => b.ColourRingCode == "T9");
+        stats.OldestLivingBirds.ShouldContain(b => b.ColourRingCode == "T8");
+    }
 }

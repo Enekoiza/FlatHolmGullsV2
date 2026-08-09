@@ -79,7 +79,12 @@ public sealed class LookupBirdQueryHandler
         // for the same fix — there it affects which bird a sighting attaches to, here it affects
         // display order, but both should be deterministic).
         return this.dbContext.Birds
-            .Where(b => b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix)
+            .Where(b => (b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix)
+                // A colour ring code without a recorded colour isn't identifiable as a colour
+                // ring — legacy rows can have this. It's still findable by metal ring (that
+                // lookup doesn't go through this method), just not by colour ring search.
+                && b.ColourRingColour != null
+                && b.ColourRingColour.Trim() != "")
             .OrderByDescending(b => b.Ts)
             .ThenByDescending(b => b.MetalRing)
             .ToListAsync(cancellationToken);
