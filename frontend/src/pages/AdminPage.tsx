@@ -4,7 +4,7 @@ import type { AdminTab, RingColourOption } from '../types';
 import { todayIso } from '../utils';
 import { AdminMap } from '../maps';
 import type { AdminMapPoint } from '../maps';
-import { RING_COLOUR_HEX } from '../data/ringColours';
+import { ringColourHex } from '../data/ringColours';
 import * as api from '../services/api';
 import type {
   AdminBird,
@@ -1900,7 +1900,7 @@ function Configuration({
             >
               <span
                 className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
-                style={{ background: RING_COLOUR_HEX[c.name] ?? '#999999', opacity: c.enabled ? 1 : 0.4 }}
+                style={{ background: ringColourHex(c.name), opacity: c.enabled ? 1 : 0.4 }}
               />
               <span className={c.enabled ? '' : 'line-through'}>{c.name}</span>
               <span

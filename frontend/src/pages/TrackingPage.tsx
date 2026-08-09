@@ -5,7 +5,7 @@ import * as api from '../services/api';
 import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RingCodeHint } from '../components/RingCodeHint';
-import { RING_COLOUR_HEX } from '../data/ringColours';
+import { ringColourHex } from '../data/ringColours';
 import { maskMetalRing } from '../utils';
 
 type Mode = 'colour' | 'metal';
@@ -173,7 +173,7 @@ function CandidatePicker({
           >
             <span
               className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
-              style={{ background: RING_COLOUR_HEX[bird.colourRingColour ?? ''] ?? '#999999' }}
+              style={{ background: ringColourHex(bird.colourRingColour ?? '') }}
             />
             <span className="font-mono text-[13.5px] font-medium text-ink">
               {[bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing}
