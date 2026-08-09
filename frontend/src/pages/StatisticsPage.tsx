@@ -172,7 +172,7 @@ export function StatisticsPage() {
                     tick={{ fontSize: 12, fill: '#5b6b6e' }}
                     axisLine={{ stroke: COLOR_LINE }}
                     tickLine={false}
-                    label={{ value: 'Years since ringing', position: 'insideBottom', offset: -2, fontSize: 12, fill: '#5b6b6e' }}
+                    label={{ value: 'Years between ring and last seen', position: 'insideBottom', offset: -2, fontSize: 12, fill: '#5b6b6e' }}
                   />
                   <YAxis
                     type="category"
@@ -185,7 +185,7 @@ export function StatisticsPage() {
                   <Tooltip
                     contentStyle={tooltipStyle()}
                     cursor={{ fill: 'rgba(216,69,42,0.08)' }}
-                    formatter={(value) => [`${value} years`, 'Since ringing']}
+                    formatter={(value) => [value, 'Years between ring and last seen']}
                     labelFormatter={(label, payload) => {
                       const entry = payload?.[0]?.payload as { ring?: string; ringedYear?: number } | undefined;
                       const displayLabel = entry?.ring ?? label;
