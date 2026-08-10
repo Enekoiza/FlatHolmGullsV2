@@ -45,67 +45,16 @@ public sealed class SubmitSightingCommandHandler
 
         var isAlive = request.Status == SightingStatus.Alive;
         var sightingUtc = DateTime.SpecifyKind(request.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
-
-        // bird.Alive always reflects the sighting with the latest Ts, not simply "the last one
-        // submitted" — a backdated report (e.g. logging an old photo) must never override a
-        // more recent sighting's status. A tie on Ts goes to the incoming submission: it is,
-        // by definition, the freshest information we have for that date.
-        var latestExisting = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => s.MetalRing == metalRing)
-            .OrderByDescending(s => s.Ts)
-            .ThenByDescending(s => s.SubmissionTs)
-            .FirstOrDefaultAsync(cancellationToken);
-        var isMostRecent = latestExisting is null || sightingUtc >= latestExisting.Ts;
-
-        // Runs in its own short transaction, immediately, in isolation from everything else in
-        // this method — no photo storage or other external I/O inside this scope — so a second
-        // near-simultaneous submission for the same bird can't race this decision: without the
-        // lock, both requests could read a stale bird.Alive, both pass
-        // VerifyNotAlreadyDeadAsync's check, and the second SaveChangesAsync would silently
-        // overwrite the first's Alive value — in the worst case resurrecting a gull the first
-        // request had just correctly marked dead. FOR UPDATE forces the second request to wait
-        // for the first to commit and then see its up-to-date value instead. Deliberately its
-        // own SaveChangesAsync rather than riding along with the spotlog insert below: EF's
-        // retrying execution strategy (Infrastructure.DependencyInjection's
-        // EnableRetryOnFailure) requires user-managed transactions to run inside
-        // CreateExecutionStrategy(), whose retry contract assumes the wrapped work is safe to
-        // replay from scratch — true here (no side effects outside the DB), not true once photo
-        // storage I/O is involved.
-        var wasAlive = bird.Alive;
-        if (isMostRecent)
-        {
-            await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-            {
-                await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
-                await this.dbContext.LockBirdForUpdateAsync(metalRing, cancellationToken);
-                wasAlive = bird.Alive;
-
-                try
-                {
-                    await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
-                }
-                catch
-                {
-                    // VerifyNotAlreadyDeadAsync already saved its own rejection notification
-                    // before throwing — commit that write (instead of letting the transaction's
-                    // disposal roll it back) before propagating the rejection to the caller.
-                    await transaction.CommitAsync(cancellationToken);
-                    throw;
-                }
-
-                bird.Alive = isAlive;
-                await this.dbContext.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            });
-        }
-
         var placeName = await this.geocoder.GetPlaceNameAsync(request.Latitude, request.Longitude, cancellationToken);
 
         // Upload every photo to storage before writing anything to the database. Photo storage
         // is the least reliable step here (disk/network I/O); if it fails partway through with
         // the spotlog already committed, the client sees a 500 for a sighting that half-exists,
         // and a natural retry then creates a duplicate spotlog. Failing before any DB write
-        // means a retry after a storage failure starts clean.
+        // means a retry after a storage failure starts clean. This now also means a rejected
+        // "already dead" submission (below) has already paid this I/O cost and needs cleanup —
+        // a small waste on a rare path, accepted so the spotlog insert itself can move inside
+        // the lock below (see next comment for why that's necessary).
         var storedPhotoNames = new List<string>(request.Photos.Count);
         foreach (var upload in request.Photos)
         {
@@ -115,34 +64,96 @@ public sealed class SubmitSightingCommandHandler
             storedPhotoNames.Add(storedName);
         }
 
-        var spotlog = new Spotlog
-        {
-            Ts = sightingUtc,
-            SubmissionTs = this.clock.UtcNow,
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
-            IsAlive = isAlive,
-            MetalRing = metalRing,
-            PlaceName = placeName,
-            Email = request.Email,
-            Notes = request.Notes,
-        };
-
-        this.dbContext.Spotlogs.Add(spotlog);
-
+        // bird.Alive always reflects the sighting with the latest Ts, not simply "the last one
+        // submitted" — a backdated report (e.g. logging an old photo) must never override a
+        // more recent sighting's status. A tie on Ts goes to the incoming submission: it is,
+        // by definition, the freshest information we have for that date.
+        //
+        // Both the "what's currently the latest sighting" read AND the spotlog insert itself
+        // happen inside this single locked transaction — not just the Alive write. Reading
+        // latestExisting outside the lock (the previous approach) let two near-simultaneous
+        // submissions for the same bird both see the same stale "latest sighting so far" and
+        // both independently decide isMostRecent=true; whichever acquired the lock *second*
+        // then won regardless of whose sighting date was actually more recent, silently
+        // overwriting the first's correct Alive value. Serializing on the bird's row lock only
+        // closes that gap if the rival's spotlog is actually visible in this fresh read — which
+        // requires the rival's insert to also have happened inside its own lock, before it
+        // released. FOR UPDATE forces this request to wait for a concurrent one to fully commit
+        // (spotlog row included) before its own read runs.
+        //
+        // Constructing the Spotlog entity fresh on every attempt (rather than reusing one
+        // captured from outside) matters because EF's retrying execution strategy
+        // (Infrastructure.DependencyInjection's EnableRetryOnFailure) re-runs this whole
+        // delegate from scratch on a transient failure — reusing an already-tracked instance
+        // across retries risks it still carrying Added-state/identity artifacts from the failed
+        // attempt. Geocoding and photo storage stay outside (external I/O, not safe to retry
+        // blindly), which is exactly why they're resolved above, before this block.
+        var wasAlive = bird.Alive;
+        var isMostRecent = false;
+        Spotlog? spotlog = null;
         try
         {
-            await this.dbContext.SaveChangesAsync(cancellationToken);
+            await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
+                await this.dbContext.LockBirdForUpdateAsync(metalRing, cancellationToken);
+                wasAlive = bird.Alive;
+
+                var latestExisting = await this.dbContext.Spotlogs.AsNoTracking()
+                    .Where(s => s.MetalRing == metalRing)
+                    .OrderByDescending(s => s.Ts)
+                    .ThenByDescending(s => s.SubmissionTs)
+                    .FirstOrDefaultAsync(cancellationToken);
+                isMostRecent = latestExisting is null || sightingUtc >= latestExisting.Ts;
+
+                if (isMostRecent)
+                {
+                    try
+                    {
+                        await this.VerifyNotAlreadyDeadAsync(bird, isAlive, cancellationToken);
+                    }
+                    catch
+                    {
+                        // VerifyNotAlreadyDeadAsync already saved its own rejection notification
+                        // before throwing — commit that write (instead of letting the
+                        // transaction's disposal roll it back) before propagating the rejection.
+                        await transaction.CommitAsync(cancellationToken);
+                        throw;
+                    }
+                }
+
+                spotlog = new Spotlog
+                {
+                    Ts = sightingUtc,
+                    SubmissionTs = this.clock.UtcNow,
+                    Latitude = request.Latitude,
+                    Longitude = request.Longitude,
+                    IsAlive = isAlive,
+                    MetalRing = metalRing,
+                    PlaceName = placeName,
+                    Email = request.Email,
+                    Notes = request.Notes,
+                };
+                this.dbContext.Spotlogs.Add(spotlog);
+
+                if (isMostRecent)
+                {
+                    bird.Alive = isAlive;
+                }
+
+                await this.dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            });
         }
         catch
         {
-            // Photos were already written to durable storage above. If the spotlog itself
-            // never makes it into the database, leaving those files behind means every retry
-            // (and there will be a retry — the client just saw a 500) writes more orphans that
-            // nothing ever references or cleans up.
             await this.DeleteStoredPhotosAsync(storedPhotoNames, cancellationToken);
             throw;
         }
+
+        // The try block above only completes without throwing once the delegate has run to
+        // completion, at which point spotlog is always assigned.
+        var savedSpotlog = spotlog!;
 
         // Deliberately after the spotlog is safely committed, in its own isolated save: this is
         // the only write in the whole request that can race a concurrent submission for the same
@@ -161,7 +172,7 @@ public sealed class SubmitSightingCommandHandler
                 Type = NotificationType.BirdReportedDead,
                 MetalRing = metalRing,
                 Ring = DisplayRing(bird),
-                SpotId = spotlog.SpotId,
+                SpotId = savedSpotlog.SpotId,
                 CreatedTs = this.clock.UtcNow,
             });
 
@@ -176,7 +187,7 @@ public sealed class SubmitSightingCommandHandler
                 {
                     PhotoName = storedName,
                     MetalRing = metalRing,
-                    SpotId = spotlog.SpotId,
+                    SpotId = savedSpotlog.SpotId,
                 });
             }
 
@@ -184,7 +195,7 @@ public sealed class SubmitSightingCommandHandler
         }
 
         await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
-        await this.NotifyAdminRecipientsAsync(bird, spotlog, request, storedPhotoNames.Count, becameDead, cancellationToken);
+        await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, cancellationToken);
 
         // Deliberately last: this is the only write in the whole request that can race a
         // concurrent submission for the same ring/email pair against a unique index. Isolating
@@ -199,7 +210,7 @@ public sealed class SubmitSightingCommandHandler
             await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
         }
 
-        return new(spotlog.SpotId, metalRing, storedPhotoNames);
+        return new(savedSpotlog.SpotId, metalRing, storedPhotoNames);
     }
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)

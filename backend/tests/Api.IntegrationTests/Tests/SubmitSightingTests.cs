@@ -410,6 +410,41 @@ public sealed class SubmitSightingTests : IntegrationTestBase
         bird.Alive.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task Concurrent_submissions_with_different_dates_converge_on_the_later_dated_status_not_lock_order()
+    {
+        // Reproduces the race the audit flagged: reading "what's currently the latest sighting"
+        // outside the row lock let two near-simultaneous submissions both see the same stale
+        // (empty) history and both decide isMostRecent=true independently — whichever happened
+        // to acquire the lock *second* would then win unconditionally, even if its own sighting
+        // date was actually the older of the two. The correct outcome must depend only on which
+        // submission's date is later, never on HTTP/lock timing.
+        //
+        // The older report says Alive, the newer says Dead — chosen so the result is
+        // unambiguous regardless of race order: VerifyNotAlreadyDeadAsync never vetoes a "Dead"
+        // report, so the Dead (later-dated) submission always succeeds and always determines the
+        // bird's final state if the fix is working. Under the old bug, if the older (Alive)
+        // request happened to win the lock second, it would wrongly overwrite Alive=true after
+        // Dead had already (correctly) set it to false.
+        await this.SeedBirdAsync(metalRing: "GJRACE02", colourRingCode: "F:J90", colourRingColour: "Orange");
+        var client = this.CreateClient();
+
+        var olderAliveTask = client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J90", ringColour: "Orange", status: "Alive", date: "2024-01-01"));
+        var newerDeadTask = client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J90", ringColour: "Orange", status: "Dead", date: "2024-06-01"));
+        var responses = await Task.WhenAll(olderAliveTask, newerDeadTask);
+
+        responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.Created);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+        var spotlogCount = await dbContext.Spotlogs.CountAsync(s => s.MetalRing == "GJRACE02");
+        spotlogCount.ShouldBe(2);
+        var bird = await dbContext.Birds.SingleAsync(b => b.MetalRing == "GJRACE02");
+        bird.Alive.ShouldBeFalse();
+    }
+
     private static readonly byte[] ValidJpegBytes =
         [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01];
 
