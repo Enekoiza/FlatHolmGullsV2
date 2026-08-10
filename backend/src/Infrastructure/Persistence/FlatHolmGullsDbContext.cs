@@ -35,9 +35,22 @@ public sealed class FlatHolmGullsDbContext(DbContextOptions<FlatHolmGullsDbConte
 
     public async Task LockBirdForUpdateAsync(string metalRing, CancellationToken cancellationToken)
     {
-        await this.Birds
+        // AsNoTracking is deliberate: if this bird is already tracked (the normal case —
+        // callers resolve it before starting the transaction), EF's identity resolution would
+        // otherwise hand back the pre-lock tracked instance untouched and silently discard the
+        // freshly locked row's values — including Alive, which is exactly what callers need
+        // after waiting on the lock. Explicitly merging the locked row onto the tracked
+        // instance below is what makes this method actually deliver fresh values.
+        var locked = await this.Birds
             .FromSqlInterpolated($"SELECT * FROM birdbto WHERE MetalRing = {metalRing} FOR UPDATE")
+            .AsNoTracking()
             .FirstAsync(cancellationToken);
+
+        var tracked = this.Birds.Local.FirstOrDefault(b => b.MetalRing == metalRing);
+        if (tracked is not null)
+        {
+            this.Entry(tracked).CurrentValues.SetValues(locked);
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder builder)

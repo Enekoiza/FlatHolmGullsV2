@@ -82,20 +82,35 @@ public sealed class SubmitSightingCommandHandler
         // (spotlog row included) before its own read runs.
         //
         // Constructing the Spotlog entity fresh on every attempt (rather than reusing one
-        // captured from outside) matters because EF's retrying execution strategy
-        // (Infrastructure.DependencyInjection's EnableRetryOnFailure) re-runs this whole
-        // delegate from scratch on a transient failure — reusing an already-tracked instance
-        // across retries risks it still carrying Added-state/identity artifacts from the failed
-        // attempt. Geocoding and photo storage stay outside (external I/O, not safe to retry
-        // blindly), which is exactly why they're resolved above, before this block.
+        // captured from outside), combined with detaching any leftover Added entities from a
+        // failed attempt (see inside the delegate below), matters because EF's retrying
+        // execution strategy (Infrastructure.DependencyInjection's EnableRetryOnFailure) re-runs
+        // this whole delegate from scratch on a transient failure. Geocoding and photo storage
+        // stay outside (external I/O, not safe to retry blindly), which is exactly why they're
+        // resolved above, before this block.
         var wasAlive = bird.Alive;
         var isMostRecent = false;
+        var becameDead = false;
         Spotlog? spotlog = null;
         try
         {
             await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
+                // EnableRetryOnFailure re-runs this whole delegate from scratch on a transient
+                // failure, but the change tracker is NOT reset between attempts: if a previous
+                // attempt got as far as Spotlogs.Add(...)/Photos.Add(...) before the transient
+                // failure hit, those entities are still sitting in the tracker as Added. Without
+                // this, the next attempt would add a second, distinct Spotlog/Photo/Notification
+                // instance alongside them and SaveChangesAsync would insert both — a duplicated
+                // sighting from a single request. Clearing Added state first guarantees every
+                // attempt starts from a clean slate.
+                this.DetachAddedEntries();
+
                 await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+                // LockBirdForUpdateAsync merges the freshly locked row's values onto the tracked
+                // `bird` instance, so wasAlive below is read only after that merge — otherwise it
+                // would silently read the pre-lock, possibly stale, Alive value.
                 await this.dbContext.LockBirdForUpdateAsync(metalRing, cancellationToken);
                 wasAlive = bird.Alive;
 
@@ -141,7 +156,44 @@ public sealed class SubmitSightingCommandHandler
                     bird.Alive = isAlive;
                 }
 
+                // Flushed now (rather than after the transaction commits) so spotlog.SpotId is
+                // populated in time for the Notification/Photo rows below, and so a failure
+                // writing either of them rolls back the whole sighting instead of leaving the
+                // client with a 500 for a sighting that's actually already durably saved (which
+                // a natural retry would then duplicate) and photos orphaned on disk.
                 await this.dbContext.SaveChangesAsync(cancellationToken);
+
+                // Only the alive -> dead transition is newsworthy; re-reporting a known dead
+                // gull, or a backdated report that doesn't move the bird's current status, is
+                // not.
+                becameDead = isMostRecent && wasAlive && !isAlive;
+                if (becameDead)
+                {
+                    this.dbContext.Notifications.Add(new Notification
+                    {
+                        Type = NotificationType.BirdReportedDead,
+                        MetalRing = metalRing,
+                        Ring = DisplayRing(bird),
+                        SpotId = spotlog.SpotId,
+                        CreatedTs = this.clock.UtcNow,
+                    });
+                }
+
+                foreach (var storedName in storedPhotoNames)
+                {
+                    this.dbContext.Photos.Add(new Photo
+                    {
+                        PhotoName = storedName,
+                        MetalRing = metalRing,
+                        SpotId = spotlog.SpotId,
+                    });
+                }
+
+                if (becameDead || storedPhotoNames.Count > 0)
+                {
+                    await this.dbContext.SaveChangesAsync(cancellationToken);
+                }
+
                 await transaction.CommitAsync(cancellationToken);
             });
         }
@@ -160,39 +212,6 @@ public sealed class SubmitSightingCommandHandler
         // email against the unique index, and losing that race must never cost the caller their
         // sighting (mirrors SubscribeToRingAsync below).
         await this.PairEmailWithNameAsync(request.Email, request.ObserverName, cancellationToken);
-
-        // Only the alive -> dead transition is newsworthy; re-reporting a known dead gull, or a
-        // backdated report that doesn't move the bird's current status, is not. SpotId is only
-        // known once the spotlog is saved.
-        var becameDead = isMostRecent && wasAlive && !isAlive;
-        if (becameDead)
-        {
-            this.dbContext.Notifications.Add(new Notification
-            {
-                Type = NotificationType.BirdReportedDead,
-                MetalRing = metalRing,
-                Ring = DisplayRing(bird),
-                SpotId = savedSpotlog.SpotId,
-                CreatedTs = this.clock.UtcNow,
-            });
-
-            await this.dbContext.SaveChangesAsync(cancellationToken);
-        }
-
-        if (storedPhotoNames.Count > 0)
-        {
-            foreach (var storedName in storedPhotoNames)
-            {
-                this.dbContext.Photos.Add(new Photo
-                {
-                    PhotoName = storedName,
-                    MetalRing = metalRing,
-                    SpotId = savedSpotlog.SpotId,
-                });
-            }
-
-            await this.dbContext.SaveChangesAsync(cancellationToken);
-        }
 
         await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
         await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, cancellationToken);
