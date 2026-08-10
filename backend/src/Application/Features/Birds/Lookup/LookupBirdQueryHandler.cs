@@ -48,7 +48,11 @@ public sealed class LookupBirdQueryHandler
 
         var metalRings = birds.Select(b => b.MetalRing).ToList();
 
-        var sightings = await this.dbContext.Spotlogs
+        // AsNoTracking: a well-photographed gull can have hundreds of sightings, and on this
+        // public, anonymous, high-traffic endpoint the overwhelming majority already have a
+        // PlaceName and are only ever read, never mutated. BackfillPlaceNamesAsync explicitly
+        // attaches the handful (capped at MaxBackfillCallsPerRequest) that actually need it.
+        var sightings = await this.dbContext.Spotlogs.AsNoTracking()
             .Where(s => s.MetalRing != null && metalRings.Contains(s.MetalRing))
             .OrderByDescending(s => s.Ts)
             .ToListAsync(cancellationToken);
@@ -143,6 +147,10 @@ public sealed class LookupBirdQueryHandler
             var placeName = await ResolveAsync(sighting.Latitude, sighting.Longitude);
             if (placeName is not null)
             {
+                // sightings was fetched AsNoTracking (see the caller) — this is one of at most
+                // MaxBackfillCallsPerRequest rows that actually needs writing back, so it's
+                // attached individually rather than tracking the whole list up front.
+                this.dbContext.Spotlogs.Attach(sighting);
                 // A null result (geocoder unreachable/misconfigured) leaves NeedsPlaceName true
                 // forever, so every future lookup retries it — the sentinel stops that, and an
                 // empty string is treated as "try again next time" (transient failure).

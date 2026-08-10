@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using Api.Endpoints;
 using Application.Features.Auth.Login;
 using Infrastructure.Persistence;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -36,6 +37,14 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         this.Factory.EmailSender.Sent.Clear();
         this.Factory.EmailQueue.Enqueued.Clear();
         this.Factory.PhotoStorage.Reset();
+        this.Factory.Geocoder.Reset();
+
+        // /statistics opts into a 10-minute output cache (see StatisticsEndpoints) — without
+        // evicting it, one test's response would leak into the next test's assertions on data
+        // this reset just wiped out.
+        using var scope = this.Factory.Services.CreateScope();
+        var outputCache = scope.ServiceProvider.GetRequiredService<IOutputCacheStore>();
+        await outputCache.EvictByTagAsync(StatisticsEndpoints.StatisticsOutputCacheTag, CancellationToken.None);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

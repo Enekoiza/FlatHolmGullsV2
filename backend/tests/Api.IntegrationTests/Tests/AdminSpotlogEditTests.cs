@@ -178,6 +178,31 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Updating_a_spotlog_with_the_legacy_zero_date_sentinel_is_rejected()
+    {
+        // DateTime.MinValue is what ConvertZeroDateTime produces for a legacy MySQL
+        // "0000-00-00" datetime — saving it here would corrupt the "most recent by Ts"
+        // ordering the reconciler and SubmitSighting rely on for this ring going forward.
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS012"));
+            var spot = SeedData.Sighting("GJS012");
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var request = new UpdateSpotlogRequest(
+            DateTime.MinValue, null, 51.4m, -3.15m, null, null, null, null, null, true);
+
+        var response = await client.PutAsJsonAsync($"/admin/spotlogs/{spotId}", request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Updating_a_spotlog_writes_an_audit_entry_with_the_before_and_after_values()
     {
         var spotId = 0;

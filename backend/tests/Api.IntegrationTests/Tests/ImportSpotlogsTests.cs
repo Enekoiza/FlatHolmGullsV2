@@ -265,6 +265,65 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Importing_rows_that_share_a_coordinate_only_geocodes_it_once()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS109", colourRingCode: "S09", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S09,White,10/01/2026,51.38,-3.13,Alive,,,first
+            S09,White,11/01/2026,51.38,-3.13,Alive,,,same coordinate as row above
+            S09,White,12/01/2026,51.40,-3.13,Alive,,,different coordinate
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(3);
+
+        // Two rows share (51.38, -3.13) exactly; the third is a distinct coordinate — only 2
+        // geocoding calls should have been made, not 3.
+        this.Factory.Geocoder.CallCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Importing_the_same_email_with_different_casing_pairs_both_rows_names_not_just_the_first()
+    {
+        // PairObserverNamesAsync compares emails in memory (not translated to SQL, unlike the
+        // rest of this handler's matching), so it needs its own explicit case-insensitivity to
+        // match the column's case-insensitive unique index — otherwise inserting both as
+        // distinct rows trips that index and the whole batch's pairings are lost.
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS110", colourRingCode: "S10", colourRingColour: "White"));
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS111", colourRingCode: "S11", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Name,Age,Notes
+            S10,White,10/01/2026,51.38,-3.13,Alive,Case@example.test,Jane Observer,,
+            S11,White,10/01/2026,51.38,-3.13,Alive,case@example.test,Jane Observer,,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(2);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var contact = await dbContext.EmailContacts.AsNoTracking().SingleAsync(e => e.Address == "Case@example.test");
+        contact.Name.ShouldBe("Jane Observer");
+    }
+
+    [Fact]
     public async Task Committing_without_a_token_returns_401()
     {
         var client = this.CreateClient();

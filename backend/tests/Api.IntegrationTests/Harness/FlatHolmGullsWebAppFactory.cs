@@ -22,6 +22,8 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
 
     public InMemoryPhotoStorage PhotoStorage { get; } = new();
 
+    public FakeReverseGeocoder Geocoder { get; } = new();
+
     public FixedDateTimeProvider Clock { get; } = new();
 
     public const string AdminUserName = "integration-admin";
@@ -89,7 +91,7 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
     {
         builder.ConfigureServices(services =>
         {
-            services.AddSingleton<IReverseGeocoder, FakeReverseGeocoder>();
+            services.AddSingleton<IReverseGeocoder>(this.Geocoder);
             services.AddSingleton<IIpGeolocator, FakeIpGeolocator>();
             services.AddSingleton<IEmailSender>(this.EmailSender);
             services.AddSingleton<IEmailQueue>(this.EmailQueue);

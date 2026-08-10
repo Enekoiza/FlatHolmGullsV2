@@ -138,6 +138,27 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Updating_a_bird_trims_the_ring_colour()
+    {
+        // Untrimmed whitespace would break every exact-equality colour match elsewhere
+        // (sighting submission/lookup resolution, the email disambiguation link).
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ7016", colourRingCode: "J95", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var request = new UpdateBirdRequest(null, null, true, null, null, "J95", " Red ", null, null, null, null, null);
+
+        var response = await client.PutAsJsonAsync("/admin/birds/GJ7016", request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<AdminBirdDto>();
+        updated!.ColourRingColour.ShouldBe("Red");
+    }
+
+    [Fact]
     public async Task Updating_a_bird_never_changes_its_metal_ring()
     {
         await this.SeedAsync(db =>

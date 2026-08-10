@@ -88,6 +88,12 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         var observerNames = new List<(string Email, string Name)>();
         var submissionTs = this.clock.UtcNow;
 
+        // A historical import commonly has many rows sharing the exact same reported coordinate
+        // (a fixed observation point, or coordinates copied down a spreadsheet column) — geocoding
+        // is a billed, ~150-300ms HTTP call per unique point, and a large import that geocoded
+        // every row individually could take minutes and risk a client/proxy timeout.
+        var placeNameByCoordinate = new Dictionary<(decimal Latitude, decimal Longitude), string?>();
+
         foreach (var row in data.Rows)
         {
             var rowNumber = row.SourceRow;
@@ -145,7 +151,12 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                 age = null;
             }
 
-            var placeName = await this.geocoder.GetPlaceNameAsync(latitude.Value, longitude.Value, cancellationToken);
+            var coordinate = (latitude.Value, longitude.Value);
+            if (!placeNameByCoordinate.TryGetValue(coordinate, out var placeName))
+            {
+                placeName = await this.geocoder.GetPlaceNameAsync(latitude.Value, longitude.Value, cancellationToken);
+                placeNameByCoordinate[coordinate] = placeName;
+            }
 
             var email = emailIndex is null ? null : NullIfBlank(Value(values, emailIndex));
             var observerName = observerNameIndex is null ? null : NullIfBlank(Value(values, observerNameIndex));
@@ -206,8 +217,12 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         }
 
         // First name seen per email wins, matching the single-submission "don't overwrite an
-        // existing pairing" rule extended across the rows of one file.
-        var firstNameByEmail = new Dictionary<string, string>(StringComparer.Ordinal);
+        // existing pairing" rule extended across the rows of one file. OrdinalIgnoreCase because
+        // EmailContacts.Address is matched case-insensitively everywhere else in this file (the
+        // column's _ci collation) — a plain Dictionary/Contains would otherwise treat
+        // "Foo@x.com" and "foo@x.com" as distinct, letting the second one's insert trip the
+        // unique index and, via the catch below, detach and lose the whole batch's pairings.
+        var firstNameByEmail = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (email, name) in observerNames)
         {
             firstNameByEmail.TryAdd(email, name);
@@ -217,7 +232,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         var alreadyPaired = await this.dbContext.EmailContacts.AsNoTracking()
             .Where(e => candidateEmails.Contains(e.Address!))
             .Select(e => e.Address!)
-            .ToListAsync(cancellationToken);
+            .ToHashSetAsync(StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var toPair = firstNameByEmail
             .Where(kv => !alreadyPaired.Contains(kv.Key))

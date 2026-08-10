@@ -23,11 +23,17 @@ public static class SpotlogAliveReconciler
 
         var touchedRings = metalRings.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+        // A bulk import can touch hundreds of rings with dozens of sightings each — only the
+        // ring/Ts/SubmissionTs/IsAlive tie-break fields are needed to find each ring's latest
+        // sighting, so projecting to those (rather than pulling every full Spotlog row —
+        // Latitude/Longitude/Email/PlaceName/Notes and the rest) keeps this proportional to what
+        // the reconciliation actually needs.
         var candidates = await dbContext.Spotlogs.AsNoTracking()
             .Where(s => touchedRings.Contains(s.MetalRing!))
             .OrderByDescending(s => s.Ts)
             .ThenByDescending(s => s.SubmissionTs)
             .ThenByDescending(s => s.SpotId)
+            .Select(s => new { s.MetalRing, s.IsAlive })
             .ToListAsync(cancellationToken);
 
         var latestByRing = candidates

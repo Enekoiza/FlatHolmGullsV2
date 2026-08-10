@@ -111,6 +111,12 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+// /statistics (see StatisticsEndpoints) is the only endpoint that opts in via .CacheOutput() —
+// it's anonymous, identical for every caller, and recomputes several aggregates over the
+// whole spotlog/visitor tables on every request; the data behind it changes at most a few
+// times a day.
+builder.Services.AddOutputCache();
+
 var app = builder.Build();
 
 // The API only ever receives traffic from the Caddy reverse proxy on 127.0.0.1, which is
@@ -140,6 +146,7 @@ app.UseCors(corsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseOutputCache();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();

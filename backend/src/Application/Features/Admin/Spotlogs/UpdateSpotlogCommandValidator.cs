@@ -5,6 +5,12 @@ using FluentValidation;
 
 public sealed class UpdateSpotlogCommandValidator : AbstractValidator<UpdateSpotlogCommand>
 {
+    // Well before any real ringing/sighting could exist, but excludes both a deliberately
+    // malformed request and the ConvertZeroDateTime sentinel (DateTime.MinValue) that a
+    // legacy MySQL "0000-00-00" round-trips to — saving that value here would corrupt the
+    // reconciler's/SubmitSighting's "most recent by Ts" ordering for this ring going forward.
+    private static readonly DateTime MinimumValidDate = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     public UpdateSpotlogCommandValidator(IDateTimeProvider clock)
     {
         // Mirrors the varchar column widths in SpotlogConfiguration. PlaceName/Notes are `text`
@@ -18,7 +24,9 @@ public sealed class UpdateSpotlogCommandValidator : AbstractValidator<UpdateSpot
 
         RuleFor(x => x.Ts)
             .Must(date => date <= clock.UtcNow.AddDays(1))
-            .WithMessage("The sighting date cannot be in the future.");
+            .WithMessage("The sighting date cannot be in the future.")
+            .Must(date => date >= MinimumValidDate)
+            .WithMessage("The sighting date is not valid.");
 
         RuleFor(x => x.SubmissionTs)
             .Must(date => date!.Value <= clock.UtcNow.AddDays(1))

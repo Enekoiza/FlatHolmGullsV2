@@ -39,7 +39,10 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
         // (e.g. "F:a1" vs "F:A1") that the sightings-import matcher had to be made
         // case-insensitive to tolerate — every ring in the database should be upper-case.
         bird.ColourRingCode = ColourRingCode.Normalize(request.ColourRingCode);
-        bird.ColourRingColour = request.ColourRingColour;
+        // Trimmed for the same reason the code is normalized above: a stray " Red " would break
+        // the exact-equality colour match ResolveBirdAsync/LookupBirdQueryHandler and the
+        // sighting-email disambiguation link (?colour=...) rely on.
+        bird.ColourRingColour = request.ColourRingColour?.Trim();
         bird.Latitude = request.Latitude;
         bird.Longitude = request.Longitude;
         bird.GridRef = request.GridRef;

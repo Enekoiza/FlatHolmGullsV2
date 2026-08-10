@@ -122,6 +122,42 @@ public sealed class SubscriptionPreferencesTests : IntegrationTestBase
         }
     }
 
+    [Fact]
+    public async Task A_body_with_a_duplicate_subscription_id_does_not_500()
+    {
+        const string email = "dup@example.test";
+        const string token = "token-dup";
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJ0104", "F:M05", "Orange"));
+            db.RingSubscribers.Add(new RingSubscriber { MetalRing = "GJ0104", Email = email, IsActive = true, CreatedTs = this.Factory.Clock.UtcNow });
+            db.EmailPreferenceTokens.Add(new EmailPreferenceToken { Email = email, Token = token, CreatedTs = this.Factory.Clock.UtcNow });
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+        int subscriptionId;
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+            subscriptionId = await dbContext.RingSubscribers.Where(r => r.Email == email).Select(r => r.Id).SingleAsync();
+        }
+
+        // A repeated id used to throw ArgumentException from ToDictionary, surfacing as a 500 —
+        // this endpoint is anonymous and entirely client-driven, so it must tolerate this.
+        var putResponse = await client.PutAsJsonAsync(
+            $"/subscriptions/{token}",
+            new UpdateMySubscriptionsRequest([new SubscriptionUpdate(subscriptionId, true), new SubscriptionUpdate(subscriptionId, false)]));
+
+        putResponse.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+            var isActive = await dbContext.RingSubscribers.Where(r => r.Id == subscriptionId).Select(r => r.IsActive).SingleAsync();
+            isActive.ShouldBeFalse();
+        }
+    }
+
     private static MultipartFormDataContent BuildForm(string colourRingCode, string ringColour, string? email = null)
     {
         var form = new MultipartFormDataContent

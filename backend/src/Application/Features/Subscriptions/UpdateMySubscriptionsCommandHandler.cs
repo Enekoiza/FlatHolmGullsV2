@@ -26,7 +26,15 @@ public sealed class UpdateMySubscriptionsCommandHandler : IRequestHandler<Update
             .Where(r => ids.Contains(r.Id) && r.Email == email)
             .ToListAsync(cancellationToken);
 
-        var desiredById = request.Updates.ToDictionary(u => u.Id, u => u.IsActive);
+        // Built with a plain loop (last value wins) rather than ToDictionary: this endpoint is
+        // anonymous and driven entirely by a client-supplied token URL, so a body with a
+        // repeated id must never 500 (ToDictionary throws ArgumentException on a duplicate key).
+        var desiredById = new Dictionary<int, bool>();
+        foreach (var update in request.Updates)
+        {
+            desiredById[update.Id] = update.IsActive;
+        }
+
         foreach (var subscriber in owned)
         {
             subscriber.IsActive = desiredById[subscriber.Id];

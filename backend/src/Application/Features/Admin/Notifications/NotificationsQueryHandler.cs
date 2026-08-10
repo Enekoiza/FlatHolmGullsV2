@@ -15,12 +15,22 @@ public sealed class NotificationsQueryHandler : IRequestHandler<NotificationsQue
         this.dbContext = dbContext;
     }
 
+    // If an admin never clears the bell, this list otherwise grows unbounded (one row per
+    // death report / resurrection attempt) — every other admin listing endpoint is already
+    // capped. Total is a separate unbounded count so the badge stays accurate even past the cap.
+    private const int MaxNotifications = 200;
+
     public async Task<NotificationsResponse> Handle(NotificationsQuery request, CancellationToken cancellationToken)
     {
-        var pending = await this.dbContext.Notifications.AsNoTracking()
+        var unreadQuery = this.dbContext.Notifications.AsNoTracking()
             .Where(n => !this.dbContext.NotificationReads
-                .Any(r => r.NotificationId == n.Id && r.UserId == request.UserId))
+                .Any(r => r.NotificationId == n.Id && r.UserId == request.UserId));
+
+        var total = await unreadQuery.CountAsync(cancellationToken);
+
+        var pending = await unreadQuery
             .OrderByDescending(n => n.CreatedTs)
+            .Take(MaxNotifications)
             .ToListAsync(cancellationToken);
 
         var dtos = pending
@@ -34,7 +44,7 @@ public sealed class NotificationsQueryHandler : IRequestHandler<NotificationsQue
                 n.CreatedTs.ToBritishDateTime()))
             .ToList();
 
-        return new(dtos, dtos.Count);
+        return new(dtos, total);
     }
 
     private static string Describe(NotificationType type, string? ring)
