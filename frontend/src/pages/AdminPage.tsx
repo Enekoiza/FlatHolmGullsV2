@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import type { AdminTab, RingColourOption } from '../types';
 import { todayIso } from '../utils';
@@ -790,6 +790,9 @@ function Visitors() {
           <p className="m-0 text-[14.5px] text-slate">
             People who have opened the public site, with the location derived from their IP address.
             Click a column header to sort.
+            {rows && rows.length < total && (
+              <> Showing the latest {rows.length.toLocaleString('en-GB')} of {total.toLocaleString('en-GB')} — sorting only applies within this page.</>
+            )}
           </p>
         </div>
         <CountBadge value={total} label="IP records" />
@@ -938,6 +941,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
 
   function onFile(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null;
+    e.target.value = ''; // lets the same file be picked again later (e.g. after fixing it on disk)
     setFile(f);
     reset();
   }
@@ -1253,10 +1257,22 @@ function isSpotlogDirty(original: AdminSpotlog, form: SpotlogEditForm | undefine
   return (Object.keys(originalForm) as (keyof SpotlogEditForm)[]).some((key) => originalForm[key] !== form[key]);
 }
 
-function toSpotlogPayload(form: SpotlogEditForm): api.UpdateAdminSpotlogPayload {
+// The date input only edits the calendar day, but ts/submissionTs are full timestamps — Ts's
+// time-of-day is meaningless (public submissions always write midnight), but SubmissionTs is a
+// real clock time used as a tie-break for "which sighting is most recent" (see
+// SubmitSightingCommandHandler). If the admin didn't actually change the date, round-tripping
+// the original timestamp unchanged (instead of always collapsing to midnight) avoids silently
+// discarding that time-of-day on every unrelated edit (e.g. just fixing a typo in Notes).
+function preserveTimeOfDay(originalIso: string | null, editedDateOnly: string): string {
+  return originalIso && originalIso.slice(0, 10) === editedDateOnly ? originalIso : editedDateOnly;
+}
+
+function toSpotlogPayload(original: AdminSpotlog, form: SpotlogEditForm): api.UpdateAdminSpotlogPayload {
   return {
-    ts: form.ts,
-    submissionTs: form.submissionTs.trim() === '' ? null : form.submissionTs,
+    ts: preserveTimeOfDay(original.ts, form.ts),
+    submissionTs: form.submissionTs.trim() === ''
+      ? null
+      : preserveTimeOfDay(original.submissionTs, form.submissionTs),
     latitude: Number(form.latitude),
     longitude: Number(form.longitude),
     email: blankOrNull(form.email),
@@ -1287,6 +1303,11 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [rowDeleting, setRowDeleting] = useState<number | null>(null);
 
+  // Guards against out-of-order responses: clicking a second bird before the first bird's
+  // spotlogs finish loading must not let the first (now-stale) response overwrite the table
+  // with the wrong bird's — editable — sightings.
+  const spotlogsRequestId = useRef(0);
+
   const selectBird = (bird: AdminBird) => {
     setSelected(bird);
     setForm(toEditForm(bird));
@@ -1297,17 +1318,23 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setSpotlogsError('');
     setDeleteConfirmId(null);
 
+    const requestId = ++spotlogsRequestId.current;
     setSpotlogsLoading(true);
     api
       .listAdminSpotlogs(bird.metalRing)
       .then((rows) => {
+        if (spotlogsRequestId.current !== requestId) return;
         setSpotlogs(rows);
         setSpotlogForms(Object.fromEntries(rows.map((r) => [r.spotId, toSpotlogEditForm(r)])));
       })
       .catch((err) => {
+        if (spotlogsRequestId.current !== requestId) return;
         setSpotlogsError(err instanceof Error ? err.message : 'Could not load this bird’s sightings.');
       })
-      .finally(() => setSpotlogsLoading(false));
+      .finally(() => {
+        if (spotlogsRequestId.current !== requestId) return;
+        setSpotlogsLoading(false);
+      });
   };
 
   const setSpotlogField = (spotId: number, patch: Partial<SpotlogEditForm>) => {
@@ -1406,7 +1433,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       const dirtyRows = (spotlogs ?? []).filter((s) => isSpotlogDirty(s, spotlogForms[s.spotId]));
       if (dirtyRows.length > 0) {
         const savedRows = await Promise.all(
-          dirtyRows.map((row) => api.updateAdminSpotlog(row.spotId, toSpotlogPayload(spotlogForms[row.spotId]))),
+          dirtyRows.map((row) => api.updateAdminSpotlog(row.spotId, toSpotlogPayload(row, spotlogForms[row.spotId]))),
         );
         setSpotlogs((current) =>
           (current ?? []).map((s) => savedRows.find((r) => r.spotId === s.spotId) ?? s));
