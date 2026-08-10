@@ -2,6 +2,7 @@ namespace Application.Features.Admin.Import;
 
 using System.Globalization;
 using Application.Abstractions;
+using Application.Common;
 using Application.Common.Exceptions;
 using Domain.Entities;
 using MediatR;
@@ -183,7 +184,8 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                     "One of the rows contains a value that is invalid for its column. No rows were saved.");
             }
 
-            await this.ReconcileAliveStatusAsync(toAdd, cancellationToken);
+            var touchedRings = toAdd.Select(s => s.MetalRing!).ToList();
+            await SpotlogAliveReconciler.ReconcileAsync(this.dbContext, touchedRings, cancellationToken);
             await this.PairObserverNamesAsync(observerNames, cancellationToken);
         }
 
@@ -243,43 +245,6 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                 entry.State = EntityState.Detached;
             }
         }
-    }
-
-    /// <summary>
-    /// After a batch of historical sightings is inserted, each affected bird's Alive flag must
-    /// reflect whichever sighting (already on file, or just imported) has the latest Ts — mirrors
-    /// the "most recent sighting wins" rule in SubmitSightingCommandHandler, but without its
-    /// per-row row-lock: a bulk admin import is a single sequential operation, not a
-    /// concurrency-sensitive public endpoint.
-    /// </summary>
-    private async Task ReconcileAliveStatusAsync(IReadOnlyList<Spotlog> imported, CancellationToken cancellationToken)
-    {
-        var touchedRings = imported.Select(s => s.MetalRing!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-        var candidates = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => touchedRings.Contains(s.MetalRing!))
-            .OrderByDescending(s => s.Ts)
-            .ThenByDescending(s => s.SubmissionTs)
-            .ThenByDescending(s => s.SpotId)
-            .ToListAsync(cancellationToken);
-
-        var latestByRing = candidates
-            .GroupBy(s => s.MetalRing!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-        var birds = await this.dbContext.Birds
-            .Where(b => touchedRings.Contains(b.MetalRing))
-            .ToListAsync(cancellationToken);
-
-        foreach (var bird in birds)
-        {
-            if (latestByRing.TryGetValue(bird.MetalRing, out var latest) && bird.Alive != latest.IsAlive)
-            {
-                bird.Alive = latest.IsAlive;
-            }
-        }
-
-        await this.dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private static BirdBto? ResolveBird(IReadOnlyList<BirdBto> birds, string colourRingCode, string ringColour)

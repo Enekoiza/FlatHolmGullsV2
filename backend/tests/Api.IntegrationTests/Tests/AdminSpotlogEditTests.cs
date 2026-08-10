@@ -287,6 +287,61 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_the_most_recent_dead_spotlog_revives_the_bird()
+    {
+        var spotIdToDelete = 0;
+        await this.SeedAsync(async db =>
+        {
+            // The bird is currently Dead, derived from the newer (Feb) spotlog below.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS010", alive: false));
+            db.Spotlogs.Add(SeedData.Sighting("GJS010", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: true));
+            var deadSpot = SeedData.Sighting("GJS010", ts: new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: false);
+            db.Spotlogs.Add(deadSpot);
+            await db.SaveChangesAsync();
+            spotIdToDelete = deadSpot.SpotId;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.DeleteAsync($"/admin/spotlogs/{spotIdToDelete}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJS010");
+        bird.Alive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Editing_a_spotlogs_date_to_no_longer_be_the_most_recent_re_derives_alive()
+    {
+        var spotIdToEdit = 0;
+        await this.SeedAsync(async db =>
+        {
+            // The bird is currently Dead, derived from the Feb spotlog being the most recent.
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS011", alive: false));
+            db.Spotlogs.Add(SeedData.Sighting("GJS011", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: true));
+            var deadSpot = SeedData.Sighting("GJS011", ts: new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: false);
+            db.Spotlogs.Add(deadSpot);
+            await db.SaveChangesAsync();
+            spotIdToEdit = deadSpot.SpotId;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        // Move the Feb (Dead) spotlog back to December — the January (Alive) one is now the
+        // most recent, so the bird's Alive flag must flip back to true.
+        var request = new UpdateSpotlogRequest(
+            new DateTime(2024, 12, 1, 0, 0, 0, DateTimeKind.Utc), null, 51.4m, -3.15m, null, null, null, null, null, false);
+
+        (await client.PutAsJsonAsync($"/admin/spotlogs/{spotIdToEdit}", request)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJS011");
+        bird.Alive.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Deleting_an_unknown_spotlog_returns_404()
     {
         var client = await this.CreateAuthenticatedClientAsync();

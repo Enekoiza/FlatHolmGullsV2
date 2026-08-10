@@ -2,6 +2,7 @@ namespace Application.Features.Admin.Spotlogs;
 
 using System.Text.Json;
 using Application.Abstractions;
+using Application.Common;
 using Application.Common.Exceptions;
 using Domain.Entities;
 using MediatR;
@@ -46,6 +47,13 @@ public sealed class UpdateSpotlogCommandHandler : IRequestHandler<UpdateSpotlogC
         var changes = this.CaptureChanges(spotlog);
 
         await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        // Ts or IsAlive may have just changed which spotlog is "most recent" for this ring —
+        // re-derive the bird's Alive flag from whatever that now is.
+        if (spotlog.MetalRing is not null)
+        {
+            await SpotlogAliveReconciler.ReconcileAsync(this.dbContext, [spotlog.MetalRing], cancellationToken);
+        }
 
         // Only worth a log entry when something actually changed — re-saving identical values
         // (e.g. clicking Save without editing anything) shouldn't grow the audit log.

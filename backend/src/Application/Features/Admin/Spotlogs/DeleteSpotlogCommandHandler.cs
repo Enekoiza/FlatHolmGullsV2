@@ -2,6 +2,7 @@ namespace Application.Features.Admin.Spotlogs;
 
 using System.Text.Json;
 using Application.Abstractions;
+using Application.Common;
 using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,13 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
         this.dbContext.Photos.RemoveRange(photos);
         this.dbContext.Spotlogs.Remove(spotlog);
         await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        // The deleted spotlog might have been the one holding the bird's current Alive value —
+        // re-derive it from whatever spotlog (if any) is now the most recent for this ring.
+        if (spotlog.MetalRing is not null)
+        {
+            await SpotlogAliveReconciler.ReconcileAsync(this.dbContext, [spotlog.MetalRing], cancellationToken);
+        }
 
         foreach (var photo in photos)
         {
