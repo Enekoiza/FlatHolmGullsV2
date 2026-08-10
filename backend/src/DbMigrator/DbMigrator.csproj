@@ -6,9 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="dbup-mysql" Version="5.0.40" />
-    <!-- Pin the transitive System.Drawing.Common (pulled by MySql.Data) to a patched version. -->
-    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+    <!-- 6.x switched its MySQL driver from MySql.Data to MySqlConnector (>= 2.3.5), which is
+         what let the System.Drawing.Common pin below be removed — it existed only because
+         MySql.Data pulled in a vulnerable transitive version. -->
+    <PackageReference Include="dbup-mysql" Version="6.1.0" />
   </ItemGroup>
 
   <ItemGroup>
