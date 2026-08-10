@@ -50,6 +50,28 @@ public sealed class StatisticsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Sightings_by_year_excludes_the_legacy_zero_date_sentinel()
+    {
+        // ConvertZeroDateTime (Infrastructure.DependencyInjection) round-trips a legacy MySQL
+        // "0000-00-00" spotlog.Ts as DateTime.MinValue rather than throwing. Left ungrouped, it
+        // produces a spurious "year 1" bar at the start of the chart.
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird());
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: DateTime.MinValue));
+            db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        stats!.SightingsByYear.ShouldNotContain(y => y.Year <= 1);
+        stats.SightingsByYear.ShouldContain(y => y.Year == 2024 && y.Sightings == 1);
+    }
+
+    [Fact]
     public async Task Visitor_countries_only_counts_visitors_who_submitted_data_and_orders_descending()
     {
         await this.SeedAsync(db =>
@@ -189,5 +211,30 @@ public sealed class StatisticsTests : IntegrationTestBase
         var bird = stats!.OldestLivingBirds.ShouldHaveSingleItem();
         bird.ColourRingColour.ShouldBe("Red");
         bird.Ring.ShouldBe("Red 1ZF");
+    }
+
+    [Fact]
+    public async Task Oldest_living_birds_excludes_a_bird_with_the_legacy_zero_date_sentinel_as_its_ringing_date()
+    {
+        // ConvertZeroDateTime round-trips a legacy "0000-00-00" birdbto.Ts as DateTime.MinValue
+        // rather than throwing — that passes a bare `!= null` check, so without also excluding
+        // the sentinel this bird would show a multi-thousand-year span and always top the chart.
+        await this.SeedAsync(async db =>
+        {
+            var zeroDated = SeedData.Bird(metalRing: "GJ0401", colourRingCode: "Z1", alive: true);
+            zeroDated.Ts = DateTime.MinValue;
+            db.Birds.Add(zeroDated);
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ0402", colourRingCode: "Z2", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
+            await db.SaveChangesAsync();
+
+            db.Spotlogs.Add(SeedData.Sighting("GJ0401", ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            db.Spotlogs.Add(SeedData.Sighting("GJ0402", ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        var client = this.CreateClient();
+        var stats = await client.GetFromJsonAsync<StatisticsResponse>("/statistics");
+
+        stats!.OldestLivingBirds.ShouldNotContain(b => b.ColourRingCode == "Z1");
+        stats.OldestLivingBirds.ShouldContain(b => b.ColourRingCode == "Z2");
     }
 }

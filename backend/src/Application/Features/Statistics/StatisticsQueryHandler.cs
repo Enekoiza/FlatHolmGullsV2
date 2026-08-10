@@ -21,7 +21,13 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
         // EF Core's MySqlConnector provider can't translate a record's positional constructor
         // inside a GroupBy projection — project to an anonymous type first, then map to the
         // DTO in memory.
+        //
+        // ConvertZeroDateTime (Infrastructure.DependencyInjection) round-trips a legacy MySQL
+        // "0000-00-00" datetime as DateTime.MinValue rather than throwing (see
+        // Shared.Formatting.BritishCulture's IsZeroDateSentinel) — left in, it would group into
+        // a spurious "year 1" bar.
         var yearCounts = await this.dbContext.Spotlogs.AsNoTracking()
+            .Where(s => s.Ts != DateTime.MinValue)
             .GroupBy(s => s.Ts.Year)
             .Select(g => new { Year = g.Key, Count = g.Count() })
             .OrderBy(y => y.Year)
@@ -67,9 +73,14 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
         // ColourRingColour set to "" rather than NULL, and a code without a colour isn't
         // identifiable as a colour ring at all — a plain `!= null` check let those through with
         // an incomplete label and a broken /bird/ link.
+        // b.Ts != DateTime.MinValue excludes the ConvertZeroDateTime sentinel for a legacy
+        // "0000-00-00" ringing date (see the comment on the sightingsByYear query above) — left
+        // in, it reads as "ringed in year 1", giving that bird a multi-thousand-year lifespan
+        // that would always top this chart.
         var candidates = await this.dbContext.Birds.AsNoTracking()
             .Where(b => b.Alive
                 && b.Ts != null
+                && b.Ts != DateTime.MinValue
                 && b.ColourRingCode != null
                 && b.ColourRingCode.Trim() != ""
                 && b.ColourRingColour != null
