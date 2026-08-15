@@ -325,7 +325,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                 </div>
                 <div
                   className={`mt-3 text-[14.5px] text-ink-2 ${BODY_CONTENT}`}
-                  dangerouslySetInnerHTML={{ __html: item.body }}
+                  dangerouslySetInnerHTML={{ __html: api.resolveNewsBodyPhotos(item.body) }}
                 />
                 <p className="m-0 mt-5 border-t border-line-3 pt-3 text-[12.5px] text-sand">
                   Aurora Gonzalo Tarodo - {item.createdDisplay}

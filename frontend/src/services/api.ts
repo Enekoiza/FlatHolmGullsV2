@@ -219,6 +219,11 @@ export function photoUrl(photo: PhotoDto): string {
   return `${API_BASE}${photo.url}`;
 }
 
+/** Rewrites a news body's embedded img src="/photos/..." to point at the API origin. */
+export function resolveNewsBodyPhotos(body: string): string {
+  return body.replaceAll('src="/photos/', `src="${API_BASE}/photos/`);
+}
+
 export interface BirdRecordDto {
   bird: BirdDetailsDto;
   sightings: SightingDto[];
