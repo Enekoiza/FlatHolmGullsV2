@@ -30,7 +30,7 @@ public sealed class UpdateNewsCommandHandler : IRequestHandler<UpdateNewsCommand
         // CreatedTs is deliberately untouched — the card's signature is "the date it was added",
         // not the date it was last edited.
         item.Title = request.Title.Trim();
-        item.Body = this.sanitizer.Sanitize(request.Body);
+        item.Body = this.sanitizer.Sanitize(NewsBodyFormatter.AutoParagraph(request.Body));
 
         await this.dbContext.SaveChangesAsync(cancellationToken);
 

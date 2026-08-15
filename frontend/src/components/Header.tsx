@@ -15,15 +15,15 @@ const RECORD_BTN =
 const NEW_BADGE =
   'rounded-full bg-rust px-[7px] py-[2px] text-[10px] font-bold uppercase tracking-[0.04em] text-white';
 
-// Marks the Statistics link as new until the end of the autumn/winter dispersal sighting
-// season — no `Z` suffix, so this parses as local time, not UTC. Safe to delete this constant
-// and the badge markup below once the date has passed.
+// Marks the News and Statistics links as new until the end of the autumn/winter dispersal
+// sighting season — no `Z` suffix, so this parses as local time, not UTC. Safe to delete this
+// constant and the badge markup below once the date has passed.
 const NEW_UNTIL = new Date('2026-11-30T23:59:59');
 
 export function Header({ signedIn, onLogout }: HeaderProps) {
   const location = useLocation();
   const inAdmin = signedIn && location.pathname.startsWith('/admin');
-  const statisticsIsNew = new Date() <= NEW_UNTIL;
+  const showNewBadge = new Date() <= NEW_UNTIL;
 
   return (
     <header className="sticky top-0 z-[1200] flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6">
@@ -72,13 +72,14 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
               About
             </Link>
 
-            <Link to="/news" className={NAV_OUTLINE}>
+            <Link to="/news" className={`${NAV_OUTLINE} inline-flex items-center gap-2`}>
               News
+              {showNewBadge && <span className={NEW_BADGE}>New</span>}
             </Link>
 
             <Link to="/statistics" className={`${NAV_OUTLINE} inline-flex items-center gap-2`}>
               Statistics
-              {statisticsIsNew && <span className={NEW_BADGE}>New</span>}
+              {showNewBadge && <span className={NEW_BADGE}>New</span>}
             </Link>
           </>
         )}

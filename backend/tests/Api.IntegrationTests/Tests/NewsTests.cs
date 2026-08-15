@@ -87,7 +87,7 @@ public sealed class NewsTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
         created!.Title.ShouldBe("Season opens");
-        created.Body.ShouldBe("Ringing season has started.");
+        created.Body.ShouldBe("<p>Ringing season has started.</p>");
 
         var publicClient = this.CreateClient();
         var items = await publicClient.GetFromJsonAsync<List<NewsItemDto>>("/news");
@@ -139,7 +139,7 @@ public sealed class NewsTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var updated = await response.Content.ReadFromJsonAsync<NewsItemDto>();
         updated!.Title.ShouldBe("Updated");
-        updated.Body.ShouldBe("Updated body");
+        updated.Body.ShouldBe("<p>Updated body</p>");
 
         using var scope = this.Factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
@@ -267,6 +267,126 @@ public sealed class NewsTests : IntegrationTestBase
         created.Body.ShouldContain("<p>After</p>");
     }
 
+    [Fact]
+    public async Task Uploading_an_embed_without_a_token_returns_401()
+    {
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent { { HtmlContent(), "file", "map.html" } };
+
+        var response = await client.PostAsync("/admin/news/embeds", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Uploading_an_embed_returns_a_url_under_embeds()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var form = new MultipartFormDataContent { { HtmlContent(), "file", "map.html" } };
+
+        var response = await client.PostAsync("/admin/news/embeds", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<UploadNewsEmbedResult>();
+        result!.Url.ShouldStartWith("/embeds/");
+
+        // The URL is immediately servable — proves the embed actually landed in storage, not
+        // just that the endpoint returned a plausible-looking string.
+        var embedResponse = await client.GetAsync(result.Url);
+        embedResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Uploading_a_file_that_is_not_html_returns_400()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var notHtml = new ByteArrayContent("this is not html"u8.ToArray());
+        notHtml.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html");
+        var form = new MultipartFormDataContent { { notHtml, "file", "fake.html" } };
+
+        var response = await client.PostAsync("/admin/news/embeds", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_keeps_an_iframe_pointing_at_an_uploaded_embed_and_forces_a_sandbox()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var uploadForm = new MultipartFormDataContent { { HtmlContent(), "file", "map.html" } };
+        var uploadResponse = await client.PostAsync("/admin/news/embeds", uploadForm);
+        var uploaded = await uploadResponse.Content.ReadFromJsonAsync<UploadNewsEmbedResult>();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest("With map", $"<p>Look</p><iframe src=\"{uploaded!.Url}\"></iframe>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldContain($"src=\"{uploaded.Url}\"");
+        created.Body.ShouldContain("sandbox=\"allow-scripts\"");
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_strips_an_iframe_pointing_outside_the_embeds_route()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "Attempted embed",
+                "<p>Before</p><iframe src=\"https://evil.example/steal.html\"></iframe><p>After</p>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldNotContain("<iframe");
+        created.Body.ShouldNotContain("evil.example");
+        created.Body.ShouldContain("<p>Before</p>");
+        created.Body.ShouldContain("<p>After</p>");
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_wraps_blank_line_separated_paragraphs_in_p_tags()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest("Plain text", "First paragraph.\n\nSecond paragraph."));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldBe("<p>First paragraph.</p>\n<p>Second paragraph.</p>");
+    }
+
+    [Fact]
+    public async Task Updating_a_news_item_that_is_already_formatted_does_not_change_its_body()
+    {
+        var id = 0;
+        await this.SeedAsync(async db =>
+        {
+            var item = new NewsItem
+            {
+                Title = "Original",
+                Body = "<p>First paragraph.</p>\n<p>Second paragraph.</p>",
+                CreatedTs = this.Factory.Clock.UtcNow,
+            };
+            db.News.Add(item);
+            await db.SaveChangesAsync();
+            id = item.Id;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var response = await client.PutAsJsonAsync(
+            $"/admin/news/{id}",
+            new UpdateNewsRequest("Original", "<p>First paragraph.</p>\n<p>Second paragraph.</p>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        updated!.Body.ShouldBe("<p>First paragraph.</p>\n<p>Second paragraph.</p>");
+    }
+
     private static readonly byte[] ValidJpegBytes =
         [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01];
 
@@ -274,6 +394,14 @@ public sealed class NewsTests : IntegrationTestBase
     {
         var content = new ByteArrayContent(ValidJpegBytes);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        return content;
+    }
+
+    private static ByteArrayContent HtmlContent()
+    {
+        var bytes = "<!doctype html><html><head></head><body><p>Map</p></body></html>"u8.ToArray();
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html");
         return content;
     }
 }

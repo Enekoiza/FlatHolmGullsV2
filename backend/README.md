@@ -51,6 +51,7 @@ pipeline.
 | `Jwt:SigningKey` | Symmetric signing key (**secret**, 32+ chars). |
 | `Jwt:ExpiryMinutes` | Token lifetime. |
 | `PhotoStorage:RootPath` | Filesystem directory where photos are written (only the file name is stored in the DB). |
+| `EmbedStorage:RootPath` | Filesystem directory where uploaded news HTML embeds (e.g. a standalone map) are written. |
 | `Upload:AllowedContentTypes` | Permitted image content types (default `image/jpeg`, `image/png`, `image/webp`). |
 | `Upload:MaxFileSizeBytes` | Per-file size limit (default 5 MB). |
 | `Upload:MaxFileCount` | Maximum photos per sighting (default 5). |
