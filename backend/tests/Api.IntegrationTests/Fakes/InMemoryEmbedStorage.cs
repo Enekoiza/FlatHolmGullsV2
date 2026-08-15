@@ -1,0 +1,30 @@
+namespace Api.IntegrationTests.Fakes;
+
+using System.Collections.Concurrent;
+using Application.Abstractions;
+
+/// <summary>Replaces disk-backed embed storage with an in-memory dictionary.</summary>
+public sealed class InMemoryEmbedStorage : IEmbedStorage
+{
+    private readonly ConcurrentDictionary<string, byte[]> embeds = new();
+
+    public Task<string> SaveAsync(EmbedContent embed, CancellationToken cancellationToken)
+    {
+        var storedName = $"{Guid.NewGuid():N}.html";
+        this.embeds[storedName] = embed.Content;
+        return Task.FromResult(storedName);
+    }
+
+    public Task<StoredEmbed?> OpenAsync(string fileName, CancellationToken cancellationToken)
+    {
+        if (!this.embeds.TryGetValue(fileName, out var content))
+        {
+            return Task.FromResult<StoredEmbed?>(null);
+        }
+
+        Stream stream = new MemoryStream(content);
+        return Task.FromResult<StoredEmbed?>(new StoredEmbed(stream, fileName));
+    }
+
+    public void Reset() => this.embeds.Clear();
+}

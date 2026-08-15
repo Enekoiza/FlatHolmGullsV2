@@ -22,6 +22,8 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
 
     public InMemoryPhotoStorage PhotoStorage { get; } = new();
 
+    public InMemoryEmbedStorage EmbedStorage { get; } = new();
+
     public FakeReverseGeocoder Geocoder { get; } = new();
 
     public FixedDateTimeProvider Clock { get; } = new();
@@ -96,6 +98,7 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
             services.AddSingleton<IEmailSender>(this.EmailSender);
             services.AddSingleton<IEmailQueue>(this.EmailQueue);
             services.AddSingleton<IPhotoStorage>(this.PhotoStorage);
+            services.AddSingleton<IEmbedStorage>(this.EmbedStorage);
             services.AddSingleton<IDateTimeProvider>(this.Clock);
 
             // TestServer requests have no real socket, so Connection.RemoteIpAddress starts

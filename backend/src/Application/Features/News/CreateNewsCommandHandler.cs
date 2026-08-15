@@ -26,7 +26,7 @@ public sealed class CreateNewsCommandHandler : IRequestHandler<CreateNewsCommand
             // Sanitized on the way in, not on the way out — every reader of this table
             // (this app's public page today, anything else in the future) then sees safe
             // markup, rather than relying on every consumer to remember to sanitize.
-            Body = this.sanitizer.Sanitize(request.Body),
+            Body = this.sanitizer.Sanitize(NewsBodyFormatter.AutoParagraph(request.Body)),
             CreatedTs = this.clock.UtcNow,
         };
 

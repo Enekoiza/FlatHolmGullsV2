@@ -67,6 +67,12 @@ export const ExternalIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const MapIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width="14" height="14" viewBox="0 0 24 24" {...base} {...p}>
+    <path d="M9 20 3 17V4l6 3m0 13 6-3m-6 3V7m6 10 6 3V7l-6-3m0 13V4m0 3-6-3" />
+  </svg>
+);
+
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg width="14" height="14" viewBox="0 0 24 24" {...base} {...p}>
     <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />

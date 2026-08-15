@@ -14,11 +14,12 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
 
         // News bodies are admin-authored but rendered to every anonymous visitor — this
         // allowlist covers ordinary prose formatting plus images uploaded through
-        // POST /admin/news/photos (see below for why "img" is safe to allow: its src is
-        // constrained to that same upload route's output). No tables or scripts/styles, which
-        // the library strips regardless.
+        // POST /admin/news/photos and HTML embeds uploaded through POST /admin/news/embeds
+        // (see below for why "img"/"iframe" are safe to allow: their src is constrained to
+        // those same upload routes' output). No tables or inline scripts/styles, which the
+        // library strips regardless.
         this.sanitizer.AllowedTags.Clear();
-        foreach (var tag in new[] { "p", "br", "strong", "em", "u", "ul", "ol", "li", "a", "h3", "h4", "img" })
+        foreach (var tag in new[] { "p", "br", "strong", "em", "u", "ul", "ol", "li", "a", "h3", "h4", "img", "iframe" })
         {
             this.sanitizer.AllowedTags.Add(tag);
         }
@@ -58,6 +59,28 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
                     element.Remove();
                 }
             }
+            // "iframe" is allowed so an admin can embed a standalone HTML document (e.g. a map)
+            // they've uploaded — the same "restrict src, drop otherwise" rule as img, plus a
+            // sandbox this input can never override: allow-scripts only, deliberately without
+            // allow-same-origin, so the embedded document runs in an opaque origin that cannot
+            // read this site's cookies/localStorage/DOM even if the uploaded HTML itself turns
+            // out to be malicious. Height/width are also forced rather than trusted, since an
+            // attacker-controlled iframe size could otherwise be used to overlay page chrome.
+            else if (element.TagName.Equals("iframe", StringComparison.OrdinalIgnoreCase))
+            {
+                var src = element.GetAttribute("src");
+                if (src is null || !AllowedEmbedSrc().IsMatch(src))
+                {
+                    element.Remove();
+                    return;
+                }
+
+                element.SetAttribute("sandbox", "allow-scripts");
+                element.SetAttribute("loading", "lazy");
+                element.SetAttribute("height", "480");
+                element.SetAttribute("width", "100%");
+                element.RemoveAttribute("style");
+            }
         };
     }
 
@@ -65,4 +88,7 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
 
     [GeneratedRegex(@"^/photos/[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp)$", RegexOptions.IgnoreCase)]
     private static partial Regex AllowedPhotoSrc();
+
+    [GeneratedRegex(@"^/embeds/[A-Za-z0-9_.-]+\.html$", RegexOptions.IgnoreCase)]
+    private static partial Regex AllowedEmbedSrc();
 }

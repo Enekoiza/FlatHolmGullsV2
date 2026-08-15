@@ -154,6 +154,7 @@ app.MapReferenceEndpoints();
 app.MapSightingEndpoints();
 app.MapBirdEndpoints();
 app.MapPhotoEndpoints();
+app.MapEmbedEndpoints();
 app.MapAdminEndpoints();
 app.MapVisitorEndpoints();
 app.MapSubscriptionEndpoints();

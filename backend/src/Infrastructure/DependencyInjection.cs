@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<AdminSeedOptions>(configuration.GetSection(AdminSeedOptions.SectionName));
         services.Configure<PhotoStorageOptions>(configuration.GetSection(PhotoStorageOptions.SectionName));
+        services.Configure<EmbedStorageOptions>(configuration.GetSection(EmbedStorageOptions.SectionName));
 
         var uploadOptions = new PhotoUploadOptions();
         configuration.GetSection(PhotoUploadOptions.SectionName).Bind(uploadOptions);
@@ -94,6 +95,7 @@ public static class DependencyInjection
         services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IPhotoStorage, FileSystemPhotoStorage>();
+        services.AddScoped<IEmbedStorage, FileSystemEmbedStorage>();
         services.AddScoped<IAuditLogger, DatabaseAuditLogger>();
         services.AddSingleton<ISpreadsheetReader, SpreadsheetReader>();
         services.AddSingleton<ISpreadsheetWriter, SpreadsheetWriter>();

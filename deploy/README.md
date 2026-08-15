@@ -32,7 +32,7 @@ Run these once on the server (as root / with sudo).
 1. **Create the app directory** (owned by the deploy/service user `eneko`)
 
    ```bash
-   sudo mkdir -p /opt/flatholmgulls/photos
+   sudo mkdir -p /opt/flatholmgulls/photos /opt/flatholmgulls/embeds
    sudo chown -R "$SSH_USER":"$SSH_USER" /opt/flatholmgulls   # your deploy user
    ```
 

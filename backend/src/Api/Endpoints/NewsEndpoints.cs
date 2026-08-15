@@ -69,6 +69,38 @@ public static class NewsEndpoints
             .WithSummary("Upload a photo to embed in a news item's body; returns its served URL.")
             .Produces<UploadNewsPhotoResult>();
 
+        group.MapPost("/embeds", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                if (!request.HasFormContentType)
+                {
+                    throw new BadRequestException(ErrorCodes.BadRequest, "The request must be multipart/form-data.");
+                }
+
+                var form = await request.ReadFormAsync(ct);
+                var file = form.Files.GetFile("file")
+                    ?? form.Files.FirstOrDefault()
+                    ?? throw new BadRequestException(ErrorCodes.BadRequest, "No file was uploaded.");
+
+                // Checked before buffering (unlike /photos) so an oversized upload is rejected
+                // without first copying the whole thing into memory.
+                if (file.Length > UploadNewsEmbedCommandValidator.MaxSizeBytes)
+                {
+                    throw new BadRequestException(
+                        ErrorCodes.BadRequest,
+                        $"The file must be {UploadNewsEmbedCommandValidator.MaxSizeBytes / (1024 * 1024)} MB or smaller.");
+                }
+
+                using var memory = new MemoryStream((int)file.Length);
+                await file.CopyToAsync(memory, ct);
+
+                var result = await sender.Send(new UploadNewsEmbedCommand(memory.ToArray()), ct);
+                return Results.Ok(result);
+            })
+            .DisableAntiforgery()
+            .WithName("UploadNewsEmbed")
+            .WithSummary("Upload a standalone HTML document to embed in a news item's body; returns its served URL.")
+            .Produces<UploadNewsEmbedResult>();
+
         return app;
     }
 }

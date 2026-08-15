@@ -37,6 +37,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         this.Factory.EmailSender.Sent.Clear();
         this.Factory.EmailQueue.Enqueued.Clear();
         this.Factory.PhotoStorage.Reset();
+        this.Factory.EmbedStorage.Reset();
         this.Factory.Geocoder.Reset();
 
         // /statistics opts into a 10-minute output cache (see StatisticsEndpoints) — without

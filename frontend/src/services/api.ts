@@ -219,9 +219,11 @@ export function photoUrl(photo: PhotoDto): string {
   return `${API_BASE}${photo.url}`;
 }
 
-/** Rewrites a news body's embedded img src="/photos/..." to point at the API origin. */
-export function resolveNewsBodyPhotos(body: string): string {
-  return body.replaceAll('src="/photos/', `src="${API_BASE}/photos/`);
+/** Rewrites a news body's embedded img/iframe src="/photos/..." or "/embeds/..." to the API origin. */
+export function resolveNewsBodyAssets(body: string): string {
+  return body
+    .replaceAll('src="/photos/', `src="${API_BASE}/photos/`)
+    .replaceAll('src="/embeds/', `src="${API_BASE}/embeds/`);
 }
 
 export interface BirdRecordDto {
@@ -815,6 +817,20 @@ export async function uploadNewsPhoto(file: File): Promise<string> {
   const form = new FormData();
   form.append('file', file, file.name);
   const res = await fetch(`${API_BASE}/admin/news/photos`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  const result: { url: string } = await res.json();
+  return result.url;
+}
+
+/** Uploads a standalone HTML document to embed in a news body; returns its relative "/embeds/..." URL. */
+export async function uploadNewsEmbed(file: File): Promise<string> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`${API_BASE}/admin/news/embeds`, {
     method: 'POST',
     headers: authHeaders(),
     body: form,
