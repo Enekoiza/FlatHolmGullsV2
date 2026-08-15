@@ -5,6 +5,7 @@ using Infrastructure.Audit;
 using Infrastructure.Documents;
 using Infrastructure.Email;
 using Infrastructure.Geocoding;
+using Infrastructure.Html;
 using Infrastructure.Identity;
 using Infrastructure.Import;
 using Infrastructure.Persistence;
@@ -97,6 +98,7 @@ public static class DependencyInjection
         services.AddSingleton<ISpreadsheetReader, SpreadsheetReader>();
         services.AddSingleton<ISpreadsheetWriter, SpreadsheetWriter>();
         services.AddSingleton<IBirdPdfGenerator, BirdPdfGenerator>();
+        services.AddSingleton<IHtmlSanitizer, GanssHtmlSanitizer>();
 
         services.Configure<ResendOptions>(configuration.GetSection(ResendOptions.SectionName));
         services.AddSingleton<EmailQueue>();

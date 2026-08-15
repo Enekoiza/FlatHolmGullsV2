@@ -158,6 +158,7 @@ app.MapAdminEndpoints();
 app.MapVisitorEndpoints();
 app.MapSubscriptionEndpoints();
 app.MapStatisticsEndpoints();
+app.MapNewsEndpoints();
 
 app.Run();
 
