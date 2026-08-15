@@ -20,6 +20,7 @@ const UnsubscribeRoute = lazy(() =>
 const StatisticsPage = lazy(() =>
   import('./pages/StatisticsPage').then((m) => ({ default: m.StatisticsPage })),
 );
+const NewsPage = lazy(() => import('./pages/NewsPage').then((m) => ({ default: m.NewsPage })));
 
 function RouteFallback() {
   return <div className="py-16 text-center text-[15px] text-slate">Loading…</div>;
@@ -27,7 +28,12 @@ function RouteFallback() {
 
 function backgroundFor(pathname: string): string {
   if (pathname.startsWith('/tracking')) return '/backgrounds/fondo2.webp';
-  if (pathname.startsWith('/about') || pathname.startsWith('/login') || pathname.startsWith('/statistics'))
+  if (
+    pathname.startsWith('/about') ||
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/statistics') ||
+    pathname.startsWith('/news')
+  )
     return '/backgrounds/fondo3.webp';
   return '/backgrounds/fondo1.webp';
 }
@@ -127,6 +133,7 @@ export function App() {
               <Route path="/tracking" element={<TrackingPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/statistics" element={<StatisticsPage />} />
+              <Route path="/news" element={<NewsPage signedIn={signedIn} />} />
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/unsubscribe/:token" element={<UnsubscribeRoute />} />

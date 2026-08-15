@@ -31,6 +31,8 @@ public interface IApplicationDbContext : IAsyncDisposable
 
     DbSet<EmailPreferenceToken> EmailPreferenceTokens { get; }
 
+    DbSet<NewsItem> News { get; }
+
     ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);

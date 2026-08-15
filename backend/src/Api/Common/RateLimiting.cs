@@ -11,6 +11,7 @@ public static class RateLimiting
     public const string VisitsPolicy = "visits";
     public const string SubscriptionsPolicy = "subscriptions";
     public const string StatisticsPolicy = "statistics";
+    public const string NewsPolicy = "news";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -105,6 +106,19 @@ public static class RateLimiting
             // /statistics is anonymous and runs a handful of GROUP BY aggregate queries per
             // request — capped like the other anonymous routes so a loop can't hammer MySQL.
             options.AddPolicy(StatisticsPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = TimeSpan.FromSeconds(windowSeconds),
+                    QueueLimit = queueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /news is anonymous — capped like the other anonymous routes.
+            options.AddPolicy(NewsPolicy, httpContext =>
             {
                 var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions

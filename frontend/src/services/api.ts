@@ -763,6 +763,48 @@ export async function getStatistics(): Promise<StatisticsResult> {
   return await res.json();
 }
 
+export interface NewsItem {
+  id: number;
+  title: string;
+  // Sanitized server-side before storage — safe to render directly.
+  body: string;
+  createdDisplay: string;
+}
+
+export async function getNews(): Promise<NewsItem[]> {
+  const res = await fetch(`${API_BASE}/news`);
+  if (!res.ok) throw await toApiError(res);
+  return await res.json();
+}
+
+export async function createNews(title: string, body: string): Promise<NewsItem> {
+  const res = await fetch(`${API_BASE}/admin/news`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ title, body }),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function updateNews(id: number, title: string, body: string): Promise<NewsItem> {
+  const res = await fetch(`${API_BASE}/admin/news/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ title, body }),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function deleteNews(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/news/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
 export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;

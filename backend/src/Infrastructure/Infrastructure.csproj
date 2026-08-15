@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="HtmlSanitizer" Version="9.2.995" />
     <!-- Pinned to 9.0.0: see the matching comment in Application.csproj — Pomelo has no EF Core
          10 release yet, and Identity.EntityFrameworkCore below tracks EF Core's major version. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.0" />

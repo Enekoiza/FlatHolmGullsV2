@@ -32,5 +32,7 @@ public static class ErrorCodes
 
     public const string PreferenceTokenNotFound = "preference_token_not_found";
 
+    public const string NewsNotFound = "news_not_found";
+
     public const string Unexpected = "unexpected_error";
 }

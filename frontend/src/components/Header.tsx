@@ -72,6 +72,10 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
               About
             </Link>
 
+            <Link to="/news" className={NAV_OUTLINE}>
+              News
+            </Link>
+
             <Link to="/statistics" className={`${NAV_OUTLINE} inline-flex items-center gap-2`}>
               Statistics
               {statisticsIsNew && <span className={NEW_BADGE}>New</span>}
