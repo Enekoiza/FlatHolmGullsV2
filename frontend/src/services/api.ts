@@ -219,6 +219,11 @@ export function photoUrl(photo: PhotoDto): string {
   return `${API_BASE}${photo.url}`;
 }
 
+/** Rewrites a news body's embedded img src="/photos/..." to point at the API origin. */
+export function resolveNewsBodyPhotos(body: string): string {
+  return body.replaceAll('src="/photos/', `src="${API_BASE}/photos/`);
+}
+
 export interface BirdRecordDto {
   bird: BirdDetailsDto;
   sightings: SightingDto[];
@@ -803,6 +808,20 @@ export async function deleteNews(id: number): Promise<void> {
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
+}
+
+/** Uploads a photo to embed in a news body; returns its relative "/photos/..." URL. */
+export async function uploadNewsPhoto(file: File): Promise<string> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`${API_BASE}/admin/news/photos`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  const result: { url: string } = await res.json();
+  return result.url;
 }
 
 export async function lookupBird(params: {

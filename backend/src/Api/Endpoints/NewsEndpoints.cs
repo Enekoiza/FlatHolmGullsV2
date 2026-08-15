@@ -1,8 +1,10 @@
 namespace Api.Endpoints;
 
+using Application.Common.Exceptions;
 using Application.Features.News;
 using Infrastructure.Identity;
 using MediatR;
+using Shared.Errors;
 
 public static class NewsEndpoints
 {
@@ -42,6 +44,30 @@ public static class NewsEndpoints
             .WithName("DeleteNews")
             .WithSummary("Remove a news item.")
             .Produces(StatusCodes.Status204NoContent);
+
+        group.MapPost("/photos", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+            {
+                if (!request.HasFormContentType)
+                {
+                    throw new BadRequestException(ErrorCodes.BadRequest, "The request must be multipart/form-data.");
+                }
+
+                var form = await request.ReadFormAsync(ct);
+                var file = form.Files.GetFile("file")
+                    ?? form.Files.FirstOrDefault()
+                    ?? throw new BadRequestException(ErrorCodes.BadRequest, "No file was uploaded.");
+
+                using var memory = new MemoryStream();
+                await file.CopyToAsync(memory, ct);
+
+                var result = await sender.Send(
+                    new UploadNewsPhotoCommand(file.FileName, file.ContentType, memory.ToArray()), ct);
+                return Results.Ok(result);
+            })
+            .DisableAntiforgery()
+            .WithName("UploadNewsPhoto")
+            .WithSummary("Upload a photo to embed in a news item's body; returns its served URL.")
+            .Produces<UploadNewsPhotoResult>();
 
         return app;
     }
