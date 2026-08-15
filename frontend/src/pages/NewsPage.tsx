@@ -21,7 +21,11 @@ const BODY_CONTENT =
   '[&_h4]:mb-2 [&_h4]:mt-3 [&_h4]:font-serif [&_h4]:text-[16px] [&_h4]:font-semibold [&_h4]:text-ink ' +
   '[&_a]:text-teal [&_a]:underline [&_strong]:font-semibold ' +
   '[&_img]:my-3 [&_img]:block [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-[10px] ' +
-  '[&_iframe]:my-3 [&_iframe]:block [&_iframe]:max-w-full [&_iframe]:w-full [&_iframe]:rounded-[10px] [&_iframe]:border [&_iframe]:border-line-2';
+  '[&_iframe]:my-3 [&_iframe]:block [&_iframe]:max-w-full [&_iframe]:w-full [&_iframe]:rounded-[10px] [&_iframe]:border [&_iframe]:border-line-2 ' +
+  // Figures own the vertical margin instead of their img/iframe, so the caption sits flush
+  // against its media rather than floating with the same gap on both sides.
+  '[&_figure]:my-3 [&_figure]:mx-0 [&_figure_img]:my-0 [&_figure_iframe]:my-0 ' +
+  '[&_figcaption]:mt-1.5 [&_figcaption]:text-center [&_figcaption]:text-[12.5px] [&_figcaption]:italic [&_figcaption]:text-slate';
 
 type LoadState =
   | { status: 'loading' }
@@ -85,11 +89,13 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     textarea.setSelectionRange(pos, pos);
   }, [formBody]);
 
-  const insertAtCursor = (snippet: string) => {
+  // cursorOffset is a position *within* snippet (defaults to its end) — used to land the
+  // cursor inside a figcaption rather than after the whole inserted block.
+  const insertAtCursor = (snippet: string, cursorOffset: number = snippet.length) => {
     const textarea = textareaRef.current;
     const start = textarea?.selectionStart ?? formBody.length;
     const end = textarea?.selectionEnd ?? formBody.length;
-    pendingCursorRef.current = start + snippet.length;
+    pendingCursorRef.current = start + cursorOffset;
     setFormBody(formBody.slice(0, start) + snippet + formBody.slice(end));
   };
 
@@ -102,7 +108,11 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     setFormError('');
     try {
       const url = await api.uploadNewsPhoto(file);
-      insertAtCursor(`<img src="${url}" alt="">`);
+      // Wrapped in its own blank-line-delimited block so the auto-paragraph formatter (and the
+      // browser's own block-level parsing) never splices it into a surrounding <p>.
+      const before = `\n\n<figure><img src="${url}" alt=""><figcaption>`;
+      const after = '</figcaption></figure>\n\n';
+      insertAtCursor(before + after, before.length);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not upload that photo.');
     } finally {
@@ -119,7 +129,9 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     setFormError('');
     try {
       const url = await api.uploadNewsEmbed(file);
-      insertAtCursor(`<iframe src="${url}"></iframe>`);
+      const before = `\n\n<figure><iframe src="${url}"></iframe><figcaption>`;
+      const after = '</figcaption></figure>\n\n';
+      insertAtCursor(before + after, before.length);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not upload that file.');
     } finally {
@@ -305,7 +317,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
               onChange={(e) => setFormBody(e.target.value)}
               rows={8}
               className={`${INPUT} resize-y font-mono`}
-              placeholder="Plain text with a blank line between paragraphs, or a few basic HTML tags (p, br, strong, em, u, ul, ol, li, a, h3, h4) — anything else is stripped out. Use “Add photo”/“Add map / HTML” to insert at the cursor."
+              placeholder="Plain text with a blank line between paragraphs, or a few basic HTML tags (p, br, strong, em, u, ul, ol, li, a, h3, h4) — anything else is stripped out. Use “Add photo”/“Add map / HTML” to insert at the cursor — the cursor lands in the caption, ready to type."
             />
           </div>
           {formError && <p className="mt-3 text-[13px] text-[#9c3a24]">{formError}</p>}

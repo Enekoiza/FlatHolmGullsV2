@@ -49,6 +49,6 @@ public static partial class NewsBodyFormatter
     [GeneratedRegex(@"\n")]
     private static partial Regex SingleNewLine();
 
-    [GeneratedRegex(@"^<(p|ul|ol|h3|h4|img|iframe)(?:[\s>]|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^<(p|ul|ol|h3|h4|img|iframe|figure)(?:[\s>]|$)", RegexOptions.IgnoreCase)]
     private static partial Regex StartsWithBlockTag();
 }

@@ -1,5 +1,6 @@
 namespace Infrastructure.Html;
 
+using System.Linq;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using Ganss.Xss;
@@ -19,7 +20,7 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
         // those same upload routes' output). No tables or inline scripts/styles, which the
         // library strips regardless.
         this.sanitizer.AllowedTags.Clear();
-        foreach (var tag in new[] { "p", "br", "strong", "em", "u", "ul", "ol", "li", "a", "h3", "h4", "img", "iframe" })
+        foreach (var tag in new[] { "p", "br", "strong", "em", "u", "ul", "ol", "li", "a", "h3", "h4", "img", "iframe", "figure", "figcaption" })
         {
             this.sanitizer.AllowedTags.Add(tag);
         }
@@ -80,6 +81,47 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
                 element.SetAttribute("height", "480");
                 element.SetAttribute("width", "100%");
                 element.RemoveAttribute("style");
+            }
+            // An empty caption (e.g. the admin uploaded a photo but never typed one) would
+            // otherwise leave a visible empty gap from the figcaption's own CSS margin.
+            else if (element.TagName.Equals("figcaption", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(element.TextContent))
+                {
+                    element.Remove();
+                }
+            }
+            // A figure only exists to caption an img/iframe — if that media element never
+            // survives sanitizing (e.g. a hand-written src that fails the img/iframe checks
+            // above), the figure would otherwise be left holding just a caption with nothing to
+            // caption. Checked independently here (matching the same src regexes) rather than
+            // relying on the img/iframe branches above having already run and removed it — this
+            // sanitizer library's traversal order isn't a contract this code should depend on.
+            else if (element.TagName.Equals("figure", StringComparison.OrdinalIgnoreCase))
+            {
+                // Strip empty captions *within this subtree* before deciding whether the figure
+                // has real media, rather than trusting the standalone figcaption branch above to
+                // have already run — this library visits parents before children, so a
+                // hand-written <figcaption><img>...</figcaption> would still have its img present
+                // (making hasPhoto wrongly true) if we didn't clean it up right here. This keeps
+                // both invariants (no empty caption, no medialess figure) enforced together,
+                // regardless of visit order.
+                foreach (var figcaption in element.QuerySelectorAll("figcaption").ToList())
+                {
+                    if (string.IsNullOrWhiteSpace(figcaption.TextContent))
+                    {
+                        figcaption.Remove();
+                    }
+                }
+
+                var hasPhoto = element.QuerySelectorAll("img")
+                    .Any(img => img.GetAttribute("src") is { } src && AllowedPhotoSrc().IsMatch(src));
+                var hasEmbed = element.QuerySelectorAll("iframe")
+                    .Any(iframe => iframe.GetAttribute("src") is { } src && AllowedEmbedSrc().IsMatch(src));
+                if (!hasPhoto && !hasEmbed)
+                {
+                    element.Remove();
+                }
             }
         };
     }

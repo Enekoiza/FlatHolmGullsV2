@@ -387,6 +387,111 @@ public sealed class NewsTests : IntegrationTestBase
         updated!.Body.ShouldBe("<p>First paragraph.</p>\n<p>Second paragraph.</p>");
     }
 
+    [Fact]
+    public async Task Creating_a_news_item_keeps_a_figure_with_a_valid_photo_and_caption()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var uploadForm = new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } };
+        var uploadResponse = await client.PostAsync("/admin/news/photos", uploadForm);
+        var uploaded = await uploadResponse.Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "With caption",
+                $"<figure><img src=\"{uploaded!.Url}\" alt=\"\"><figcaption>A gull at dawn</figcaption></figure>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldContain($"src=\"{uploaded.Url}\"");
+        created.Body.ShouldContain("<figcaption>A gull at dawn</figcaption>");
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_removes_an_empty_figcaption()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var uploadForm = new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } };
+        var uploadResponse = await client.PostAsync("/admin/news/photos", uploadForm);
+        var uploaded = await uploadResponse.Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "No caption typed",
+                $"<figure><img src=\"{uploaded!.Url}\" alt=\"\"><figcaption>   </figcaption></figure>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldNotContain("<figcaption");
+        created.Body.ShouldContain("<figure");
+        created.Body.ShouldContain($"src=\"{uploaded.Url}\"");
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_removes_a_figure_whose_image_points_outside_the_photos_route()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "Attempted hotlink caption",
+                "<p>Before</p><figure><img src=\"https://evil.example/tracker.png\" alt=\"\"><figcaption>Caption</figcaption></figure><p>After</p>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldNotContain("<figure");
+        created.Body.ShouldNotContain("<figcaption");
+        created.Body.ShouldNotContain("evil.example");
+        created.Body.ShouldContain("<p>Before</p>");
+        created.Body.ShouldContain("<p>After</p>");
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_removes_a_figure_whose_only_image_is_nested_inside_an_empty_caption()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        // Malformed hand-written markup: the img sits inside the figcaption rather than beside
+        // it. Since the figcaption is otherwise blank, it gets stripped — and with it, the only
+        // img the figure had, so the figure itself must go too rather than survive empty.
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "Malformed figure",
+                "<p>Before</p><figure><figcaption><img src=\"/photos/20260101000000_abc123.jpg\" alt=\"\"></figcaption></figure><p>After</p>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldNotContain("<figure");
+        created.Body.ShouldNotContain("<figcaption");
+        created.Body.ShouldNotContain("<img");
+        created.Body.ShouldContain("<p>Before</p>");
+        created.Body.ShouldContain("<p>After</p>");
+    }
+
+    [Fact]
+    public async Task Updating_a_news_item_with_a_figure_body_does_not_change_it()
+    {
+        const string body = "<figure><img src=\"/photos/20260101000000_abc123.jpg\" alt=\"\"><figcaption>Caption</figcaption></figure>";
+        var id = 0;
+        await this.SeedAsync(async db =>
+        {
+            var item = new NewsItem { Title = "Original", Body = body, CreatedTs = this.Factory.Clock.UtcNow };
+            db.News.Add(item);
+            await db.SaveChangesAsync();
+            id = item.Id;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var response = await client.PutAsJsonAsync($"/admin/news/{id}", new UpdateNewsRequest("Original", body));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        updated!.Body.ShouldBe(body);
+    }
+
     private static readonly byte[] ValidJpegBytes =
         [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01];
 
