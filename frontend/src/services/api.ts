@@ -805,6 +805,20 @@ export async function deleteNews(id: number): Promise<void> {
   if (!res.ok) throw await authedError(res);
 }
 
+/** Uploads a photo to embed in a news body; returns its relative "/photos/..." URL. */
+export async function uploadNewsPhoto(file: File): Promise<string> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await fetch(`${API_BASE}/admin/news/photos`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) throw await authedError(res);
+  const result: { url: string } = await res.json();
+  return result.url;
+}
+
 export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;

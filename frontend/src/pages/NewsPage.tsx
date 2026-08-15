@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import * as api from '../services/api';
 import type { NewsItem } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
-import { CloseIcon, TrashIcon } from '../components/icons';
+import { CloseIcon, ImageIcon, TrashIcon } from '../components/icons';
 
 const CARD =
   'rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]';
@@ -19,7 +19,8 @@ const BODY_CONTENT =
   '[&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 ' +
   '[&_li]:mb-1 [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:font-serif [&_h3]:text-[19px] [&_h3]:font-semibold [&_h3]:text-ink ' +
   '[&_h4]:mb-2 [&_h4]:mt-3 [&_h4]:font-serif [&_h4]:text-[16px] [&_h4]:font-semibold [&_h4]:text-ink ' +
-  '[&_a]:text-teal [&_a]:underline [&_strong]:font-semibold';
+  '[&_a]:text-teal [&_a]:underline [&_strong]:font-semibold ' +
+  '[&_img]:my-3 [&_img]:block [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-[10px]';
 
 type LoadState =
   | { status: 'loading' }
@@ -40,6 +41,14 @@ export function NewsPage({ signedIn }: NewsPageProps) {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Set right before a body-changing insert; consumed by the effect below once React has
+  // re-rendered the (controlled) textarea with the new value, since the DOM node doesn't have
+  // the inserted text yet at the point insertAtCursor runs.
+  const pendingCursorRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +69,43 @@ export function NewsPage({ signedIn }: NewsPageProps) {
       active = false;
     };
   }, []);
+
+  // Restores the cursor to just after whatever insertAtCursor last inserted, once the
+  // controlled textarea has actually re-rendered with the new body.
+  useEffect(() => {
+    if (pendingCursorRef.current === null) return;
+    const pos = pendingCursorRef.current;
+    pendingCursorRef.current = null;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(pos, pos);
+  }, [formBody]);
+
+  const insertAtCursor = (snippet: string) => {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? formBody.length;
+    const end = textarea?.selectionEnd ?? formBody.length;
+    pendingCursorRef.current = start + snippet.length;
+    setFormBody(formBody.slice(0, start) + snippet + formBody.slice(end));
+  };
+
+  const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = ''; // lets the same file be picked again later
+    if (!file) return;
+
+    setUploadingPhoto(true);
+    setFormError('');
+    try {
+      const url = await api.uploadNewsPhoto(file);
+      insertAtCursor(`<img src="${url}" alt="">`);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not upload that photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const startCreate = () => {
     setCreating(true);
@@ -192,13 +238,34 @@ export function NewsPage({ signedIn }: NewsPageProps) {
             />
           </div>
           <div className="mt-4">
-            <label className={LABEL}>Body</label>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <label className={LABEL}>Body</label>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingPhoto}
+                className="flex-none cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink hover:bg-cream-3 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <ImageIcon width={14} height={14} />
+                  {uploadingPhoto ? 'Uploading…' : 'Add photo'}
+                </span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoSelected}
+                className="hidden"
+              />
+            </div>
             <textarea
+              ref={textareaRef}
               value={formBody}
               onChange={(e) => setFormBody(e.target.value)}
               rows={8}
               className={`${INPUT} resize-y font-mono`}
-              placeholder="Plain text, or a few basic HTML tags (p, br, strong, em, u, ul, ol, li, a, h3, h4) — anything else is stripped out."
+              placeholder="Plain text, or a few basic HTML tags (p, br, strong, em, u, ul, ol, li, a, h3, h4) — anything else is stripped out. Use “Add photo” to insert an image at the cursor."
             />
           </div>
           {formError && <p className="mt-3 text-[13px] text-[#9c3a24]">{formError}</p>}

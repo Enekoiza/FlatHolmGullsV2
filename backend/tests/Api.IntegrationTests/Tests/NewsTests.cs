@@ -188,4 +188,92 @@ public sealed class NewsTests : IntegrationTestBase
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task Uploading_a_photo_without_a_token_returns_401()
+    {
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } };
+
+        var response = await client.PostAsync("/admin/news/photos", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Uploading_a_photo_returns_a_url_under_photos()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var form = new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } };
+
+        var response = await client.PostAsync("/admin/news/photos", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+        result!.Url.ShouldStartWith("/photos/");
+
+        // The URL is immediately servable — proves the photo actually landed in storage, not
+        // just that the endpoint returned a plausible-looking string.
+        var photoResponse = await client.GetAsync(result.Url);
+        photoResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Uploading_a_file_that_is_not_a_real_image_returns_400()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var notAnImage = new ByteArrayContent("this is not an image"u8.ToArray());
+        notAnImage.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        var form = new MultipartFormDataContent { { notAnImage, "file", "fake.jpg" } };
+
+        var response = await client.PostAsync("/admin/news/photos", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_keeps_an_img_pointing_at_an_uploaded_photo()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var uploadForm = new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } };
+        var uploadResponse = await client.PostAsync("/admin/news/photos", uploadForm);
+        var uploaded = await uploadResponse.Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest("With photo", $"<p>Look</p><img src=\"{uploaded!.Url}\" alt=\"A gull\">"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldContain($"src=\"{uploaded.Url}\"");
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_strips_an_img_pointing_outside_the_photos_route()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "Attempted hotlink",
+                "<p>Before</p><img src=\"https://evil.example/tracker.png\" alt=\"x\"><p>After</p>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldNotContain("<img");
+        created.Body.ShouldNotContain("evil.example");
+        created.Body.ShouldContain("<p>Before</p>");
+        created.Body.ShouldContain("<p>After</p>");
+    }
+
+    private static readonly byte[] ValidJpegBytes =
+        [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01];
+
+    private static ByteArrayContent JpegContent()
+    {
+        var content = new ByteArrayContent(ValidJpegBytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+        return content;
+    }
 }
