@@ -99,6 +99,21 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
             // sanitizer library's traversal order isn't a contract this code should depend on.
             else if (element.TagName.Equals("figure", StringComparison.OrdinalIgnoreCase))
             {
+                // Strip empty captions *within this subtree* before deciding whether the figure
+                // has real media, rather than trusting the standalone figcaption branch above to
+                // have already run — this library visits parents before children, so a
+                // hand-written <figcaption><img>...</figcaption> would still have its img present
+                // (making hasPhoto wrongly true) if we didn't clean it up right here. This keeps
+                // both invariants (no empty caption, no medialess figure) enforced together,
+                // regardless of visit order.
+                foreach (var figcaption in element.QuerySelectorAll("figcaption").ToList())
+                {
+                    if (string.IsNullOrWhiteSpace(figcaption.TextContent))
+                    {
+                        figcaption.Remove();
+                    }
+                }
+
                 var hasPhoto = element.QuerySelectorAll("img")
                     .Any(img => img.GetAttribute("src") is { } src && AllowedPhotoSrc().IsMatch(src));
                 var hasEmbed = element.QuerySelectorAll("iframe")

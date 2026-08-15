@@ -449,6 +449,29 @@ public sealed class NewsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Creating_a_news_item_removes_a_figure_whose_only_image_is_nested_inside_an_empty_caption()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        // Malformed hand-written markup: the img sits inside the figcaption rather than beside
+        // it. Since the figcaption is otherwise blank, it gets stripped — and with it, the only
+        // img the figure had, so the figure itself must go too rather than survive empty.
+        var response = await client.PostAsJsonAsync(
+            "/admin/news",
+            new CreateNewsRequest(
+                "Malformed figure",
+                "<p>Before</p><figure><figcaption><img src=\"/photos/20260101000000_abc123.jpg\" alt=\"\"></figcaption></figure><p>After</p>"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<NewsItemDto>();
+        created!.Body.ShouldNotContain("<figure");
+        created.Body.ShouldNotContain("<figcaption");
+        created.Body.ShouldNotContain("<img");
+        created.Body.ShouldContain("<p>Before</p>");
+        created.Body.ShouldContain("<p>After</p>");
+    }
+
+    [Fact]
     public async Task Updating_a_news_item_with_a_figure_body_does_not_change_it()
     {
         const string body = "<figure><img src=\"/photos/20260101000000_abc123.jpg\" alt=\"\"><figcaption>Caption</figcaption></figure>";
