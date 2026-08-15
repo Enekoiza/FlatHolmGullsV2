@@ -197,7 +197,8 @@ export interface SightingDto {
   spotId: number;
   sightedDateUtc: string;
   sightedDateDisplay: string;
-  submissionDateUtc: string;
+  // Nullable in the backend (Spotlog.SubmissionTs) — legacy rows predate this column.
+  submissionDateUtc: string | null;
   latitude: number;
   longitude: number;
   status: string;

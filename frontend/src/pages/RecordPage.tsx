@@ -166,7 +166,14 @@ export function RecordPage({
 
     setProcessingPhotos(true);
     try {
-      const compressed = await Promise.all(accepted.map((f) => compressImage(f)));
+      // Sequential rather than Promise.all: each compressImage call decodes a full-resolution
+      // camera photo (12-48MP) via createImageBitmap + canvas — running up to MAX_PHOTOS of
+      // those at once risks a memory/CPU spike on exactly the kind of device (a phone, in the
+      // field) this form targets.
+      const compressed: File[] = [];
+      for (const f of accepted) {
+        compressed.push(await compressImage(f));
+      }
       setPhotos((prev) => [...prev, ...compressed.map((file) => ({ id: nextPhotoId.current++, file }))]);
     } finally {
       setProcessingPhotos(false);

@@ -47,12 +47,27 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
         var birdByRing = birds.ToDictionary(b => b.MetalRing, StringComparer.OrdinalIgnoreCase);
 
         // Every historical sighting of a qualifying bird, not just the ones inside the window —
-        // once a ring has any activity since the cutoff, its full history is exported.
+        // once a ring has any activity since the cutoff, its full history is exported. Projected
+        // to only the columns this export actually uses (SpotId/SubmissionTs/GridRef aren't
+        // among them) rather than materializing full Spotlog entities, which at tens of
+        // thousands of rows otherwise pulls several unused columns over the wire for nothing.
         var spotlogs = await this.dbContext.Spotlogs.AsNoTracking()
             .Where(s => s.MetalRing != null && relevantMetalRings.Contains(s.MetalRing))
+            .Select(s => new
+            {
+                MetalRing = s.MetalRing!,
+                s.Ts,
+                s.PlaceName,
+                s.Latitude,
+                s.Longitude,
+                s.Age,
+                s.IsAlive,
+                s.Email,
+                s.Notes,
+            })
             .ToListAsync(cancellationToken);
         var spotsByRing = spotlogs
-            .GroupBy(s => s.MetalRing!, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(s => s.MetalRing, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.OrderBy(s => s.Ts).ToList(), StringComparer.OrdinalIgnoreCase);
 
         var rows = new List<IReadOnlyList<string>>();

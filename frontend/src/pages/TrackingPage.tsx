@@ -25,6 +25,7 @@ export function TrackingPage() {
   const [candidates, setCandidates] = useState<BirdRecordDto[] | null>(null);
 
   const pick = (next: Mode) => {
+    if (next === mode) return; // avoid discarding what's typed on a redundant click
     setMode(next);
     setValue('');
     setError('');

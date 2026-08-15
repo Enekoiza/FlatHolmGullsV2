@@ -5,7 +5,7 @@ using ClosedXML.Excel;
 
 public sealed class SpreadsheetWriter : ISpreadsheetWriter
 {
-    public byte[] WriteXlsx(
+    public Stream WriteXlsx(
         IReadOnlyList<string> headers,
         IReadOnlyList<IReadOnlyList<string>> rows,
         string sheetName)
@@ -36,8 +36,11 @@ public sealed class SpreadsheetWriter : ISpreadsheetWriter
         // columns are still readable.
         worksheet.Columns().AdjustToContents(1, 1);
 
-        using var stream = new MemoryStream();
+        // Not disposed here — ownership passes to the caller (Results.File disposes it once the
+        // response has been sent). Rewound so the caller reads from the start.
+        var stream = new MemoryStream();
         workbook.SaveAs(stream);
-        return stream.ToArray();
+        stream.Position = 0;
+        return stream;
     }
 }
