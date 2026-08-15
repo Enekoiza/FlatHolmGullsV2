@@ -6,6 +6,7 @@ using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
 using Application.Features.Statistics;
 using Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using Xunit;
 
@@ -52,16 +53,24 @@ public sealed class StatisticsTests : IntegrationTestBase
     [Fact]
     public async Task Sightings_by_year_excludes_the_legacy_zero_date_sentinel()
     {
-        // ConvertZeroDateTime (Infrastructure.DependencyInjection) round-trips a legacy MySQL
-        // "0000-00-00" spotlog.Ts as DateTime.MinValue rather than throwing. Left ungrouped, it
-        // produces a spurious "year 1" bar at the start of the chart.
+        // The real legacy sentinel is the literal MySQL "0000-00-00" datetime, which is only
+        // converted to DateTime.MinValue when EF *materializes* a row — a Where clause is
+        // translated to SQL and evaluated against the raw '0000-00-00' value, so seeding via EF
+        // (which would store '0001-01-01') would not actually exercise the filter this test is
+        // meant to prove. Insert the true sentinel with raw SQL instead, mirroring
+        // BirdLookupTests.Lookup_for_a_bird_with_a_legacy_zero_date_sighting_returns_200_with_an_unknown_date.
         await this.SeedAsync(async db =>
         {
             db.Birds.Add(SeedData.Bird());
             await db.SaveChangesAsync();
 
-            db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: DateTime.MinValue));
             db.Spotlogs.Add(SeedData.Sighting("GJ1234", ts: new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc)));
+            await db.SaveChangesAsync();
+
+            await db.Database.ExecuteSqlRawAsync(
+                "SET SESSION sql_mode=''; " +
+                "INSERT INTO spotlog (Ts, SubmissionTs, Longitude, Latitude, IsAlive, MetalRing, PlaceName) " +
+                "VALUES ('0000-00-00 00:00:00', '0000-00-00 00:00:00', -3.13, 51.38, 1, 'GJ1234', 'Flat Holm');");
         });
 
         var client = this.CreateClient();
@@ -216,14 +225,17 @@ public sealed class StatisticsTests : IntegrationTestBase
     [Fact]
     public async Task Oldest_living_birds_excludes_a_bird_with_the_legacy_zero_date_sentinel_as_its_ringing_date()
     {
-        // ConvertZeroDateTime round-trips a legacy "0000-00-00" birdbto.Ts as DateTime.MinValue
-        // rather than throwing — that passes a bare `!= null` check, so without also excluding
-        // the sentinel this bird would show a multi-thousand-year span and always top the chart.
+        // The real legacy sentinel is the literal MySQL "0000-00-00" datetime, which is only
+        // converted to DateTime.MinValue when EF *materializes* a row — a Where clause is
+        // translated to SQL and evaluated against the raw '0000-00-00' value, so seeding via EF
+        // (which would store '0001-01-01') would not actually exercise the filter this test is
+        // meant to prove. Insert the true sentinel with raw SQL instead.
         await this.SeedAsync(async db =>
         {
-            var zeroDated = SeedData.Bird(metalRing: "GJ0401", colourRingCode: "Z1", alive: true);
-            zeroDated.Ts = DateTime.MinValue;
-            db.Birds.Add(zeroDated);
+            await db.Database.ExecuteSqlRawAsync(
+                "SET SESSION sql_mode=''; " +
+                "INSERT INTO birdbto (MetalRing, Alive, ColourRingCode, ColourRingColour, Ts) " +
+                "VALUES ('GJ0401', 1, 'Z1', 'White', '0000-00-00 00:00:00');");
             db.Birds.Add(SeedData.Bird(metalRing: "GJ0402", colourRingCode: "Z2", ts: new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc), alive: true));
             await db.SaveChangesAsync();
 

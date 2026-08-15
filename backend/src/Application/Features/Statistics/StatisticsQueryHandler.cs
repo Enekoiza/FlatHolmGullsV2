@@ -9,6 +9,15 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
     private const int TopCountryCount = 10;
     private const int OldestBirdCount = 10;
 
+    // A legacy MySQL "0000-00-00" datetime is only converted to DateTime.MinValue by
+    // ConvertZeroDateTime when EF Core *materializes* the row into a DateTime — a Where clause
+    // is translated to SQL and evaluated by MySQL itself, which still holds the literal
+    // '0000-00-00' and does NOT consider it equal to '0001-01-01' (DateTime.MinValue's SQL
+    // form). A `!= DateTime.MinValue` filter therefore never excludes the real legacy rows this
+    // is meant to catch — only a floor comparison does, since '0000-00-00' sorts before any
+    // real date under either representation.
+    private static readonly DateTime ZeroDateFloor = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     private readonly IApplicationDbContext dbContext;
 
     public StatisticsQueryHandler(IApplicationDbContext dbContext)
@@ -22,12 +31,10 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
         // inside a GroupBy projection — project to an anonymous type first, then map to the
         // DTO in memory.
         //
-        // ConvertZeroDateTime (Infrastructure.DependencyInjection) round-trips a legacy MySQL
-        // "0000-00-00" datetime as DateTime.MinValue rather than throwing (see
-        // Shared.Formatting.BritishCulture's IsZeroDateSentinel) — left in, it would group into
-        // a spurious "year 1" bar.
+        // See ZeroDateFloor: excludes the real "0000-00-00" legacy rows, which would otherwise
+        // group into a spurious "year 0" bar (YEAR('0000-00-00') = 0 in MySQL).
         var yearCounts = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => s.Ts != DateTime.MinValue)
+            .Where(s => s.Ts >= ZeroDateFloor)
             .GroupBy(s => s.Ts.Year)
             .Select(g => new { Year = g.Key, Count = g.Count() })
             .OrderBy(y => y.Year)
@@ -73,14 +80,13 @@ public sealed class StatisticsQueryHandler : IRequestHandler<StatisticsQuery, St
         // ColourRingColour set to "" rather than NULL, and a code without a colour isn't
         // identifiable as a colour ring at all — a plain `!= null` check let those through with
         // an incomplete label and a broken /bird/ link.
-        // b.Ts != DateTime.MinValue excludes the ConvertZeroDateTime sentinel for a legacy
-        // "0000-00-00" ringing date (see the comment on the sightingsByYear query above) — left
-        // in, it reads as "ringed in year 1", giving that bird a multi-thousand-year lifespan
-        // that would always top this chart.
+        // See ZeroDateFloor: excludes a legacy "0000-00-00" ringing date, which would otherwise
+        // read as "ringed in year 1" and give that bird a multi-thousand-year lifespan that
+        // always tops this chart.
         var candidates = await this.dbContext.Birds.AsNoTracking()
             .Where(b => b.Alive
                 && b.Ts != null
-                && b.Ts != DateTime.MinValue
+                && b.Ts >= ZeroDateFloor
                 && b.ColourRingCode != null
                 && b.ColourRingCode.Trim() != ""
                 && b.ColourRingColour != null
