@@ -31,6 +31,8 @@ public sealed class UpdateSpotlogCommandValidator : AbstractValidator<UpdateSpot
         RuleFor(x => x.SubmissionTs)
             .Must(date => date!.Value <= clock.UtcNow.AddDays(1))
             .WithMessage("The submission date cannot be in the future.")
+            .Must(date => date!.Value >= MinimumValidDate)
+            .WithMessage("The submission date is not valid.")
             .When(x => x.SubmissionTs is not null);
     }
 }

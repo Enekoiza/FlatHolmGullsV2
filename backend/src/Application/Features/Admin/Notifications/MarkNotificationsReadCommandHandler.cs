@@ -56,10 +56,39 @@ public sealed class MarkNotificationsReadCommandHandler : IRequestHandler<MarkNo
             // prevent. Either way the notification ends up marked read, so this isn't an error.
             // The failed Added entries must be detached, or AuditBehaviour's later
             // SaveChangesAsync on this same scoped DbContext re-attempts (and re-fails on) them.
-            foreach (var entry in this.dbContext.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+            this.DetachAddedEntries();
+
+            // Only one row in the batch typically collides — with an overlapping "mark all"
+            // from two requests, the vast majority of ids are NOT the ones that raced. Retrying
+            // one row at a time (instead of giving up on the whole batch) means those
+            // non-conflicting ids still get marked here rather than staying pending until the
+            // admin's next click.
+            foreach (var id in ids)
             {
-                entry.State = EntityState.Detached;
+                this.dbContext.NotificationReads.Add(new NotificationRead
+                {
+                    NotificationId = id,
+                    UserId = request.UserId,
+                    ReadTs = now,
+                });
+
+                try
+                {
+                    await this.dbContext.SaveChangesAsync(cancellationToken);
+                }
+                catch (DbUpdateException)
+                {
+                    this.DetachAddedEntries();
+                }
             }
+        }
+    }
+
+    private void DetachAddedEntries()
+    {
+        foreach (var entry in this.dbContext.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToList())
+        {
+            entry.State = EntityState.Detached;
         }
     }
 }

@@ -7,6 +7,10 @@ const POLL_MS = 60_000;
 
 export function NotificationBell() {
   const [items, setItems] = useState<Notification[]>([]);
+  // The server caps the visible list at 200 but always reports the true unread count (see
+  // NotificationsQueryHandler) — the badge must show that real total, not items.length, or an
+  // admin with a large backlog sees a number smaller than what's actually pending.
+  const [total, setTotal] = useState(0);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -19,7 +23,9 @@ export function NotificationBell() {
     try {
       const res = await api.getNotifications();
       const pending = pendingReadIdsRef.current;
-      setItems(pending.size === 0 ? res.notifications : res.notifications.filter((n) => !pending.has(n.id)));
+      const visible = pending.size === 0 ? res.notifications : res.notifications.filter((n) => !pending.has(n.id));
+      setItems(visible);
+      setTotal(Math.max(res.total - pending.size, visible.length));
     } catch {
       // A failed poll is not worth interrupting the admin for; the next one may work.
     }
@@ -63,6 +69,7 @@ export function NotificationBell() {
       removed = current.filter((n) => ids.includes(n.id));
       return current.filter((n) => !ids.includes(n.id));
     });
+    setTotal((t) => Math.max(t - ids.length, 0));
     try {
       await api.markNotificationsRead(ids);
       setBusy(false);
@@ -77,27 +84,46 @@ export function NotificationBell() {
       // Restore in id-descending order (matching the server's newest-first ordering) rather
       // than appending at the end, so a failed mark-read doesn't reshuffle the list.
       setItems((current) => [...current, ...removed].sort((a, b) => b.id - a.id));
+      setTotal((t) => t + removed.length);
       setBusy(false);
       return false;
     }
   };
 
   const markAll = async () => {
-    const succeeded = await markRead(items.map((n) => n.id));
-    if (succeeded) setOpen(false);
+    // An empty ids array means "mark every pending notification for this admin" server-side
+    // (see MarkNotificationsReadCommandHandler) — not just the visible, 200-capped list — so a
+    // backlog larger than the cap is fully cleared, not just its first page.
+    const previousItems = items;
+    const previousTotal = total;
+    const visibleIds = items.map((n) => n.id);
+    setBusy(true);
+    visibleIds.forEach((id) => pendingReadIdsRef.current.add(id));
+    setItems([]);
+    setTotal(0);
+    try {
+      await api.markNotificationsRead([]);
+      setBusy(false);
+      setOpen(false);
+    } catch {
+      visibleIds.forEach((id) => pendingReadIdsRef.current.delete(id));
+      setItems(previousItems);
+      setTotal(previousTotal);
+      setBusy(false);
+    }
   };
 
   return (
     <div ref={panelRef} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        aria-label={`Notifications${items.length ? ` (${items.length} unread)` : ''}`}
+        aria-label={`Notifications${total ? ` (${total} unread)` : ''}`}
         className="relative flex cursor-pointer items-center rounded-[9px] border border-white/20 px-[13px] py-[9px] text-[#cfe0e0]"
       >
         <BellIcon />
-        {items.length > 0 && (
+        {total > 0 && (
           <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-rust px-1 text-center text-[10.5px] font-bold leading-[18px] text-white">
-            {items.length}
+            {total}
           </span>
         )}
       </button>

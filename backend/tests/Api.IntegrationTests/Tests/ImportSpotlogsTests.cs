@@ -265,6 +265,59 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Importing_a_row_with_a_sighting_date_before_1900_is_skipped()
+    {
+        // A typo'd date (e.g. a transposed year) must not be silently imported — it would
+        // corrupt the "most recent by Ts" ordering the reconciler relies on for this ring.
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS112", colourRingCode: "S12", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S12,White,10/01/0200,51.38,-3.13,Alive,,,typo year
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(0);
+        result.Skipped.ShouldBe(1);
+        result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("date", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Importing_a_row_with_an_email_over_255_characters_imports_the_row_without_it()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS113", colourRingCode: "S13", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        var longEmail = new string('a', 250) + "@x.com";
+        var csv = $"""
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S13,White,10/01/2026,51.38,-3.13,Alive,{longEmail},,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(1);
+        result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("Email", StringComparison.Ordinal));
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var spotlog = await dbContext.Spotlogs.AsNoTracking().SingleAsync(s => s.MetalRing == "GJS113");
+        spotlog.Email.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Importing_rows_that_share_a_coordinate_only_geocodes_it_once()
     {
         await this.SeedAsync(db =>

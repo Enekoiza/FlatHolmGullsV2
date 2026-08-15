@@ -888,6 +888,7 @@ function Import() {
 
       {mode === 'gulls' ? (
         <ImportFlow
+          key="gulls"
           kind="gulls"
           description="Upload a file of ringed gulls to add to the ringing register."
           fileHint="Choose a .xlsx or .csv file"
@@ -898,6 +899,7 @@ function Import() {
         />
       ) : (
         <ImportFlow
+          key="spotlogs"
           kind="spotlogs"
           description="Upload a file of sightings — each row is matched to a gull by its colour ring."
           fileHint="Choose a .xlsx or .csv file"
@@ -982,6 +984,12 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
       });
       const r = await commit(file, cleaned);
       setResult(r);
+      // Clear the preview/mapping/file so the "Import N rows" button and its now-stale preview
+      // disappear once the import has actually happened — otherwise a second click re-submits
+      // the same file and duplicates every row (the backend doesn't dedupe already-imported rows).
+      setPreview(null);
+      setMapping({});
+      setFile(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The import failed.');
     } finally {
@@ -1267,14 +1275,31 @@ function preserveTimeOfDay(originalIso: string | null, editedDateOnly: string): 
   return originalIso && originalIso.slice(0, 10) === editedDateOnly ? originalIso : editedDateOnly;
 }
 
-function toSpotlogPayload(original: AdminSpotlog, form: SpotlogEditForm): api.UpdateAdminSpotlogPayload {
+// `Number('')` is 0 and `Number('51,3')` (a decimal comma, the default on Spanish keyboards) is
+// NaN — neither should ever reach the API silently: a NaN latitude/longitude serializes to
+// `null` in JSON and would blank out the coordinate without any error shown, and for the
+// spotlog form (where the field is required, not nullable) it becomes a cryptic 400. `null`
+// return means "blank" (valid for an optional field); `undefined` means "not a valid number".
+function parseCoordinate(value: string): number | null | undefined {
+  const trimmed = value.trim();
+  if (trimmed === '') return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function toSpotlogPayload(
+  original: AdminSpotlog,
+  form: SpotlogEditForm,
+  latitude: number,
+  longitude: number,
+): api.UpdateAdminSpotlogPayload {
   return {
     ts: preserveTimeOfDay(original.ts, form.ts),
     submissionTs: form.submissionTs.trim() === ''
       ? null
       : preserveTimeOfDay(original.submissionTs, form.submissionTs),
-    latitude: Number(form.latitude),
-    longitude: Number(form.longitude),
+    latitude,
+    longitude,
     email: blankOrNull(form.email),
     gridRef: blankOrNull(form.gridRef),
     placeName: blankOrNull(form.placeName),
@@ -1404,11 +1429,32 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const performSave = async () => {
     if (!selected || !form) return;
-    setSaving(true);
     setSaveError('');
     setSpotlogsError('');
     setSaved(false);
     setConfirmingRingCodeChange(false);
+
+    const birdLatitude = parseCoordinate(form.latitude);
+    const birdLongitude = parseCoordinate(form.longitude);
+    if (birdLatitude === undefined || birdLongitude === undefined) {
+      setSaveError('Latitude and longitude must be valid numbers, or left blank.');
+      return;
+    }
+
+    const dirtyRows = (spotlogs ?? []).filter((s) => isSpotlogDirty(s, spotlogForms[s.spotId]));
+    const dirtyCoordinates = new Map<number, { latitude: number; longitude: number }>();
+    for (const row of dirtyRows) {
+      const rowForm = spotlogForms[row.spotId];
+      const latitude = parseCoordinate(rowForm.latitude);
+      const longitude = parseCoordinate(rowForm.longitude);
+      if (latitude === undefined || longitude === undefined || latitude === null || longitude === null) {
+        setSpotlogsError('Every sighting needs a valid latitude and longitude before saving.');
+        return;
+      }
+      dirtyCoordinates.set(row.spotId, { latitude, longitude });
+    }
+
+    setSaving(true);
     try {
       const updated = await api.updateAdminBird(selected.metalRing, {
         sex: blankOrNull(form.sex),
@@ -1418,11 +1464,11 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         colourRingPosition: blankOrNull(form.colourRingPosition),
         colourRingCode: blankOrNull(form.colourRingCode),
         colourRingColour: blankOrNull(form.colourRingColour),
-        latitude: form.latitude.trim() === '' ? null : Number(form.latitude),
-        longitude: form.longitude.trim() === '' ? null : Number(form.longitude),
+        latitude: birdLatitude,
+        longitude: birdLongitude,
         gridRef: blankOrNull(form.gridRef),
         placeName: blankOrNull(form.placeName),
-        ringedDateUtc: form.ringedDate.trim() === '' ? null : form.ringedDate,
+        ringedDateUtc: form.ringedDate.trim() === '' ? null : preserveTimeOfDay(selected.ringedDateUtc, form.ringedDate),
       });
       setSelected(updated);
       setForm(toEditForm(updated));
@@ -1430,10 +1476,15 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       // stale values for the row just saved.
       setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
 
-      const dirtyRows = (spotlogs ?? []).filter((s) => isSpotlogDirty(s, spotlogForms[s.spotId]));
       if (dirtyRows.length > 0) {
         const savedRows = await Promise.all(
-          dirtyRows.map((row) => api.updateAdminSpotlog(row.spotId, toSpotlogPayload(row, spotlogForms[row.spotId]))),
+          dirtyRows.map((row) => {
+            const coords = dirtyCoordinates.get(row.spotId)!;
+            return api.updateAdminSpotlog(
+              row.spotId,
+              toSpotlogPayload(row, spotlogForms[row.spotId], coords.latitude, coords.longitude),
+            );
+          }),
         );
         setSpotlogs((current) =>
           (current ?? []).map((s) => savedRows.find((r) => r.spotId === s.spotId) ?? s));

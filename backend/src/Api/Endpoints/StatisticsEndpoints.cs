@@ -19,7 +19,14 @@ public static class StatisticsEndpoints
             // full-table aggregate queries for identical output. Tagged so integration tests can
             // evict it between runs (see IntegrationTestBase) — this endpoint's response would
             // otherwise leak across tests that seed different data within the same cache window.
-            .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10)).Tag(StatisticsOutputCacheTag))
+            //
+            // VaryByHeader("Origin") matters because UseCors runs before UseOutputCache
+            // (Program.cs), so a cache MISS stores the response with that request's
+            // Access-Control-Allow-Origin header already baked in. Cors:AllowedOrigins lists
+            // more than one origin in production (apex + www) — without varying by Origin, a
+            // cache HIT for origin B would replay origin A's ACAO header and break CORS for B
+            // until the entry expires.
+            .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10)).Tag(StatisticsOutputCacheTag).SetVaryByHeader("Origin"))
             .WithTags("Statistics")
             .WithName("GetStatistics")
             .WithSummary("Aggregate public statistics: sightings by year, visitor countries, and the oldest living gulls.")

@@ -13,6 +13,23 @@ using ColourRingCode = Shared.Formatting.ColourRingCode;
 public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlogsCommand, ImportSpotlogsResponse>
 {
     private const int AgeMaxLength = 50;
+    private const int EmailMaxLength = 255;
+    private const int ObserverNameMaxLength = 255;
+
+    // Well before any real ringing/sighting could exist, but excludes both a typo'd date (e.g.
+    // a transposed "0200" for "2020") and the ConvertZeroDateTime sentinel — either would
+    // corrupt the "most recent by Ts" ordering the reconciler and SubmitSighting rely on for
+    // that ring going forward, exactly the failure UpdateSpotlogCommandValidator now also guards
+    // against on the admin edit path.
+    private static readonly DateTime MinimumValidDate = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    // A historical import can plausibly have hundreds of distinct coordinates; geocoding is a
+    // billed, ~150-300ms HTTP call per unique point (deduplicated below), so this bounds a
+    // single import request to roughly a minute of geocoding rather than risking a multi-minute
+    // call chain that a client/proxy times out mid-import. Rows past the cap simply import with
+    // no PlaceName — LookupBirdQueryHandler's lazy backfill fills it in the next time someone
+    // views that bird publicly.
+    private const int MaxGeocodingCallsPerImport = 200;
 
     private static readonly string[] DateFormats =
     [
@@ -83,6 +100,20 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         // for an admin bulk-import tool that this is cheaper than N round-trips.
         var allBirds = await this.dbContext.Birds.AsNoTracking().ToListAsync(cancellationToken);
 
+        // Precomputed once so ResolveBird is an O(1) lookup per row instead of an O(birds) scan
+        // per row (which made a large import — thousands of rows against thousands of birds —
+        // dominated by CPU-bound string comparisons rather than I/O). Keys are upper-invariant
+        // on both sides (here and in ResolveBird) so the dictionary's default (ordinal) equality
+        // reproduces the case-insensitive match the per-row scan used to do directly. Grouped by
+        // the bird's own (code, colour) pair with the tie-break already applied per group,
+        // matching the original per-row OrderByDescending(Ts).ThenByDescending(MetalRing).First().
+        var birdsByCodeAndColour = allBirds
+            .Where(b => b.ColourRingCode is not null && b.ColourRingColour is not null)
+            .GroupBy(b => (Code: b.ColourRingCode!.ToUpperInvariant(), Colour: b.ColourRingColour!.ToUpperInvariant()))
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(b => b.Ts).ThenByDescending(b => b.MetalRing).First());
+
         var errors = new List<ImportRowError>();
         var toAdd = new List<Spotlog>();
         var observerNames = new List<(string Email, string Name)>();
@@ -93,6 +124,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         // is a billed, ~150-300ms HTTP call per unique point, and a large import that geocoded
         // every row individually could take minutes and risk a client/proxy timeout.
         var placeNameByCoordinate = new Dictionary<(decimal Latitude, decimal Longitude), string?>();
+        var geocodingCallsRemaining = MaxGeocodingCallsPerImport;
 
         foreach (var row in data.Rows)
         {
@@ -107,7 +139,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                 continue;
             }
 
-            var bird = ResolveBird(allBirds, colourRingCode, ringColour);
+            var bird = ResolveBird(birdsByCodeAndColour, colourRingCode, ringColour);
             if (bird is null)
             {
                 errors.Add(new ImportRowError(rowNumber, $"No gull found matching colour ring '{ringColour} {colourRingCode}'."));
@@ -119,6 +151,12 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
             if (ts is null)
             {
                 errors.Add(new ImportRowError(rowNumber, $"Could not parse sighting date '{rawTs}'."));
+                continue;
+            }
+
+            if (ts.Value < MinimumValidDate || ts.Value > this.clock.UtcNow.AddDays(1))
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Sighting date '{rawTs}' is out of the valid range."));
                 continue;
             }
 
@@ -154,12 +192,29 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
             var coordinate = (latitude.Value, longitude.Value);
             if (!placeNameByCoordinate.TryGetValue(coordinate, out var placeName))
             {
-                placeName = await this.geocoder.GetPlaceNameAsync(latitude.Value, longitude.Value, cancellationToken);
+                if (geocodingCallsRemaining > 0)
+                {
+                    geocodingCallsRemaining--;
+                    placeName = await this.geocoder.GetPlaceNameAsync(latitude.Value, longitude.Value, cancellationToken);
+                }
+
                 placeNameByCoordinate[coordinate] = placeName;
             }
 
             var email = emailIndex is null ? null : NullIfBlank(Value(values, emailIndex));
+            if (email is not null && email.Length > EmailMaxLength)
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Email '{email}' is longer than {EmailMaxLength} characters; it was left blank."));
+                email = null;
+            }
+
             var observerName = observerNameIndex is null ? null : NullIfBlank(Value(values, observerNameIndex));
+            if (observerName is not null && observerName.Length > ObserverNameMaxLength)
+            {
+                errors.Add(new ImportRowError(rowNumber, $"Observer name is longer than {ObserverNameMaxLength} characters; it was left blank."));
+                observerName = null;
+            }
+
             if (email is not null && observerName is not null)
             {
                 observerNames.Add((email, observerName));
@@ -262,19 +317,31 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
         }
     }
 
-    private static BirdBto? ResolveBird(IReadOnlyList<BirdBto> birds, string colourRingCode, string ringColour)
+    private static BirdBto? ResolveBird(
+        IReadOnlyDictionary<(string Code, string Colour), BirdBto> birdsByCodeAndColour,
+        string colourRingCode,
+        string ringColour)
     {
         var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
+        var colourUpper = ringColour.ToUpperInvariant();
 
-        // This resolves against a pre-fetched in-memory list (see the comment above the caller),
-        // so unlike SubmitSightingCommandHandler/LookupBirdQueryHandler — which run this same
-        // match as SQL under the table's case-insensitive (_ci) collation — plain `==` here would
-        // be C#'s case-sensitive comparison and silently fail to match a code that differs only
-        // in case (e.g. an uploaded "f:931" against a stored "F:931").
-        return birds
-            .Where(b => (string.Equals(b.ColourRingCode, withPrefix, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(b.ColourRingCode, withoutPrefix, StringComparison.OrdinalIgnoreCase))
-                && string.Equals(b.ColourRingColour, ringColour, StringComparison.OrdinalIgnoreCase))
+        // A code can plausibly resolve under both its prefixed and unprefixed form (unlikely in
+        // practice, but the original per-row scan didn't rule it out either) — collect both
+        // dictionary hits (at most 2) and apply the exact same OrderByDescending tie-break the
+        // precomputation above and the original per-row scan both used, rather than hand-rolling
+        // nullable comparisons that could disagree with LINQ's null-sorts-first semantics.
+        var candidates = new List<BirdBto>(2);
+        if (birdsByCodeAndColour.TryGetValue((withPrefix.ToUpperInvariant(), colourUpper), out var withPrefixBird))
+        {
+            candidates.Add(withPrefixBird);
+        }
+
+        if (birdsByCodeAndColour.TryGetValue((withoutPrefix.ToUpperInvariant(), colourUpper), out var withoutPrefixBird))
+        {
+            candidates.Add(withoutPrefixBird);
+        }
+
+        return candidates
             .OrderByDescending(b => b.Ts)
             .ThenByDescending(b => b.MetalRing)
             .FirstOrDefault();

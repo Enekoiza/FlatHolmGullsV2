@@ -358,16 +358,25 @@ public static class AdminEndpoints
             $"{fileNameStem}.xlsx");
     }
 
-    private static byte[] BuildCsv(ExportData data)
+    // Writes straight into the MemoryStream via StreamWriter, rather than building the whole
+    // CSV as a UTF-16 string (StringBuilder) and then re-encoding it to UTF-8 — on a large
+    // export (tens of thousands of rows) that string-then-encode step was a second full-size
+    // copy on top of the one already needed. Not disposed here — Results.File owns the stream
+    // and disposes it once the response has been sent.
+    private static Stream BuildCsv(ExportData data)
     {
-        var builder = new StringBuilder();
-        builder.AppendLine(string.Join(",", data.Headers.Select(CsvField)));
-        foreach (var row in data.Rows)
+        var stream = new MemoryStream();
+        using (var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true))
         {
-            builder.AppendLine(string.Join(",", row.Select(CsvField)));
+            writer.WriteLine(string.Join(",", data.Headers.Select(CsvField)));
+            foreach (var row in data.Rows)
+            {
+                writer.WriteLine(string.Join(",", row.Select(CsvField)));
+            }
         }
 
-        return new UTF8Encoding(true).GetBytes(builder.ToString());
+        stream.Position = 0;
+        return stream;
     }
 
     /// <summary>
@@ -383,7 +392,13 @@ public static class AdminEndpoints
         // Neutralise formula-leading characters (=, +, -, @, tab, CR) so a value like
         // "=cmd|'/c calc'!A1" can't be interpreted as a formula when the CSV is opened in
         // Excel/Sheets — this data can originate from an anonymous public sighting submission.
-        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+        // Excluded when the whole value is a plain signed number (e.g. a longitude like
+        // "-3.13") — '-'/'+' are the only two of these five characters that are also valid
+        // leading characters of a real number, and neutralising every one of them corrupted
+        // every negative coordinate in the export (most British longitudes) into quoted text
+        // that a re-import can't parse back.
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            && !decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
             value = "'" + value;
         }
