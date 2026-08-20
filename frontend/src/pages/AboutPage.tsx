@@ -717,14 +717,14 @@ export function AboutPage() {
         <p className={P}>
           Report your sighting at:{' '}
           <Link to="/" className="font-medium text-teal-deep underline">
-            gulls.flatholmgulls.com
+            flatholmgulls.com
           </Link>
         </p>
 
         <Figure
           src="/about/2026/report-sighting-screenshot.webp"
           alt="Record a sighting page on the Flat Holm Gulls website"
-          caption="Report your sighting at gulls.flatholmgulls.com"
+          caption="Report your sighting at flatholmgulls.com"
           width={1599}
           height={1074}
         />
