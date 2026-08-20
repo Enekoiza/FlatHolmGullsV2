@@ -457,10 +457,10 @@ export function AboutPage() {
 
         <FigurePair
           images={[
-            { src: '/about/2026/molly-training.webp', alt: 'Molly Steer being trained to ring a gull', width: 1200, height: 1600 },
-            { src: '/about/2026/mathew-training.webp', alt: 'Mathew Facey being trained to ring a gull', width: 1200, height: 1600 },
+            { src: '/about/2026/molly-training.webp', alt: 'Molly being trained to ring a gull', width: 1200, height: 1600 },
+            { src: '/about/2026/mathew-training.webp', alt: 'Mathew being trained to ring a gull', width: 1200, height: 1600 },
           ]}
-          caption="Molly Steer (16) and Mathew Facey (8) being trained to become the new generation of gull ringers."
+          caption="Molly (16) and Mathew (8) being trained to become the new generation of gull ringers."
         />
 
         <p className={P}>
