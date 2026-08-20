@@ -214,8 +214,8 @@ export function AboutPage() {
               Photo by Thijs Horst / Oldest lesser black-backed gull of the Flat Holm gull colony
             </>
           }
-          width={650}
-          height={433}
+          width={1600}
+          height={1066}
         />
 
         <p className={P}>
