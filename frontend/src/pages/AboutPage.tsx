@@ -7,6 +7,7 @@ const P = 'mb-4 text-[15px] leading-relaxed text-slate';
 const H2 = 'mb-3 font-serif text-[26px] font-semibold text-ink';
 const H3 = 'mt-8 mb-2 font-serif text-[21px] font-semibold text-ink';
 const H4 = 'mt-6 mb-2 font-serif text-[17px] font-semibold text-ink';
+const YEAR = 'flex-none font-serif text-[30px] font-semibold leading-none text-[#7a6a4c]';
 
 const TEAM_2025 = [
   'Aurora Gonzalo Tarodo',
@@ -147,7 +148,10 @@ export function AboutPage() {
       </div>
 
       <article className="mx-auto mb-8 max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
-        <h2 className={H2}>The Flat Holm Colour Ringing Project</h2>
+        <div className="flex items-start justify-between gap-4">
+          <h2 className={H2}>The Flat Holm Colour Ringing Project</h2>
+          <span className={YEAR}>2026</span>
+        </div>
 
         <h3 className={H3}>Introduction</h3>
 
@@ -785,7 +789,10 @@ export function AboutPage() {
       </article>
 
       <article className="mx-auto max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
-        <h2 className={H2}>Introduction</h2>
+        <div className="flex items-start justify-between gap-4">
+          <h2 className={H2}>Introduction</h2>
+          <span className={YEAR}>2025</span>
+        </div>
 
         <p className={P}>
           Flat Holm (Ynys Echni) is an island just 5 miles from Cardiff Bay, situated in the Bristol
