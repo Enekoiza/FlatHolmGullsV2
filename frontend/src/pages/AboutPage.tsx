@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { SightingsMap } from '../components/SightingsMap';
 import { PageMeta } from '../components/PageMeta';
 
 const P = 'mb-4 text-[15px] leading-relaxed text-slate';
 const H2 = 'mb-3 font-serif text-[26px] font-semibold text-ink';
 const H3 = 'mt-8 mb-2 font-serif text-[21px] font-semibold text-ink';
+const H4 = 'mt-6 mb-2 font-serif text-[17px] font-semibold text-ink';
 
 const TEAM_2025 = [
   'Aurora Gonzalo Tarodo',
@@ -23,6 +26,50 @@ const TEAM_2025 = [
   'Tom Koszak',
 ];
 
+const TEAM_ADULT_2026 = [
+  'Jon Middleton',
+  'Tish Russell',
+  'Becky Gibbs',
+  'Molly Steer',
+  'Dr Aurora Gonzalo Tarodo',
+  'Jackson Hellewell',
+  'Katie Pescott',
+  'Annabelle Booker',
+  'Andrew Commins',
+  'Dr Nathan Smith',
+];
+
+const TEAM_CHICK_2026 = [
+  'Ryan El Assaad',
+  'Dr Richard Facey',
+  'Mathew Facey',
+  'Dan Pryce',
+  'Jack Beckett',
+  'Louis Fisher',
+  'Kane Brides',
+  'Dr Aurora Gonzalo Tarodo',
+  'Gina Jarman',
+  'Grace Roberts',
+  'Thomas Faulkner',
+  'Chelsey Cliff',
+  'Megan Roberts',
+  'Charlie Welsh',
+  'Amelie Sadler',
+];
+
+function TeamList({ names }: { names: string[] }) {
+  return (
+    <ul className="mb-4 grid grid-cols-1 gap-x-6 gap-y-1 text-[15px] text-slate sm:grid-cols-2">
+      {names.map((name) => (
+        <li key={name} className="flex items-center gap-2">
+          <span className="h-[5px] w-[5px] flex-none rounded-full bg-teal" />
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Figure({
   src,
   alt,
@@ -32,7 +79,7 @@ function Figure({
 }: {
   src?: string;
   alt: string;
-  caption: string;
+  caption: ReactNode;
   width?: number;
   height?: number;
 }) {
@@ -57,12 +104,39 @@ function Figure({
   );
 }
 
+function FigurePair({
+  images,
+  caption,
+}: {
+  images: { src: string; alt: string; width?: number; height?: number }[];
+  caption: ReactNode;
+}) {
+  return (
+    <figure className="my-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {images.map((img) => (
+          <img
+            key={img.src}
+            src={img.src}
+            alt={img.alt}
+            width={img.width}
+            height={img.height}
+            loading="lazy"
+            className="max-h-[540px] w-full rounded-xl border border-line object-cover shadow-[0_4px_16px_rgba(20,38,47,0.1)]"
+          />
+        ))}
+      </div>
+      <figcaption className="mt-2 text-center text-[13px] italic text-sand">{caption}</figcaption>
+    </figure>
+  );
+}
+
 export function AboutPage() {
   return (
     <div>
       <PageMeta
         title="About the project"
-        description="Learn about the Flat Holm Ringing Group in the Bristol Channel: nest counts, chick ringing, the volunteer team, and the colour-ringing project."
+        description="Learn about the Flat Holm Ringing Group in the Bristol Channel: nest counts, chick ringing, the volunteer team, and the colour-ringing project, including the 2026 field season."
         path="/about"
       />
       <div className="mb-5">
@@ -71,6 +145,644 @@ export function AboutPage() {
         </div>
         <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">About</h1>
       </div>
+
+      <article className="mx-auto mb-8 max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
+        <h2 className={H2}>The Flat Holm Colour Ringing Project</h2>
+
+        <h3 className={H3}>Introduction</h3>
+
+        <p className={P}>
+          Flat Holm (Ynys Echni), just five miles from Cardiff Bay in the Bristol Channel, is a Local
+          Nature Reserve, Site of Special Scientific Interest (SSSI) and Special Protection Area
+          (SPA). Despite its small size, the island supports an extraordinary diversity of wildlife
+          and is home to one of the largest breeding seabird colonies in the Bristol Channel.
+        </p>
+
+        <p className={P}>
+          Among its most notable residents is the lesser black-backed gull (Larus fuscus), an
+          amber-listed species under the Birds of Conservation Concern 5 (BOCC). The UK supports
+          around 40% of the European breeding population, making colonies such as Flat Holm nationally
+          important. The island is also home to breeding herring gulls (Larus argentatus) and a small
+          number of great black-backed gulls (Larus marinus).
+        </p>
+
+        <p className={P}>
+          Unfortunately, lesser black-backed gulls have undergone substantial declines since the
+          1980s. Reduced breeding success at many coastal colonies has been linked to changes in food
+          availability, including the closure of landfill sites and reductions in fisheries discards.
+          Understanding how these changes affect breeding success and survival has never been more
+          important.
+        </p>
+
+        <p className={P}>
+          For more than three decades, the Flat Holm Colour Ringing Project has been helping answer
+          these questions. Working alongside the island warden and a dedicated team of volunteers, the
+          project monitors the colony through nest counts, adult captures and chick ringing. This
+          long-term effort has built an invaluable record of individual life histories, movements and
+          survival, providing insights that simply cannot be gained from short-term studies.
+        </p>
+
+        <h3 className={H3}>Flat Holm colour-ringing project</h3>
+
+        <p className={P}>
+          The Flat Holm Colour Ringing Project has been monitoring the island’s breeding gulls for
+          more than 35 years. Working alongside the island warden and a dedicated team of volunteers,
+          the project combines nest surveys, adult captures and chick ringing to better understand how
+          the colony is changing through time.
+        </p>
+
+        <p className={P}>
+          Unlike short-term studies, long-running projects allow us to follow individual birds
+          throughout their lives. Every bird ringed adds another piece to the puzzle, helping us
+          understand survival, breeding success, movements and how the colony responds to
+          environmental change. Over the years, this continuous effort has built an invaluable record
+          that would simply not exist without the commitment of generations of volunteers.
+        </p>
+
+        <Figure
+          src="/about/2026/oldest-gull.webp"
+          alt="Oldest known lesser black-backed gull of the Flat Holm colony"
+          caption={
+            <>
+              The oldest known lesser black-backed gull in the Flat Holm Colony. Ringed as a chick in
+              1993, it has been resighted in Quarteira, Portugal regularly over the years.
+              <br />
+              Photo by Thijs Horst / Oldest lesser black-backed gull of the Flat Holm gull colony
+            </>
+          }
+          width={650}
+          height={433}
+        />
+
+        <p className={P}>
+          One remarkable example of the value of long-term monitoring is the oldest known lesser
+          black-backed gull from the Flat Holm colony. Ringed as a chick in 1993, it continues to be
+          recorded regularly in Quarteira, Portugal, more than three decades later. Every sighting
+          helps build the story of a bird that has travelled thousands of kilometres throughout its
+          lifetime.
+        </p>
+
+        <h3 className={H3}>The 2026 field season</h3>
+
+        <p className={P}>
+          Every breeding season on Flat Holm consists of three main visits to the island, each with a
+          different objective. Together they allow us to monitor the size and health of the colony,
+          follow individual birds throughout their lives, and build the long-term datasets needed to
+          understand how the population is changing.
+        </p>
+
+        <h4 className={H4}>Nest counts</h4>
+
+        <p className={P}>
+          The first visit of the breeding season usually takes place in early to mid-May and focuses
+          on counting breeding pairs across the island.
+        </p>
+
+        <p className={P}>
+          For many years these surveys were carried out on foot, with volunteers searching the colony
+          and marking every nest they found. This approach has provided invaluable information over
+          the years, but some parts of the island are extremely difficult to access safely,
+          particularly the rocky coastline where many herring gulls choose to breed.
+        </p>
+
+        <p className={P}>
+          This year we continued our transition to drone surveys, funded by Cardiff Council. Flying
+          above the colony allows us to survey the island with far less disturbance while also
+          providing a permanent photographic record that can be analysed in detail long after the
+          fieldwork has finished.
+        </p>
+
+        <Figure
+          src="/about/2026/drone-controller.webp"
+          alt="Drone remote controller"
+          caption="Drone remote controller"
+          width={1200}
+          height={1600}
+        />
+
+        <p className={P}>
+          The value of this approach is quite apparent; by examining the aerial photographs, we were
+          able to identify nests along the coastline that would have been extremely difficult, or
+          impossible, to count from the ground. This has given us a much better understanding of the
+          true size and distribution of the island’s herring gull population.
+        </p>
+
+        <Figure
+          src="/about/2026/drone-yolo-detection.webp"
+          alt="Drone footage of herring gull nests automatically detected using YOLO"
+          caption="Drone footage of herring gull nesting on the clifftops automatically detected using YOLO (a trained algorithm)."
+          width={1599}
+          height={964}
+        />
+
+        <p className={P}>
+          The drone images have also revealed just how well some birds hide their nests. Many are
+          tucked away among rocks, dense vegetation or steep cliffs where they are almost invisible
+          from ground level. Discovering nests like these helps improve the accuracy of our annual
+          counts and gives us greater confidence that we are monitoring the colony as completely as
+          possible.
+        </p>
+
+        <Figure
+          src="/about/2026/nest-in-building.webp"
+          alt="Lesser black-backed gull nesting inside one of the old buildings"
+          caption="Lesser black-backed gull nesting inside one of the old buildings"
+          width={1600}
+          height={1072}
+        />
+
+        <h4 className={H4}>Colour ringing project</h4>
+
+        <p className={P}>
+          Since the colour-ringing project began in 1989, a total of 5,258 gulls have been ringed on
+          Flat Holm: exactly 5,000 lesser black-backed gulls and 258 herring gulls.
+        </p>
+
+        <p className={P}>
+          Traditionally, the project focused mainly on young birds: chicks that were large enough to
+          take a ring but not yet able to fly. The number ringed each year has varied considerably. In
+          the late 1990s, the aim was around 300 chicks per year; through much of the 2000s this
+          reduced to around 100 per year, before gradually increasing again to around 250–300 chicks
+          per year in recent years.
+        </p>
+
+        <Figure
+          src="/about/2026/chart-chicks-ringed.webp"
+          alt="Number of lesser black-backed gull chicks ringed every year since 1989"
+          caption="Number of lesser black-backed gull chicks ringed every year since 1989"
+          width={1800}
+          height={762}
+        />
+
+        <p className={P}>
+          The story for adult birds is very different. Catching adults is considerably more difficult
+          than catching chicks and requires a dedicated, experienced team, so the number ringed each
+          year has varied much more. This year, the support from the BTO seabird ringing grant has
+          allowed us to push for an additional early-season trip in May specifically targeting adults.
+          The impact of this extra effort can clearly be seen in the graph below.
+        </p>
+
+        <Figure
+          src="/about/2026/chart-adults-ringed.webp"
+          alt="Number of lesser black-backed gull adults ringed every year since 1989"
+          caption="Number of lesser black-backed gull adults ringed every year since 1989"
+          width={1800}
+          height={891}
+        />
+
+        <p className={P}>
+          In 2026, 36 adult lesser black-backed gulls were ringed, making it the largest dedicated
+          adult catch since 2016. Alongside them, the first-ever three adult herring gulls were also
+          ringed on Flat Holm.
+        </p>
+
+        <h4 className={H4}>But what exactly is ringing?</h4>
+
+        <p className={P}>
+          So, what do we actually mean when we say a bird has been “ringed”?
+        </p>
+
+        <p className={P}>
+          Bird ringing involves fitting a lightweight, uniquely numbered metal ring to a bird’s leg so
+          that individual birds can be identified and followed through time. On Flat Holm, this work
+          is carried out under the British Trust for Ornithology ringing scheme by trained and
+          licensed bird ringers.
+        </p>
+
+        <p className={P}>
+          For this project, however, the metal ring is only part of the story. The gulls are also
+          fitted with a colour ring, carrying a unique combination of letters and numbers that can be
+          read from a distance using binoculars, a telescope or even a good photograph.
+        </p>
+
+        <p className={P}>
+          This means that, unlike a metal ring, which usually needs the bird to be caught again or
+          found, the colour ring allows the same individual to be identified repeatedly throughout its
+          life without handling it again.
+        </p>
+
+        <p className={P}>
+          Every resighting adds another piece of information: where the bird has travelled, whether it
+          has returned to Flat Holm, how long it has survived and, in some cases, if it is breeding
+          away from Flat Holm.
+        </p>
+
+        <Figure
+          src="/about/2026/adult-colour-ring.webp"
+          alt="Adult gull with the colour ring"
+          caption="Adult gull with the colour ring."
+          width={1200}
+          height={1600}
+        />
+
+        <h4 className={H4}>Catching adults</h4>
+
+        <p className={P}>
+          Catching adult gulls is something of an art form; at times it can even feel like an Olympic
+          sport. In 2026, we used three main capture methods, each with its own advantages and
+          challenges. No single technique works in every situation, so combining all three gives us
+          the best chance of catching birds safely and efficiently, even if it makes for a long and
+          exhausting weekend.
+        </p>
+
+        <h4 className={H4}>Hand catching</h4>
+
+        <p className={P}>
+          The first method is the opportunistic hand catch. This involves a trained volunteer quietly
+          approaching and safely catching a gull using nothing but their hands. In reality, it is much
+          harder than it sounds and depends heavily on the skill, and perhaps a little luck, of the
+          catcher. So far, only a handful of people have managed to master this approach!
+        </p>
+
+        <p className={P}>
+          This year, the undisputed champion was Becky, who managed a spectacular catch worthy of an
+          action film, plucking a gull straight out of the air.
+        </p>
+
+        <Figure
+          src="/about/2026/becky-night-catch.webp"
+          alt="Becky during night ringing"
+          caption="Becky during night ringing."
+          width={1200}
+          height={1600}
+        />
+
+        <h4 className={H4}>Lamping</h4>
+
+        <p className={P}>
+          The second method is lamping. At night, a powerful torch is used to temporarily dazzle an
+          adult gull. During those few moments, the bird becomes less active, allowing one of the team
+          to approach and safely catch it with a handnet.
+        </p>
+
+        <h4 className={H4}>Nest traps</h4>
+
+        <p className={P}>
+          Our third method uses specially designed nest traps. While an adult is away from its nest, a
+          wire trap is carefully placed over the eggs. The team then retreats to a safe distance and
+          waits patiently for the adult to return. Once the bird settles back onto the nest and
+          resumes incubating, the trap door is closed, and the adult is carefully removed. This method
+          requires plenty of patience. Much of the time is spent crouched in the grass, trying to
+          convince a suspicious herring gull that you are completely uninterested in what it is doing.
+          Usually, the gull is just as determined to outwait you.
+        </p>
+
+        <p className={P}>
+          As with every aspect of the project, bird welfare comes first. Strict time limits are
+          followed to ensure that neither the adults nor the eggs are placed at risk.
+        </p>
+
+        <Figure
+          src="/about/2026/nest-trap.webp"
+          alt="One sub-team setting up a nest trap"
+          caption="One sub-team setting up a nest trap."
+          width={1440}
+          height={1085}
+        />
+
+        <h4 className={H4}>Processing the birds</h4>
+
+        <p className={P}>
+          Once safely caught, each gull receives its metal BTO ring and unique colour ring before a
+          series of biometric measurements are taken, including weight, wing length, bill length and
+          bill depth.
+        </p>
+
+        <p className={P}>
+          These measurements provide valuable information on the condition of the adults and help us
+          monitor the health of the colony over time. The data collected this year will also
+          contribute to future work investigating adult diet, where birds forage, and how these
+          factors may influence chick survival.
+        </p>
+
+        <FigurePair
+          images={[
+            { src: '/about/2026/molly-training.webp', alt: 'Molly being trained to ring a gull', width: 1200, height: 1600 },
+            { src: '/about/2026/mathew-training.webp', alt: 'Mathew being trained to ring a gull', width: 1200, height: 1600 },
+          ]}
+          caption="Molly (16) and Mathew (8) being trained to become the new generation of gull ringers."
+        />
+
+        <p className={P}>
+          Once processing is complete, the gull is released to return to its nest, hopefully without
+          holding too much of a grudge against the team.
+        </p>
+
+        <p className={P}>
+          For the ringers, however, there is one final tradition before calling it a day: a well-earned
+          tiramisu and a pint at The gull and Leek.
+        </p>
+
+        <h3 className={H3}>Chick Ringing 2026</h3>
+
+        <p className={P}>
+          The final trip of the breeding season is the chick ringing weekend, providing the final
+          piece of the puzzle. By ringing chicks before they fledge, we can follow their movements as
+          they leave the island, discover where they spend their early years, and learn whether, and
+          when, they eventually return to Flat Holm to breed.
+        </p>
+
+        <p className={P}>
+          Because these birds are ringed at a known age, every future sighting provides exceptionally
+          accurate information on survival, recruitment and longevity. The chick ringing weekend
+          therefore provides some of the most valuable data collected during the season, and, although
+          exhausting, it is undoubtedly one of the most rewarding.
+        </p>
+
+        <h4 className={H4}>Friday morning</h4>
+
+        <p className={P}>
+          We arrived on Friday morning and, after dropping our bags and guzzling a quick cup of tea,
+          got straight to work.
+        </p>
+
+        <p className={P}>
+          Going into the weekend, we expected a relatively poor year for lesser black-backed gull
+          chicks. These birds are particularly vulnerable to prolonged drought and heatwaves, both of
+          which can reduce breeding success. Despite the hot weather, however, observed chick
+          mortality was lower than we had anticipated. This was likely helped by the tremendous
+          efforts of the Flat Holm staff and volunteers, who placed and regularly refilled water dishes
+          across the island throughout the breeding season.
+        </p>
+
+        <p className={P}>
+          As always, the island had plenty more wildlife to enjoy. Alongside the gulls, we recorded a
+          Great black-backed gull nest near the landing, numerous Painted Lady butterflies (Dr Richard
+          Facey couldn&apos;t stop being impressed by the amount of these), a Hummingbird Hawk-moth in
+          the hostel garden, a flock of 17 Starlings, Greenfinches, Woodpigeons, Ravens, Linnets,
+          Meadow pipits and many others.
+        </p>
+
+        <h4 className={H4}>Searching for lesser black-backed gull chicks</h4>
+
+        <p className={P}>
+          Our first task was to search the centre of the island, where the largest colonies of lesser
+          black-backed gulls breed.
+        </p>
+
+        <p className={P}>
+          Finding chicks is rarely straightforward. They hide remarkably well amongst dried wild
+          parsnip, bramble thickets and dense nettle patches, certainly not the most comfortable
+          habitat for the ringers either! In the baking sun, chicks were usually tucked away in the
+          shade, often giving themselves away only by their calls rather than by sight.
+        </p>
+
+        <p className={P}>
+          The island’s old artillery bunkers proved especially productive, with their sheltered
+          corners and countless hidey-holes providing ideal places for growing chicks.
+        </p>
+
+        <Figure
+          src="/about/2026/wild-parsnip.webp"
+          alt="Dried-up wild parsnip"
+          caption="Dried-up wild parsnip"
+          width={1200}
+          height={1600}
+        />
+
+        <h4 className={H4}>Herring gull chicks</h4>
+
+        <p className={P}>
+          After spending the first day and the following morning searching the vegetated areas of the
+          island for lesser black-backed gull chicks, we turned our attention to the herring gulls
+          breeding around the beaches.
+        </p>
+
+        <p className={P}>
+          These chicks proved every bit as talented at hiding. Tucked amongst boulders and cliff faces,
+          they blended almost perfectly with their surroundings and often required excellent teamwork
+          to catch safely, particularly on the steeper parts of the coastline.
+        </p>
+
+        <p className={P}>
+          Their grey plumage contrasts with the warmer brown tones of the lesser black-backed gull
+          chicks, with each species beautifully camouflaged for its preferred habitat.
+        </p>
+
+        <Figure
+          src="/about/2026/camouflaged-chick.webp"
+          alt="Well-camouflaged herring gull chick amongst rocks"
+          caption="Very well-camouflaged herring gull chick, can you spot it?"
+          width={1200}
+          height={1600}
+        />
+
+        <h4 className={H4}>Ringing after dark</h4>
+
+        <p className={P}>As daylight faded, the work continued.</p>
+
+        <p className={P}>
+          Although we only caught a small number of adult gulls during the night, the technique proved
+          highly effective for locating and catching chicks. Night ringing allowed us to add
+          substantially to the weekend’s totals while giving us the opportunity to work in the cooler
+          evening temperatures.
+        </p>
+
+        <Figure
+          src="/about/2026/ringing-after-dark.webp"
+          alt="Team ringing after dark"
+          caption="Team ringing after dark"
+          width={586}
+          height={969}
+        />
+
+        <p className={P}>
+          While ringing chicks provides invaluable information on juvenile survival and dispersal,
+          many young birds do not survive their first few years of life. Ringing breeding adults
+          allows us to follow birds that have already reached adulthood, providing much more robust
+          information on adult survival, longevity, breeding-site fidelity, and the factors that
+          influence the long-term stability of the colony. This is why the dedicated adult ringing trip
+          has become such an important part of the project.
+        </p>
+
+        <p className={P}>
+          By the end of the weekend, we had exceeded our target of 300 colour-ringed birds, ringing a
+          total of 319.
+        </p>
+
+        <h3 className={H3}>Understanding the colony’s health</h3>
+
+        <p className={P}>
+          The work carried out on Flat Holm is about much more than ringing birds. It allows us to
+          monitor the health of the colony and identify the challenges it is facing.
+        </p>
+
+        <p className={P}>
+          Although the colony continues to support nationally important numbers of breeding gulls,
+          there are clear signs that it is not doing as well as it did in previous decades. In recent
+          years, we have observed increasing numbers of underweight chicks and what appears to be
+          higher chick mortality than was historically seen on the island.
+        </p>
+
+        <p className={P}>
+          The reasons behind these changes are unlikely to be simple. Like many seabird colonies, Flat
+          Holm’s gulls face a combination of pressures, and understanding how these interact has become
+          one of the project’s main priorities.
+        </p>
+
+        <p className={P}>
+          One major change has been the closure of the Cardiff landfill in 2021. Historically, this
+          provided an easily accessible food source for many gulls breeding around the Bristol
+          Channel. Although the birds continue to exploit food waste within Cardiff, what they now
+          bring back to the colony appears to include increasing amounts of low-quality human refuse.
+        </p>
+
+        <p className={P}>
+          Pizza crusts, chicken bones, plastic and other discarded items are regularly found around the
+          colony. While these observations alone cannot tell us exactly what the birds are eating, or
+          whether diet is driving the decline, they highlight why continued monitoring and further
+          research are so important.
+        </p>
+
+        <Figure
+          src="/about/2026/gull-toy.webp"
+          alt="Toy brought to the island by the gulls"
+          caption="Toy brought to island by the gulls"
+          width={1600}
+          height={1200}
+        />
+
+        <h4 className={H4}>Looking ahead</h4>
+
+        <p className={P}>
+          One of the biggest questions we now face is understanding why chicks die before fledging.
+          Some chick mortality is entirely natural, but if mortality is increasing, we need to
+          understand both when chicks are dying and why.
+        </p>
+
+        <Figure
+          src="/about/2026/measuring-dead-chick.webp"
+          alt="Volunteer measuring a dead chick"
+          caption="Picture by Amelie, Flat Holm volunteer, measuring a still warm dead chick!"
+          width={768}
+          height={1024}
+        />
+
+        <p className={P}>
+          For that reason, 2026 saw the introduction of a new chick mortality monitoring programme.
+          Throughout the breeding season, Flat Holm staff and volunteers have been recording every dead
+          chick they encounter, collecting biometric measurements and documenting where and when each
+          bird is found.
+        </p>
+
+        <p className={P}>
+          Several factors may contribute to chick mortality, including prolonged heatwaves, limited
+          access to fresh water, poor diet and cannibalism. One of those causes has already been
+          captured on camera.
+        </p>
+
+        <FigurePair
+          images={[
+            { src: '/about/2026/camera-trap-predation.webp', alt: 'Camera trap image of an adult gull predating a young bird', width: 1600, height: 1200 },
+            { src: '/about/2026/predated-chick-injuries.webp', alt: 'Injuries found on a predated chick', width: 1600, height: 1200 },
+          ]}
+          caption="Adult lesser predating a young bird captured on a camera trap and later found with injuries."
+        />
+
+        <p className={P}>
+          Images like this provide valuable evidence of behaviour that is rarely witnessed directly.
+          However, they also remind us that one photograph cannot explain what is happening across the
+          whole colony. Cannibalism may play a role, but understanding how often it occurs, when it
+          occurs, and how important it is compared with other pressures requires long-term monitoring.
+        </p>
+
+        <Figure
+          src="/about/2026/ringed-leg.webp"
+          alt="Colour-ringed leg found on a predated chick"
+          caption="A leg found on a chick predated a few weeks after ringing"
+          width={1600}
+          height={1200}
+        />
+
+        <p className={P}>
+          Sometimes, all that remains of a chick is a colour-ringed leg. Discoveries like this help us
+          piece together what has happened after ringing and provide valuable information on survival
+          and mortality. The next step is to secure funding to investigate these questions in greater
+          detail. By combining chick mortality monitoring with ringing data, diet studies and adult
+          foraging ecology, we hope to better understand the factors affecting breeding success and
+          help guide the future conservation of Flat Holm’s gulls.
+        </p>
+
+        <h4 className={H4}>Report a colour-ringed gull</h4>
+
+        <p className={P}>
+          The work doesn’t stop when the birds leave the island. Every colour-ring sighting helps us
+          better understand the movements, migration and survival of Flat Holm’s gulls. Reports from
+          birdwatchers, photographers and researchers across the UK, Europe and North Africa all
+          contribute to this long-term project.
+        </p>
+
+        <p className={P}>If you spot one of our colour-ringed gulls, we’d love to hear from you.</p>
+
+        <p className={P}>
+          Report your sighting at:{' '}
+          <Link to="/" className="font-medium text-teal-deep underline">
+            flatholmgulls.com
+          </Link>
+        </p>
+
+        <Figure
+          src="/about/2026/report-sighting-screenshot.webp"
+          alt="Record a sighting page on the Flat Holm Gulls website"
+          caption="Report your sighting at flatholmgulls.com"
+          width={1599}
+          height={1074}
+        />
+
+        <h3 className={H3}>The 2026 chapter closes</h3>
+
+        <p className={P}>
+          With another breeding season coming to an end, the 2026 chapter of the Flat Holm Colour
+          Ringing Project closes, and planning is already underway for 2027.
+        </p>
+
+        <p className={P}>
+          None of this work would be possible without the dedication of the incredible volunteers,
+          licensed ringers and Flat Holm staff who give up their time to make the project happen year
+          after year. Whether counting nests, searching for chicks in prickly vegetation, patiently
+          waiting beside nest traps, or recording colour-ring sightings throughout the season, every
+          contribution plays an important part in building this remarkable long-term dataset.
+        </p>
+
+        <p className={P}>
+          A special thank you also goes to the project leads, Dr Richard Facey and Dr Aurora Gonzalo
+          Tarodo, whose leadership, enthusiasm and countless hours of work continue to drive the
+          project forward.
+        </p>
+
+        <p className={P}>
+          The information collected over more than three decades is invaluable. Every bird ringed,
+          every colour ring read and every observation submitted adds another piece to the story,
+          helping us better understand the lives of Flat Holm’s gulls and providing the evidence needed
+          to conserve this nationally important colony for the future.
+        </p>
+
+        <p className={P}>Until next year… see ya!</p>
+
+        <Figure
+          src="/about/2026/adult-ringing-team.webp"
+          alt="The 2026 adult ringing team"
+          caption="The 2026 adult ringing team."
+          width={1600}
+          height={1200}
+        />
+
+        <TeamList names={TEAM_ADULT_2026} />
+
+        <Figure
+          src="/about/2026/chick-ringing-team.webp"
+          alt="The 2026 chick ringing team"
+          caption="The 2026 chick ringing team."
+          width={1339}
+          height={791}
+        />
+
+        <TeamList names={TEAM_CHICK_2026} />
+
+        <p className="mt-10 text-right text-[13px] text-sand">
+          Post written by Annie Booker, Katie Prescott, Thomas Faulkner and Aurora Gonzalo Tarodo
+        </p>
+      </article>
 
       <article className="mx-auto max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
         <h2 className={H2}>Introduction</h2>
