@@ -87,6 +87,12 @@ function TeamList({ names }: { names: string[] }) {
 }
 
 const REDUCED_WIDTH = 900;
+// Single-column figures are capped at both a container width and max-h-[540px]; a portrait photo
+// hits the height cap first and paints narrower than the column, so its `sizes` slot must reflect
+// that painted width — not the column width — or a retina display asks for the full original
+// (2x of 750 never resolves against a 900w candidate) when the 900w copy was already enough.
+const FIGURE_COLUMN_WIDTH = 750;
+const FIGURE_MAX_HEIGHT = 540;
 
 /** Points at the pre-generated `-900w` copy sitting alongside the full-resolution original. */
 function reducedSrc(src: string): string {
@@ -96,13 +102,21 @@ function reducedSrc(src: string): string {
 
 /**
  * These photos render at well under REDUCED_WIDTH CSS pixels even in a single-column layout, so
- * the full-resolution original is only worth offering to displays dense enough to need it.
+ * the full-resolution original is only worth offering to displays dense enough to need it. Photos
+ * whose original is already at or under REDUCED_WIDTH have no `-900w` sidecar (not worth a second
+ * lossy re-encode for a few KB) — use the original directly.
  */
 function imgSizing(src: string, width?: number) {
   if (!width || width <= REDUCED_WIDTH) {
-    return { src: reducedSrc(src) };
+    return { src };
   }
   return { src: reducedSrc(src), srcSet: `${reducedSrc(src)} ${REDUCED_WIDTH}w, ${src} ${width}w` };
+}
+
+function figureSizes(width?: number, height?: number): string | undefined {
+  const columnWidth =
+    width && height ? Math.round(Math.min(FIGURE_COLUMN_WIDTH, (FIGURE_MAX_HEIGHT * width) / height)) : FIGURE_COLUMN_WIDTH;
+  return `(min-width: 640px) ${columnWidth}px, 100vw`;
 }
 
 function Figure({
@@ -125,7 +139,7 @@ function Figure({
         <img
           src={sizing.src}
           srcSet={sizing.srcSet}
-          sizes={sizing.srcSet ? '(min-width: 640px) 750px, 100vw' : undefined}
+          sizes={sizing.srcSet ? figureSizes(width, height) : undefined}
           alt={alt}
           width={width}
           height={height}
