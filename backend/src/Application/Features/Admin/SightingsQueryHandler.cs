@@ -56,17 +56,9 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
         // Building the display ring string is cheap once bounded to a single page — it was
         // only ever done client-side (after ToListAsync) because EF Core can't translate
         // string.Join into SQL, not because it needs the whole table.
-        var items = rows.Select(r =>
-        {
-            var ring = string.Join(" ", new[] { r.BirdColour, r.BirdCode }.Where(p => !string.IsNullOrWhiteSpace(p)));
-            if (string.IsNullOrWhiteSpace(ring))
-            {
-                ring = r.MetalRing;
-            }
-
-            return new SightingRowDto(
+        var items = rows.Select(r => new SightingRowDto(
                 r.SpotId,
-                ring,
+                ColourRingCode.DisplayRing(r.BirdColour, r.BirdCode, r.MetalRing),
                 r.Species,
                 r.Ts.ToBritishDate(),
                 r.Ts.ToString("O"),
@@ -77,8 +69,8 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
                 r.Email,
                 r.MetalRing,
                 r.BirdCode,
-                r.Notes);
-        }).ToList();
+                r.Notes))
+            .ToList();
 
         return new SightingsPageDto(items, totalCount, page, pageSize);
     }

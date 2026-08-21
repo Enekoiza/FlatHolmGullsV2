@@ -80,20 +80,8 @@ public sealed class AdminOverviewQueryHandler : IRequestHandler<AdminOverviewQue
 
         var recent = recentRaw.Select(r =>
         {
-            string? colourRingCode = null;
-            string? ring = null;
-            if (r.MetalRing != null && birdMap.TryGetValue(r.MetalRing, out var bird))
-            {
-                colourRingCode = bird.ColourRingCode;
-                var colour = new[] { bird.ColourRingColour, bird.ColourRingCode }
-                    .Where(part => !string.IsNullOrWhiteSpace(part));
-                ring = string.Join(" ", colour);
-            }
-
-            if (string.IsNullOrWhiteSpace(ring))
-            {
-                ring = r.MetalRing;
-            }
+            var bird = r.MetalRing != null ? birdMap.GetValueOrDefault(r.MetalRing) : null;
+            var ring = ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing);
 
             string? observer = null;
             if (r.Email != null && nameMap.TryGetValue(r.Email, out var name))
@@ -112,7 +100,7 @@ public sealed class AdminOverviewQueryHandler : IRequestHandler<AdminOverviewQue
                 ring,
                 observer,
                 r.MetalRing,
-                colourRingCode);
+                bird?.ColourRingCode);
         }).ToList();
 
         return new(ringedGulls, totalSightings, observers, distinctVisitorsLastWeek, sightingsLast30Days, recent);

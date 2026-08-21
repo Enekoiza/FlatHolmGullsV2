@@ -538,13 +538,8 @@ public sealed class SubmitSightingCommandHandler
     }
 
     /// <summary>The colour ring if the bird has one, otherwise the metal ring.</summary>
-    private static string DisplayRing(BirdBto bird)
-    {
-        var ring = string.Join(" ", new[] { bird.ColourRingColour, bird.ColourRingCode }
-            .Where(part => !string.IsNullOrWhiteSpace(part)));
-
-        return string.IsNullOrWhiteSpace(ring) ? bird.MetalRing : ring;
-    }
+    private static string DisplayRing(BirdBto bird) =>
+        ColourRingCode.DisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.MetalRing)!;
 
     /// <summary>
     /// Builds a link to the bird's public record page. Uses the colour ring code (with the

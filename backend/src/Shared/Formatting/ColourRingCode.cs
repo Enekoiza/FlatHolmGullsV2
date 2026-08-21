@@ -24,4 +24,14 @@ public static class ColourRingCode
     /// </summary>
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(code))]
     public static string? Normalize(string? code) => code?.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// The colour ring shown to admins and observers: "{colour} {code}" when the bird has both,
+    /// falling back to <paramref name="fallback"/> (usually the metal ring) when it doesn't.
+    /// </summary>
+    public static string? DisplayRing(string? colourRingColour, string? colourRingCode, string? fallback)
+    {
+        var ring = string.Join(" ", new[] { colourRingColour, colourRingCode }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return string.IsNullOrWhiteSpace(ring) ? fallback : ring;
+    }
 }
