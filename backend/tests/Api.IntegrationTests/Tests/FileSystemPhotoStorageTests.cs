@@ -122,9 +122,17 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
 
         result.ShouldNotBeNull();
         result.FileName.ShouldBe(storedName);
-        Directory.Exists(Path.Combine(this.rootPath, "thumbs")).ShouldBeTrue();
-        Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldBeEmpty();
         result.Content.Dispose();
+
+        // A negative marker is written instead of a thumbnail, so a repeat request for the same
+        // undecodable photo doesn't re-attempt a full (unauthenticated, anonymous-endpoint) decode.
+        var markerPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetExtension(markerPath).ShouldBe(".nothumb");
+
+        var secondResult = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+        secondResult.ShouldNotBeNull();
+        secondResult.FileName.ShouldBe(storedName);
+        secondResult.Content.Dispose();
     }
 
     [Fact]
@@ -155,6 +163,52 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         await storage.DeleteAsync(storedName, CancellationToken.None);
 
         Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_also_removes_a_negative_marker_for_an_undecodable_photo()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("not-really-an-image.jpg", "image/jpeg", [0x00, 0x01, 0x02, 0x03]),
+            CancellationToken.None);
+        (await storage.OpenThumbnailAsync(storedName, CancellationToken.None))!.Content.Dispose();
+        Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+
+        await storage.DeleteAsync(storedName, CancellationToken.None);
+
+        Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenThumbnailAsync_concurrent_first_requests_for_the_same_photo_generate_only_once()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1000, height: 1000)),
+            CancellationToken.None);
+
+        // Doesn't directly count decodes (that would need an injectable hook), but pins the
+        // externally-observable contract: every concurrent caller gets a valid, complete
+        // thumbnail and exactly one file ends up on disk, with no corruption or thrown exception
+        // from N callers racing the same generate-then-rename sequence.
+        var results = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(_ => storage.OpenThumbnailAsync(storedName, CancellationToken.None)));
+
+        foreach (var result in results)
+        {
+            result.ShouldNotBeNull();
+            result.ContentType.ShouldBe("image/jpeg");
+            result.Content.Dispose();
+        }
+
+        Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
     }
 
     private static byte[] CreateJpegBytes(int width, int height)

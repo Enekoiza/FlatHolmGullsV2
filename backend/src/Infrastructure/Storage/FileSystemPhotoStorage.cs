@@ -1,10 +1,12 @@
 namespace Infrastructure.Storage;
 
+using System.Collections.Concurrent;
 using Application.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Memory;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
@@ -15,6 +17,21 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     private const int ThumbnailMaxDimension = 500;
     private const int ThumbnailJpegQuality = 78;
     private const string ThumbnailDirectoryName = "thumbs";
+
+    // A source photo that fails to decode as an image writes this zero-byte marker next to
+    // where its thumbnail would have gone, so the (public, anonymous) thumbnail endpoint doesn't
+    // re-attempt a full decode of the same undecodable file on every subsequent request.
+    private const string NegativeMarkerSuffix = ".nothumb";
+
+    // Thumbnail generation runs behind this endpoint via an anonymous route, and photo file
+    // names are publicly discoverable through existing /photos/ links — a burst of concurrent
+    // requests for photos with no cached thumbnail yet must not each independently decode the
+    // full-resolution source (a handful of large sources decoded at once is enough to pressure
+    // memory on the small production VPS this deploys to). GetOrAdd collapses concurrent
+    // requests for the *same* photo onto one decode; the semaphore bounds how many *different*
+    // photos this process will decode at once.
+    private static readonly ConcurrentDictionary<string, Lazy<Task<bool>>> ThumbnailGenerations = new();
+    private static readonly SemaphoreSlim ThumbnailGenerationGate = new(Math.Max(1, Environment.ProcessorCount));
 
     private static readonly Dictionary<string, string> ContentTypeByExtension = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -89,21 +106,43 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     {
         var safeName = Path.GetFileName(fileName);
         var thumbFullPath = this.ThumbnailFullPath(safeName);
+        var negativeMarkerPath = thumbFullPath + NegativeMarkerSuffix;
 
-        if (!File.Exists(thumbFullPath))
+        if (!File.Exists(thumbFullPath) && !File.Exists(negativeMarkerPath))
         {
-            var generated = await this.TryGenerateThumbnailAsync(safeName, thumbFullPath, cancellationToken);
-            if (!generated)
+            // The generation itself deliberately ignores the caller's cancellationToken (see
+            // GenerateThumbnailGatedAsync) — once multiple callers are waiting on the same Lazy,
+            // one caller's disconnect must not abort the shared work the others still need.
+            var generation = ThumbnailGenerations.GetOrAdd(
+                thumbFullPath,
+                _ => new Lazy<Task<bool>>(() => this.GenerateThumbnailGatedAsync(safeName, thumbFullPath, negativeMarkerPath)));
+            try
             {
-                // Not decodable as an image (or the original is missing) — fall back to the
-                // original rather than a broken thumbnail; OpenAsync applies its own 404 handling.
-                return await this.OpenAsync(safeName, cancellationToken);
+                await generation.Value;
             }
+            finally
+            {
+                // Only ever removes the entry this call added/observed — a Lazy<T> that's
+                // already running or completed is unaffected by another caller's removal.
+                ThumbnailGenerations.TryRemove(thumbFullPath, out _);
+            }
+        }
+
+        if (File.Exists(negativeMarkerPath))
+        {
+            // Not decodable as an image — fall back to the original rather than a broken
+            // thumbnail; OpenAsync applies its own 404 handling if that's since been deleted too.
+            return await this.OpenAsync(safeName, cancellationToken);
         }
 
         try
         {
-            Stream stream = new FileStream(thumbFullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+            // FileShare.Delete lets a concurrent generation's File.Move(overwrite: true) replace
+            // this file out from under an in-progress read on Windows (POSIX rename(2) on the
+            // production Linux host never needs this) — without it, that Move throws instead of
+            // silently swapping in an equivalent thumbnail.
+            Stream stream = new FileStream(
+                thumbFullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, useAsync: true);
             return new StoredPhoto(stream, "image/jpeg", Path.GetFileName(thumbFullPath));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -115,8 +154,10 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
     {
         var safeName = Path.GetFileName(fileName);
+        var thumbFullPath = this.ThumbnailFullPath(safeName);
         this.TryDelete(Path.Combine(this.rootPath, safeName), "photo");
-        this.TryDelete(this.ThumbnailFullPath(safeName), "thumbnail");
+        this.TryDelete(thumbFullPath, "thumbnail");
+        this.TryDelete(thumbFullPath + NegativeMarkerSuffix, "thumbnail negative marker");
 
         return Task.CompletedTask;
     }
@@ -124,37 +165,74 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     private string ThumbnailFullPath(string safeName) =>
         Path.Combine(this.thumbnailPath, Path.GetFileNameWithoutExtension(safeName) + ".jpg");
 
-    private async Task<bool> TryGenerateThumbnailAsync(string safeName, string destinationPath, CancellationToken cancellationToken)
+    private async Task<bool> GenerateThumbnailGatedAsync(string safeName, string destinationPath, string negativeMarkerPath)
     {
-        var original = await this.OpenAsync(safeName, cancellationToken);
+        await ThumbnailGenerationGate.WaitAsync();
+        try
+        {
+            return await this.TryGenerateThumbnailAsync(safeName, destinationPath, negativeMarkerPath);
+        }
+        finally
+        {
+            ThumbnailGenerationGate.Release();
+        }
+    }
+
+    private async Task<bool> TryGenerateThumbnailAsync(string safeName, string destinationPath, string negativeMarkerPath)
+    {
+        // CancellationToken.None throughout: this generation is shared by every caller waiting
+        // on the same Lazy<Task<bool>>, including ones that arrive after it started, so no
+        // single caller's request lifetime should be able to abort it.
+        var original = await this.OpenAsync(safeName, CancellationToken.None);
         if (original is null)
         {
             return false;
         }
 
-        await using (original.Content)
+        var tempPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            try
+            await using (original.Content)
             {
-                using var image = await Image.LoadAsync<Rgba32>(original.Content, cancellationToken);
+                using var image = await Image.LoadAsync<Rgba32>(original.Content, CancellationToken.None);
+
                 image.Mutate(x => x
+                    .AutoOrient() // Must run before Resize — phone photos routinely carry an EXIF
+                                  // orientation tag ImageSharp does not apply automatically on decode.
                     .Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(ThumbnailMaxDimension, ThumbnailMaxDimension) })
                     .BackgroundColor(Color.White)); // JPEG has no alpha channel — flatten any transparency onto white.
 
-                // Write to a per-request temp name and rename into place — a concurrent request
-                // for the same never-yet-thumbnailed photo generates its own temp file rather
-                // than reading a partially-written one, and the rename is atomic on both Windows
-                // and Linux.
-                var tempPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
-                await image.SaveAsync(tempPath, new JpegEncoder { Quality = ThumbnailJpegQuality }, cancellationToken);
-                File.Move(tempPath, destinationPath, overwrite: true);
-                return true;
+                // Dropped rather than preserved (ImageSharp's default): the original already
+                // exposes any embedded GPS/EXIF data via the public /photos/{name} route, but
+                // there's no reason for the thumbnail to carry a second, redundant copy of it.
+                image.Metadata.ExifProfile = null;
+
+                await image.SaveAsync(tempPath, new JpegEncoder { Quality = ThumbnailJpegQuality }, CancellationToken.None);
             }
-            catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException)
+
+            try
             {
-                this.logger.LogWarning(ex, "Could not decode {FileName} as an image; serving the original instead", safeName);
-                return false;
+                File.Move(tempPath, destinationPath, overwrite: true);
             }
+            catch (IOException) when (File.Exists(destinationPath))
+            {
+                // Lost a rare race against a concurrent generation of the same photo (Windows
+                // only, via a sharing violation — POSIX rename(2) on the production Linux host
+                // is atomic and never throws here); the destination now holds an equivalent
+                // thumbnail regardless of which generation's Move actually won.
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is ImageFormatException or EndOfStreamException or InvalidMemoryOperationException)
+        {
+            this.logger.LogWarning(ex, "Could not decode {FileName} as an image; serving the original instead", safeName);
+            await File.Create(negativeMarkerPath).DisposeAsync();
+            return false;
+        }
+        finally
+        {
+            this.TryDelete(tempPath, "temp thumbnail");
         }
     }
 
