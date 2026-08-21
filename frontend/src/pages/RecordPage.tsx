@@ -269,7 +269,7 @@ export function RecordPage({
   return (
     <div>
       <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#7a6a4c]">
+        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
           Public logbook
         </div>
         <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Record a sighting</h1>
