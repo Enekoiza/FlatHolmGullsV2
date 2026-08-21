@@ -124,6 +124,77 @@ public sealed class AdminGalleryTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task A_photos_own_metal_ring_takes_precedence_over_its_linked_sightings_ring()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS004", colourRingCode: "OWN", colourRingColour: "Red"));
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS005", colourRingCode: "SPOT", colourRingColour: "Green"));
+            var spot = SeedData.Sighting("GJS005");
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            // A denormalised photo.MetalRing that disagrees with the spotlog it's linked to
+            // (legacy/imported data) — the photo's own ring wins, pinning the precedence
+            // GalleryPhotosQueryHandler documents.
+            db.Photos.Add(new Photo { PhotoName = "disagreement.jpg", MetalRing = "GJS004", SpotId = spot.SpotId });
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        var photo = result!.Photos.ShouldHaveSingleItem();
+        photo.MetalRing.ShouldBe("GJS004");
+        photo.DisplayRing.ShouldBe("Red OWN");
+    }
+
+    [Fact]
+    public async Task A_whitespace_only_metal_ring_is_treated_as_unattributed()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "blank-ring.jpg", MetalRing = "   ", SpotId = null });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        var photo = result!.Photos.ShouldHaveSingleItem();
+        photo.MetalRing.ShouldBeNull();
+        photo.DisplayRing.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_legacy_photo_with_no_submission_date_sorts_by_its_sighted_date_among_the_rest()
+    {
+        var registeredRecently = new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var legacySightedInBetween = new DateTime(2023, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var registeredLongAgo = new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(async db =>
+        {
+            var recentSpot = SeedData.Sighting("GJS006", ts: registeredRecently, submissionTs: registeredRecently);
+            var legacySpot = SeedData.Sighting("GJS006", ts: legacySightedInBetween);
+            legacySpot.SubmissionTs = null;
+            var oldSpot = SeedData.Sighting("GJS006", ts: registeredLongAgo, submissionTs: registeredLongAgo);
+            db.Spotlogs.Add(recentSpot);
+            db.Spotlogs.Add(legacySpot);
+            db.Spotlogs.Add(oldSpot);
+            await db.SaveChangesAsync();
+            db.Photos.Add(new Photo { PhotoName = "recent.jpg", MetalRing = "GJS006", SpotId = recentSpot.SpotId });
+            db.Photos.Add(new Photo { PhotoName = "legacy.jpg", MetalRing = "GJS006", SpotId = legacySpot.SpotId });
+            db.Photos.Add(new Photo { PhotoName = "old.jpg", MetalRing = "GJS006", SpotId = oldSpot.SpotId });
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        // Falls back to Ts (2023) only for the null-SubmissionTs row, which sorts it between the
+        // two SubmissionTs-driven rows rather than always last — proving the fallback is per-row,
+        // not "unlinked/legacy always sinks to the bottom".
+        result!.Photos.Select(p => p.PhotoName).ShouldBe(["recent.jpg", "legacy.jpg", "old.jpg"]);
+    }
+
+    [Fact]
     public async Task Photos_are_paged_instead_of_all_returned_at_once()
     {
         await this.SeedAsync(db =>
