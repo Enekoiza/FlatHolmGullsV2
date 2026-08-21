@@ -38,6 +38,11 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
             let ring = p.MetalRing ?? (s != null ? s.MetalRing : null)
             join b in this.dbContext.Birds.AsNoTracking() on ring equals b.MetalRing into birds
             from b in birds.DefaultIfEmpty()
+            // The gallery's sort key answers "what did the admin do most recently" — a photo's
+            // sighting registered today should outrank one from a sighting registered last year,
+            // even if the photo itself was uploaded later via a backdated import. Falling back to
+            // Ts only kicks in for legacy rows with a null SubmissionTs (see
+            // 0015_spotlog_submissionts_nullable.sql), where it's the closest available proxy.
             let sortDate = s != null ? (s.SubmissionTs ?? s.Ts) : (DateTime?)null
             orderby sortDate descending, p.Id descending
             select new
@@ -56,21 +61,20 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
             .ToListAsync(cancellationToken);
 
         // Building the display ring string is cheap once bounded to a single page — same reason
-        // SightingsQueryHandler does this after ToListAsync rather than in the query.
+        // SightingsQueryHandler does this after ToListAsync rather than in the query. A
+        // whitespace-only ring — on either side of the `??` above (a blank legacy
+        // photo.MetalRing or spotlog.MetalRing) — survives the null-coalesce untouched (it isn't
+        // null, just blank), so it's normalised to null here to be treated the same as a missing
+        // ring instead of rendering an empty label.
         var items = rows.Select(r =>
         {
-            var displayRing = string.Join(" ", new[] { r.BirdColour, r.BirdCode }.Where(x => !string.IsNullOrWhiteSpace(x)));
-            if (string.IsNullOrWhiteSpace(displayRing))
-            {
-                displayRing = r.Ring;
-            }
-
+            var ring = string.IsNullOrWhiteSpace(r.Ring) ? null : r.Ring;
             return new GalleryPhotoDto(
                 r.Id,
                 r.PhotoName,
                 $"/photos/{Uri.EscapeDataString(r.PhotoName)}",
-                r.Ring,
-                displayRing,
+                ring,
+                ColourRingCode.DisplayRing(r.BirdColour, r.BirdCode, ring),
                 r.SpotId,
                 r.SightedTs,
                 r.SightedTs?.ToBritishDate(),

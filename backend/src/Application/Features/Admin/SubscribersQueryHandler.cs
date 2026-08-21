@@ -44,22 +44,12 @@ public sealed class SubscribersQueryHandler : IRequestHandler<SubscribersQuery, 
         return subscribers
             .Select(r =>
             {
-                var ring = r.MetalRing;
-                if (birdMap.TryGetValue(r.MetalRing, out var bird))
-                {
-                    var colour = string.Join(" ", new[] { bird.ColourRingColour, bird.ColourRingCode }
-                        .Where(part => !string.IsNullOrWhiteSpace(part)));
-                    if (!string.IsNullOrWhiteSpace(colour))
-                    {
-                        ring = colour;
-                    }
-                }
-
+                var bird = birdMap.GetValueOrDefault(r.MetalRing);
                 var name = nameMap.GetValueOrDefault(r.Email);
 
                 return new SubscriberDto(
                     r.Id,
-                    ring,
+                    ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing),
                     r.MetalRing,
                     name,
                     r.Email,

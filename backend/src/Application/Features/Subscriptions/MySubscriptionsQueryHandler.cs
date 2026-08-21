@@ -5,6 +5,7 @@ using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
+using Shared.Formatting;
 
 public sealed class MySubscriptionsQueryHandler : IRequestHandler<MySubscriptionsQuery, MySubscriptionsResponse>
 {
@@ -34,18 +35,9 @@ public sealed class MySubscriptionsQueryHandler : IRequestHandler<MySubscription
         var subscriptions = subscribers
             .Select(r =>
             {
-                var ring = r.MetalRing;
-                if (birdMap.TryGetValue(r.MetalRing, out var bird))
-                {
-                    var colour = string.Join(" ", new[] { bird.ColourRingColour, bird.ColourRingCode }
-                        .Where(part => !string.IsNullOrWhiteSpace(part)));
-                    if (!string.IsNullOrWhiteSpace(colour))
-                    {
-                        ring = colour;
-                    }
-                }
-
-                return new SubscriptionDto(r.Id, ring, r.IsActive);
+                var bird = birdMap.GetValueOrDefault(r.MetalRing);
+                return new SubscriptionDto(
+                    r.Id, ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing), r.IsActive);
             })
             .ToList();
 
