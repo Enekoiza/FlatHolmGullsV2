@@ -37,7 +37,7 @@ public sealed class MySubscriptionsQueryHandler : IRequestHandler<MySubscription
             {
                 var bird = birdMap.GetValueOrDefault(r.MetalRing);
                 return new SubscriptionDto(
-                    r.Id, ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing)!, r.IsActive);
+                    r.Id, ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing), r.IsActive);
             })
             .ToList();
 

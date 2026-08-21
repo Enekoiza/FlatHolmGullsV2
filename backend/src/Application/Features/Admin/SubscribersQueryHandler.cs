@@ -49,7 +49,7 @@ public sealed class SubscribersQueryHandler : IRequestHandler<SubscribersQuery, 
 
                 return new SubscriberDto(
                     r.Id,
-                    ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing)!,
+                    ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing),
                     r.MetalRing,
                     name,
                     r.Email,
