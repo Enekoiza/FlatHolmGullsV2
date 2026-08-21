@@ -86,6 +86,25 @@ function TeamList({ names }: { names: string[] }) {
   );
 }
 
+const REDUCED_WIDTH = 900;
+
+/** Points at the pre-generated `-900w` copy sitting alongside the full-resolution original. */
+function reducedSrc(src: string): string {
+  const lastDot = src.lastIndexOf('.');
+  return `${src.slice(0, lastDot)}-900w${src.slice(lastDot)}`;
+}
+
+/**
+ * These photos render at well under REDUCED_WIDTH CSS pixels even in a single-column layout, so
+ * the full-resolution original is only worth offering to displays dense enough to need it.
+ */
+function imgSizing(src: string, width?: number) {
+  if (!width || width <= REDUCED_WIDTH) {
+    return { src: reducedSrc(src) };
+  }
+  return { src: reducedSrc(src), srcSet: `${reducedSrc(src)} ${REDUCED_WIDTH}w, ${src} ${width}w` };
+}
+
 function Figure({
   src,
   alt,
@@ -99,16 +118,19 @@ function Figure({
   width?: number;
   height?: number;
 }) {
+  const sizing = src ? imgSizing(src, width) : undefined;
   return (
     <figure className="my-6">
-      {src ? (
+      {sizing ? (
         <img
-          src={src}
+          src={sizing.src}
+          srcSet={sizing.srcSet}
+          sizes={sizing.srcSet ? '(min-width: 640px) 750px, 100vw' : undefined}
           alt={alt}
           width={width}
           height={height}
           loading="lazy"
-          className="max-h-[540px] w-full rounded-xl border border-line object-cover shadow-[0_4px_16px_rgba(20,38,47,0.1)]"
+          className="max-h-[540px] w-full rounded-xl border border-line object-contain shadow-[0_4px_16px_rgba(20,38,47,0.1)]"
         />
       ) : (
         <div className="flex aspect-[16/10] w-full items-center justify-center rounded-xl border border-dashed border-[#cbbb99] bg-cream-3 px-4 text-center text-[13px] text-sand">
@@ -130,17 +152,22 @@ function FigurePair({
   return (
     <figure className="my-6">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {images.map((img) => (
-          <img
-            key={img.src}
-            src={img.src}
-            alt={img.alt}
-            width={img.width}
-            height={img.height}
-            loading="lazy"
-            className="max-h-[540px] w-full rounded-xl border border-line object-cover shadow-[0_4px_16px_rgba(20,38,47,0.1)]"
-          />
-        ))}
+        {images.map((img) => {
+          const sizing = imgSizing(img.src, img.width);
+          return (
+            <img
+              key={img.src}
+              src={sizing.src}
+              srcSet={sizing.srcSet}
+              sizes={sizing.srcSet ? '(min-width: 640px) 370px, 100vw' : undefined}
+              alt={img.alt}
+              width={img.width}
+              height={img.height}
+              loading="lazy"
+              className="max-h-[540px] w-full rounded-xl border border-line object-contain shadow-[0_4px_16px_rgba(20,38,47,0.1)]"
+            />
+          );
+        })}
       </div>
       <figcaption className="mt-2 text-center text-[13px] italic text-sand">{caption}</figcaption>
     </figure>
