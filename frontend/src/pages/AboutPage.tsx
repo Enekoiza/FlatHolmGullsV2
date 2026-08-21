@@ -301,7 +301,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/nest-in-building.webp"
-          alt="Aerial view of a gull nest tucked into vegetation beside an old building"
+          alt="Aerial drone view with detection boxes around a gull nesting inside a roofless stone ruin"
           caption="Lesser black-backed gull nesting inside one of the old buildings"
           width={1600}
           height={1072}
@@ -385,7 +385,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/adult-colour-ring.webp"
-          alt="Close-up of an adult gull's leg showing its colour ring"
+          alt="Ringer kneeling and holding an adult gull with one wing extended"
           caption="Adult gull with the colour ring."
           width={1200}
           height={1600}
@@ -450,7 +450,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/nest-trap.webp"
-          alt="Volunteers placing a wire nest trap on the ground"
+          alt="Volunteers standing beside a wire nest trap on the grass, lighthouse in the distance"
           caption="One sub-team setting up a nest trap."
           width={1440}
           height={1085}
@@ -550,7 +550,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/wild-parsnip.webp"
-          alt="Close-up of dried wild parsnip stems the chicks hide among"
+          alt="A field of dried wild parsnip stems with the island lighthouse and gulls in the sky behind"
           caption="Dried-up wild parsnip"
           width={1200}
           height={1600}
@@ -596,7 +596,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/ringing-after-dark.webp"
-          alt="The ringing team working by headlamp after dark"
+          alt="The ringing team gathered around a bright light after dark"
           caption="Team ringing after dark"
           width={586}
           height={969}
@@ -909,7 +909,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/group.webp"
-          alt="Group photo of the 2025 ringing team at the harbour"
+          alt="Group photo of the 2025 ringing team gathered around a tractor on the island"
           caption="Ringing team 2025"
           width={1200}
           height={900}
