@@ -37,6 +37,7 @@ export interface FlatSighting extends Sighting {
 export type AdminTab =
   | 'overview'
   | 'sightings'
+  | 'gallery'
   | 'observers'
   | 'subscribers'
   | 'visitors'
