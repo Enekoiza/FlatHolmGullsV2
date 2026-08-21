@@ -377,10 +377,14 @@ export interface GalleryPhoto {
 export interface GalleryPhotosResponse {
   photos: GalleryPhoto[];
   totalCount: number;
+  page: number;
+  pageSize: number;
 }
 
-export async function getAdminGalleryPhotos(): Promise<GalleryPhotosResponse> {
-  const res = await fetch(`${API_BASE}/admin/photos`, { headers: authHeaders() });
+export async function getAdminGalleryPhotos(page = 1, pageSize = 100): Promise<GalleryPhotosResponse> {
+  const res = await fetch(`${API_BASE}/admin/photos?page=${page}&pageSize=${pageSize}`, {
+    headers: authHeaders(),
+  });
   if (!res.ok) throw await authedError(res);
   return await res.json();
 }

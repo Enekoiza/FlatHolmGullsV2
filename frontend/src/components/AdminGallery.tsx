@@ -5,8 +5,12 @@ import type { GalleryPhoto } from '../services/api';
 import { photoUrl } from '../services/api';
 import { PhotoModal } from './PhotoModal';
 
+const GALLERY_PAGE_SIZE = 100;
+
 export function AdminGallery() {
+  const [page, setPage] = useState(1);
   const [photos, setPhotos] = useState<GalleryPhoto[] | null>(null);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [active, setActive] = useState<GalleryPhoto | null>(null);
@@ -15,10 +19,11 @@ export function AdminGallery() {
     let isActive = true;
     setLoading(true);
     api
-      .getAdminGalleryPhotos()
+      .getAdminGalleryPhotos(page, GALLERY_PAGE_SIZE)
       .then((r) => {
         if (isActive) {
           setPhotos(r.photos);
+          setTotalCount(r.totalCount);
           setError('');
         }
       })
@@ -31,17 +36,36 @@ export function AdminGallery() {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [page]);
 
   const items = photos ?? [];
+  const totalPages = Math.max(1, Math.ceil(totalCount / GALLERY_PAGE_SIZE));
 
   return (
     <div>
-      <div className="mb-4">
-        <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Gallery</h1>
-        <p className="m-0 mt-0.5 text-[14px] text-slate">
-          {loading ? 'Loading…' : `${items.length} photo${items.length === 1 ? '' : 's'}`}
-        </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Gallery</h1>
+          <p className="m-0 mt-0.5 text-[14px] text-slate">
+            {loading ? 'Loading…' : `${totalCount} photo${totalCount === 1 ? '' : 's'} — page ${page} of ${totalPages}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || loading}
+            className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Prev
+          </button>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages || loading}
+            className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       {loading ? (
