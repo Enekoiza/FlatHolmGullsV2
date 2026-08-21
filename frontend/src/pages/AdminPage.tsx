@@ -20,6 +20,7 @@ import type {
 } from '../services/api';
 import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
 import { NotificationRecipients } from '../components/NotificationRecipients';
+import { AdminGallery } from '../components/AdminGallery';
 
 interface AdminPageProps {
   tab: AdminTab;
@@ -40,6 +41,7 @@ export function AdminPage({
     <div className="mx-auto max-w-[1320px] px-[22px] pb-12 pt-[26px]">
       {tab === 'overview' && <Overview onOpenSighting={onOpenSighting} />}
       {tab === 'sightings' && <Sightings onOpenSighting={onOpenSighting} />}
+      {tab === 'gallery' && <AdminGallery />}
       {tab === 'observers' && <Observers />}
       {tab === 'subscribers' && <Subscribers />}
       {tab === 'visitors' && <Visitors />}

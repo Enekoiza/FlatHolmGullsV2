@@ -361,6 +361,34 @@ export async function getAdminSightings(page = 1, pageSize = 200): Promise<Sight
   return await res.json();
 }
 
+export interface GalleryPhoto {
+  id: number;
+  photoName: string;
+  url: string;
+  metalRing: string | null;
+  displayRing: string | null;
+  spotId: number | null;
+  sightedDate: string | null;
+  sightedDateDisplay: string | null;
+  submissionDate: string | null;
+  submissionDateDisplay: string | null;
+}
+
+export interface GalleryPhotosResponse {
+  photos: GalleryPhoto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function getAdminGalleryPhotos(page = 1, pageSize = 100): Promise<GalleryPhotosResponse> {
+  const res = await fetch(`${API_BASE}/admin/photos?page=${page}&pageSize=${pageSize}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
 export interface ImportFieldMapping {
   key: string;
   label: string;
