@@ -122,4 +122,33 @@ public sealed class AdminGalleryTests : IntegrationTestBase
 
         result!.Photos.Select(p => p.PhotoName).ShouldBe(["newer.jpg", "older.jpg", "unlinked.jpg"]);
     }
+
+    [Fact]
+    public async Task Photos_are_paged_instead_of_all_returned_at_once()
+    {
+        await this.SeedAsync(db =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                db.Photos.Add(new Photo { PhotoName = $"photo{i}.jpg", MetalRing = null, SpotId = null });
+            }
+
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var firstPage = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos?page=1&pageSize=2");
+        var secondPage = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos?page=2&pageSize=2");
+
+        firstPage!.TotalCount.ShouldBe(3);
+        firstPage.Page.ShouldBe(1);
+        firstPage.PageSize.ShouldBe(2);
+        firstPage.Photos.Count.ShouldBe(2);
+
+        secondPage!.TotalCount.ShouldBe(3);
+        secondPage.Page.ShouldBe(2);
+        secondPage.Photos.Count.ShouldBe(1);
+
+        firstPage.Photos.Select(p => p.Id).Intersect(secondPage.Photos.Select(p => p.Id)).ShouldBeEmpty();
+    }
 }

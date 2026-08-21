@@ -45,10 +45,10 @@ public static class AdminEndpoints
             .WithSummary("A page of spotlog sightings, most recent first.")
             .Produces<SightingsPageDto>();
 
-        group.MapGet("/photos", async (ISender sender, CancellationToken ct) =>
-                Results.Ok(await sender.Send(new GalleryPhotosQuery(), ct)))
+        group.MapGet("/photos", async (int? page, int? pageSize, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new GalleryPhotosQuery(page ?? 1, pageSize ?? 100), ct)))
             .WithName("AdminGalleryPhotos")
-            .WithSummary("Every sighting photo, with the gull it belongs to and its dates.")
+            .WithSummary("A page of sighting photos, with the gull each belongs to and its dates.")
             .Produces<GalleryPhotosResponse>();
 
         group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
