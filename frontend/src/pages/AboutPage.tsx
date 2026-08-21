@@ -4,15 +4,16 @@ import { SightingsMap } from '../components/SightingsMap';
 import { PageMeta } from '../components/PageMeta';
 
 const P = 'mb-4 text-[15px] leading-relaxed text-slate';
-const H2 = 'mb-3 font-serif text-[26px] font-semibold text-ink';
+const H2 = 'font-serif text-[26px] font-semibold text-ink';
 const H3 = 'mt-8 mb-2 font-serif text-[21px] font-semibold text-ink';
 const H4 = 'mt-6 mb-2 font-serif text-[17px] font-semibold text-ink';
-const YEAR = 'flex-none font-serif text-[30px] font-semibold leading-none text-[#7a6a4c]';
+const H5 = 'mt-4 mb-1.5 font-serif text-[15px] font-semibold text-ink';
+const YEAR = 'flex-none font-serif text-[26px] font-semibold leading-none text-eyebrow sm:text-[30px]';
 
 const TEAM_2025 = [
   'Aurora Gonzalo Tarodo',
   'Richard Facey',
-  'Matthew Facey',
+  'Mathew Facey',
   'Andy Scott',
   'Jon Middleton',
   'Cheryl Wilson',
@@ -34,7 +35,7 @@ const TEAM_ADULT_2026 = [
   'Molly Steer',
   'Dr Aurora Gonzalo Tarodo',
   'Jackson Hellewell',
-  'Katie Pescott',
+  'Katie Prescott',
   'Annabelle Booker',
   'Andrew Commins',
   'Dr Nathan Smith',
@@ -57,6 +58,20 @@ const TEAM_CHICK_2026 = [
   'Charlie Welsh',
   'Amelie Sadler',
 ];
+
+function CardHeading({ title, year }: { title: string; year: string }) {
+  return (
+    <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <h2 className={`${H2} min-w-0`}>
+        {title}
+        {!title.includes(year) && <span className="sr-only"> — {year} season</span>}
+      </h2>
+      <span className={YEAR} aria-hidden="true">
+        {year}
+      </span>
+    </div>
+  );
+}
 
 function TeamList({ names }: { names: string[] }) {
   return (
@@ -141,17 +156,14 @@ export function AboutPage() {
         path="/about"
       />
       <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-[#7a6a4c]">
+        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
           The project
         </div>
         <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">About</h1>
       </div>
 
       <article className="mx-auto mb-8 max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className={H2}>The Flat Holm Colour Ringing Project</h2>
-          <span className={YEAR}>2026</span>
-        </div>
+        <CardHeading title="The Flat Holm Colour Ringing Project" year="2026" />
 
         <h3 className={H3}>Introduction</h3>
 
@@ -258,7 +270,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/drone-controller.webp"
-          alt="Drone remote controller"
+          alt="Volunteer holding a drone remote controller in a flowering field"
           caption="Drone remote controller"
           width={1200}
           height={1600}
@@ -289,7 +301,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/nest-in-building.webp"
-          alt="Lesser black-backed gull nesting inside one of the old buildings"
+          alt="Aerial view of a gull nest tucked into vegetation beside an old building"
           caption="Lesser black-backed gull nesting inside one of the old buildings"
           width={1600}
           height={1072}
@@ -373,7 +385,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/adult-colour-ring.webp"
-          alt="Adult gull with the colour ring"
+          alt="Close-up of an adult gull's leg showing its colour ring"
           caption="Adult gull with the colour ring."
           width={1200}
           height={1600}
@@ -389,7 +401,7 @@ export function AboutPage() {
           exhausting weekend.
         </p>
 
-        <h4 className={H4}>Hand catching</h4>
+        <h5 className={H5}>Hand catching</h5>
 
         <p className={P}>
           The first method is the opportunistic hand catch. This involves a trained volunteer quietly
@@ -405,13 +417,13 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/becky-night-catch.webp"
-          alt="Becky during night ringing"
+          alt="Becky holding a gull she caught by hand at night"
           caption="Becky during night ringing."
           width={1200}
           height={1600}
         />
 
-        <h4 className={H4}>Lamping</h4>
+        <h5 className={H5}>Lamping</h5>
 
         <p className={P}>
           The second method is lamping. At night, a powerful torch is used to temporarily dazzle an
@@ -419,7 +431,7 @@ export function AboutPage() {
           to approach and safely catch it with a handnet.
         </p>
 
-        <h4 className={H4}>Nest traps</h4>
+        <h5 className={H5}>Nest traps</h5>
 
         <p className={P}>
           Our third method uses specially designed nest traps. While an adult is away from its nest, a
@@ -438,13 +450,13 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/nest-trap.webp"
-          alt="One sub-team setting up a nest trap"
+          alt="Volunteers placing a wire nest trap on the ground"
           caption="One sub-team setting up a nest trap."
           width={1440}
           height={1085}
         />
 
-        <h4 className={H4}>Processing the birds</h4>
+        <h5 className={H5}>Processing the birds</h5>
 
         <p className={P}>
           Once safely caught, each gull receives its metal BTO ring and unique colour ring before a
@@ -474,7 +486,7 @@ export function AboutPage() {
 
         <p className={P}>
           For the ringers, however, there is one final tradition before calling it a day: a well-earned
-          tiramisu and a pint at The gull and Leek.
+          tiramisu and a pint at The Gull and Leek.
         </p>
 
         <h3 className={H3}>Chick Ringing 2026</h3>
@@ -538,7 +550,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/wild-parsnip.webp"
-          alt="Dried-up wild parsnip"
+          alt="Close-up of dried wild parsnip stems the chicks hide among"
           caption="Dried-up wild parsnip"
           width={1200}
           height={1600}
@@ -584,7 +596,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/ringing-after-dark.webp"
-          alt="Team ringing after dark"
+          alt="The ringing team working by headlamp after dark"
           caption="Team ringing after dark"
           width={586}
           height={969}
@@ -640,7 +652,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/gull-toy.webp"
-          alt="Toy brought to the island by the gulls"
+          alt="A green plastic toy found among the vegetation"
           caption="Toy brought to island by the gulls"
           width={1600}
           height={1200}
@@ -765,7 +777,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/adult-ringing-team.webp"
-          alt="The 2026 adult ringing team"
+          alt="Group photo of the 2026 adult ringing team at the harbour"
           caption="The 2026 adult ringing team."
           width={1600}
           height={1200}
@@ -775,7 +787,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/2026/chick-ringing-team.webp"
-          alt="The 2026 chick ringing team"
+          alt="Group photo of the 2026 chick ringing team on the island"
           caption="The 2026 chick ringing team."
           width={1339}
           height={791}
@@ -789,10 +801,9 @@ export function AboutPage() {
       </article>
 
       <article className="mx-auto max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className={H2}>Introduction</h2>
-          <span className={YEAR}>2025</span>
-        </div>
+        <CardHeading title="The 2025 field season" year="2025" />
+
+        <h3 className={H3}>Introduction</h3>
 
         <p className={P}>
           Flat Holm (Ynys Echni) is an island just 5 miles from Cardiff Bay, situated in the Bristol
@@ -896,7 +907,13 @@ export function AboutPage() {
 
         <h3 className={H3}>Ringing trip 2025</h3>
 
-        <Figure src="/about/group.webp" alt="Ringing team 2025" caption="Ringing team 2025" width={1200} height={900} />
+        <Figure
+          src="/about/group.webp"
+          alt="Group photo of the 2025 ringing team at the harbour"
+          caption="Ringing team 2025"
+          width={1200}
+          height={900}
+        />
 
         <p className={P}>
           At the heart of the project lies the brilliant volunteers and bird ringers, who without we
@@ -931,7 +948,7 @@ export function AboutPage() {
 
         <Figure
           src="/about/wing.webp"
-          alt="Adult Lesser black-backed gull wing"
+          alt="Close-up of an adult lesser black-backed gull's spread wing"
           caption="Adult Lesser black-backed gull wing"
           width={1200}
           height={900}
