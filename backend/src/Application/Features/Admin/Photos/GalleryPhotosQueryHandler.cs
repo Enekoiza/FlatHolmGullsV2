@@ -73,6 +73,7 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
                 r.Id,
                 r.PhotoName,
                 $"/photos/{Uri.EscapeDataString(r.PhotoName)}",
+                $"/photos/thumb/{Uri.EscapeDataString(r.PhotoName)}",
                 ring,
                 ColourRingCode.DisplayRing(r.BirdColour, r.BirdCode, ring),
                 r.SpotId,
