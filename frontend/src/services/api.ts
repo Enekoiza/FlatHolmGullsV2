@@ -220,7 +220,7 @@ export function photoUrl(photo: PhotoDto): string {
 }
 
 /** Prefixes a gallery photo's relative /photos/thumb/... URL with the API origin. */
-export function photoThumbnailUrl(photo: GalleryPhoto): string {
+export function photoThumbnailUrl(photo: { thumbnailUrl: string }): string {
   return `${API_BASE}${photo.thumbnailUrl}`;
 }
 
