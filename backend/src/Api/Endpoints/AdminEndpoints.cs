@@ -12,6 +12,7 @@ using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
 using Application.Features.Admin.Notifications;
 using Application.Features.Admin.NotificationRecipients;
+using Application.Features.Admin.Photos;
 using Application.Features.Admin.Spotlogs;
 using Infrastructure.Identity;
 using MediatR;
@@ -43,6 +44,12 @@ public static class AdminEndpoints
             .WithName("AdminSightings")
             .WithSummary("A page of spotlog sightings, most recent first.")
             .Produces<SightingsPageDto>();
+
+        group.MapGet("/photos", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new GalleryPhotosQuery(), ct)))
+            .WithName("AdminGalleryPhotos")
+            .WithSummary("Every sighting photo, with the gull it belongs to and its dates.")
+            .Produces<GalleryPhotosResponse>();
 
         group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new VisitorsQuery(), ct)))
