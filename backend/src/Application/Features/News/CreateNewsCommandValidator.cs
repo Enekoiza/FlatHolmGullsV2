@@ -13,6 +13,6 @@ public sealed class CreateNewsCommandValidator : AbstractValidator<CreateNewsCom
         RuleFor(x => x.Body)
             .NotEmpty().WithMessage("Please enter the news body.")
             .MaximumLength(NewsBodyLimits.MaxBodyLength)
-            .WithMessage($"The body must be {NewsBodyLimits.MaxBodyLength} characters or fewer.");
+            .WithMessage($"The body must be {NewsBodyLimits.MaxBodyLength:N0} characters or fewer.");
     }
 }

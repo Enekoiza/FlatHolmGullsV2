@@ -24,7 +24,8 @@ public sealed partial class FileSystemEmbedStorage : IEmbedStorage
 
     public async Task<string> SaveAsync(EmbedContent embed, CancellationToken cancellationToken)
     {
-        var fileName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}.html";
+        var timestamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var fileName = $"{timestamp}_{Guid.NewGuid():N}.html";
         var fullPath = Path.Combine(this.rootPath, fileName);
 
         await File.WriteAllBytesAsync(fullPath, embed.Content, cancellationToken);
@@ -56,17 +57,23 @@ public sealed partial class FileSystemEmbedStorage : IEmbedStorage
             Stream stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
             return Task.FromResult<StoredEmbed?>(new StoredEmbed(stream, safeName));
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException
-            or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // The name-shape check above should make this filesystem-edge-case catch redundant
-            // in practice, but it's cheap insurance against whatever platform-specific case (an
-            // OS-reserved name, an unusual path length limit) it might have missed — the
-            // alternative is a 500 plus a logged error for what's still just a "not found".
+            return Task.FromResult<StoredEmbed?>(null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The name-shape check above should make this branch redundant in practice — it's
+            // cheap insurance against whatever platform-specific case (an OS-reserved name, a
+            // permissions/disk fault) it might have missed. Logged, unlike the plain-missing case
+            // above: a systemic failure here (e.g. the embeds directory losing its permissions)
+            // would otherwise 404 every embed on the site with nothing to distinguish it from an
+            // ordinary miss.
+            this.logger.LogWarning(ex, "Failed to open embed {FileName}", safeName);
             return Task.FromResult<StoredEmbed?>(null);
         }
     }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^\d{14}_[0-9a-f]{32}\.html$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[0-9]{14}_[0-9a-f]{32}\.html$")]
     private static partial System.Text.RegularExpressions.Regex EmbedFileName();
 }
