@@ -1,6 +1,7 @@
 namespace Api.IntegrationTests.Tests;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using Application.Abstractions;
 using Infrastructure.Email;
@@ -16,12 +17,40 @@ using Xunit;
 /// </summary>
 public sealed class EmailQueueProcessorTests
 {
-    private static EmailQueueProcessor CreateProcessor(EmailQueue queue, IEmailSender sender)
+    // Bundles everything a test needs to tear down — used inside `await using` in every test so
+    // a failed assertion still stops the background loop and disposes the ServiceProvider,
+    // instead of leaking a live processor for the rest of the test run.
+    private sealed class Harness : IAsyncDisposable
+    {
+        public required EmailQueue Queue { get; init; }
+        public required EmailQueueProcessor Processor { get; init; }
+        public required ServiceProvider Provider { get; init; }
+
+        public async ValueTask DisposeAsync()
+        {
+            using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try
+            {
+                await this.Processor.StopAsync(stopTimeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Best-effort teardown — a wedged processor shouldn't hang the whole test run.
+            }
+
+            this.Processor.Dispose();
+            await this.Provider.DisposeAsync();
+        }
+    }
+
+    private static Harness CreateHarness(IEmailSender sender)
     {
         var services = new ServiceCollection();
         services.AddSingleton(sender);
         var provider = services.BuildServiceProvider();
-        return new EmailQueueProcessor(queue, provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<EmailQueueProcessor>.Instance);
+        var queue = new EmailQueue();
+        var processor = new EmailQueueProcessor(queue, provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<EmailQueueProcessor>.Instance);
+        return new Harness { Queue = queue, Processor = processor, Provider = provider };
     }
 
     private sealed class ScriptedSender(Func<EmailMessage, int, Exception?> nextException) : IEmailSender
@@ -46,18 +75,16 @@ public sealed class EmailQueueProcessorTests
     [Fact]
     public async Task A_5xx_failure_is_retried_and_eventually_succeeds()
     {
-        var queue = new EmailQueue();
         // Fails the first two attempts with a 5xx, succeeds on the third — within
         // EmailQueueProcessor's own retry budget (2 retries after the first attempt).
         var sender = new ScriptedSender((_, attempt) =>
             attempt < 3 ? new HttpRequestException("boom", null, HttpStatusCode.BadGateway) : null);
-        var processor = CreateProcessor(queue, sender);
+        await using var harness = CreateHarness(sender);
 
-        await processor.StartAsync(CancellationToken.None);
-        await queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
+        await harness.Processor.StartAsync(CancellationToken.None);
+        await harness.Queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
 
         await WaitUntilAsync(() => sender.Calls.Count == 3);
-        await processor.StopAsync(CancellationToken.None);
 
         sender.Calls.Count.ShouldBe(3);
     }
@@ -65,45 +92,78 @@ public sealed class EmailQueueProcessorTests
     [Fact]
     public async Task A_4xx_failure_is_not_retried()
     {
-        var queue = new EmailQueue();
         var sender = new ScriptedSender((_, _) => new HttpRequestException("bad request", null, HttpStatusCode.BadRequest));
-        var processor = CreateProcessor(queue, sender);
+        await using var harness = CreateHarness(sender);
 
-        await processor.StartAsync(CancellationToken.None);
-        await queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
+        await harness.Processor.StartAsync(CancellationToken.None);
+        await harness.Queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
 
         await WaitUntilAsync(() => sender.Calls.Count >= 1);
         // Give a would-be retry a chance to fire before asserting it didn't — the shortest retry
         // delay is 2s, so 500ms of silence is enough to distinguish "never retried" from "retry
         // hasn't fired yet".
         await Task.Delay(500);
-        await processor.StopAsync(CancellationToken.None);
 
         sender.Calls.Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    public async Task A_429_or_408_is_retried_like_a_transient_failure(HttpStatusCode status)
+    {
+        var sender = new ScriptedSender((_, attempt) => attempt < 2 ? new HttpRequestException("boom", null, status) : null);
+        await using var harness = CreateHarness(sender);
+
+        await harness.Processor.StartAsync(CancellationToken.None);
+        await harness.Queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
+
+        await WaitUntilAsync(() => sender.Calls.Count == 2);
+
+        sender.Calls.Count.ShouldBe(2);
     }
 
     [Fact]
     public async Task Every_retry_of_the_same_message_carries_the_same_idempotency_key()
     {
-        var queue = new EmailQueue();
         var sender = new ScriptedSender((_, attempt) =>
             attempt < 2 ? new HttpRequestException("boom", null, HttpStatusCode.ServiceUnavailable) : null);
-        var processor = CreateProcessor(queue, sender);
+        await using var harness = CreateHarness(sender);
 
-        await processor.StartAsync(CancellationToken.None);
-        await queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
+        await harness.Processor.StartAsync(CancellationToken.None);
+        await harness.Queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
 
         await WaitUntilAsync(() => sender.Calls.Count == 2);
-        await processor.StopAsync(CancellationToken.None);
 
         var keys = sender.Calls.Select(c => c.IdempotencyKey).Distinct().ToList();
         keys.ShouldHaveSingleItem();
     }
 
+    [Fact]
+    public async Task StopAsync_returns_promptly_once_the_queue_is_already_drained()
+    {
+        var sender = new ScriptedSender((_, _) => null);
+        await using var harness = CreateHarness(sender);
+
+        await harness.Processor.StartAsync(CancellationToken.None);
+        await harness.Queue.EnqueueAsync(new EmailMessage("a@example.test", "Subject", "<p>Hi</p>"));
+        await WaitUntilAsync(() => sender.Calls.Count == 1);
+
+        // Regression guard: StopAsync used to always burn its full 10s drain timeout because
+        // ReadAllAsync had no way to know the backlog was actually empty. With the queue's
+        // writer completed on shutdown, an already-drained queue should stop in well under that.
+        var stopwatch = Stopwatch.StartNew();
+        using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await harness.Processor.StopAsync(stopTimeout.Token);
+        stopwatch.Stop();
+
+        stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 20_000)
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        while (!condition() && DateTime.UtcNow < deadline)
+        var stopwatch = Stopwatch.StartNew();
+        while (!condition() && stopwatch.ElapsedMilliseconds < timeoutMs)
         {
             await Task.Delay(25);
         }

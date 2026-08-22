@@ -46,7 +46,22 @@ public sealed class EmailQueueProcessor : BackgroundService
         {
             await foreach (var message in this.queue.Reader.ReadAllAsync(this.drainCts.Token))
             {
-                await this.SendWithRetriesAsync(message, this.drainCts.Token);
+                try
+                {
+                    await this.SendWithRetriesAsync(message, this.drainCts.Token);
+                }
+                catch (OperationCanceledException) when (this.drainCts.IsCancellationRequested)
+                {
+                    // Shutdown interrupted a retry backoff delay — SendWithRetriesAsync's own
+                    // cancellation handling only covers cancellation during the send itself, not
+                    // during Task.Delay between attempts (a delay awaited from inside a catch
+                    // block can't be caught by that same try's other catch clauses). Logged here,
+                    // at the one place that still sees it, instead of the message silently
+                    // vanishing with no record of why it was never sent.
+                    this.logger.LogWarning(
+                        "Abandoned queued email to {To}: shutdown interrupted a retry delay.", message.To);
+                    throw;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -57,6 +72,12 @@ public sealed class EmailQueueProcessor : BackgroundService
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        // Signals "no more work is coming" so ExecuteAsync's ReadAllAsync can actually complete
+        // once the backlog is empty, instead of sitting in WaitToReadAsync for a message that
+        // will never arrive — without this, the WaitAsync below always burns its full timeout
+        // and always logs the "messages were dropped" warning, even when nothing was dropped.
+        this.queue.Complete();
+
         using var drainTimeout = new CancellationTokenSource(ShutdownDrainTimeout);
         try
         {
@@ -81,6 +102,7 @@ public sealed class EmailQueueProcessor : BackgroundService
 
     public override void Dispose()
     {
+        this.drainCts.Cancel();
         this.drainCts.Dispose();
         base.Dispose();
     }
@@ -120,15 +142,23 @@ public sealed class EmailQueueProcessor : BackgroundService
         }
     }
 
-    // Retryable: a 5xx or connectionless response from the provider, or any transport-level
-    // failure (DNS, socket, the HttpClient's own request timeout) — none of these say anything
-    // about whether the request itself was valid. Not retryable: a 4xx, which means the provider
-    // received and evaluated this exact request and rejected it; retrying an unchanged request
-    // can only reproduce the same rejection.
+    // Retryable: a 5xx or connectionless response from the provider, any transport-level failure
+    // (DNS, socket, the HttpClient's own request timeout), or a 429/408 — those two are pure
+    // back-pressure/timing signals (Resend's own rate limit, or a request that took too long),
+    // not the provider evaluating and rejecting this request's content. Not retryable: any other
+    // 4xx, which means the provider looked at this exact request and rejected it (a malformed
+    // address, a revoked API key); resending an unchanged request can only reproduce the same
+    // rejection.
     private static bool IsRetryable(Exception exception) =>
         exception switch
         {
-            HttpRequestException { StatusCode: null or >= HttpStatusCode.InternalServerError } => true,
+            HttpRequestException
+            {
+                StatusCode: null
+                    or HttpStatusCode.RequestTimeout
+                    or HttpStatusCode.TooManyRequests
+                    or >= HttpStatusCode.InternalServerError,
+            } => true,
             HttpRequestException => false,
             _ => true,
         };
