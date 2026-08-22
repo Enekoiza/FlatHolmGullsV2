@@ -76,11 +76,18 @@ export function clearToken(): void {
   setToken(null);
 }
 
+// A visitor's clock can run ahead of the server's — comparing a server-issued expiry against
+// Date.now() with zero tolerance would then treat a token the server still considers valid as
+// already expired, purely because of local clock drift. This never makes an actually-expired
+// token look valid for longer (the server rejects it with its own 401 regardless of what the
+// client believes) — it only avoids a premature client-side logout that the server disagrees with.
+const CLOCK_SKEW_TOLERANCE_MS = 60_000;
+
 export function isAuthenticated(): boolean {
   if (!token) return false;
   if (expiryUtc) {
     const expiresAt = Date.parse(expiryUtc);
-    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
+    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now() - CLOCK_SKEW_TOLERANCE_MS) {
       clearToken();
       return false;
     }
@@ -111,8 +118,17 @@ if (typeof window !== 'undefined') {
   });
 }
 
-async function authedError(res: Response): Promise<ApiError> {
-  if (res.status === 401) {
+// `silent` skips clearToken() entirely (not just the onUnauthorized redirect) — for background
+// calls like NotificationBell's poll, where forcing a full-page navigation to /login could
+// unmount an admin's in-progress, unsaved edit in AdminPage with no warning. clearToken() writes
+// to localStorage, which fires the 'storage' listener below in every OTHER open tab — so even a
+// "skip onUnauthorized here" version of this would still force-navigate any other tab the admin
+// has open, which is exactly the surprise this exists to prevent. Leaving the token in place
+// means it's still attached to the next request; that request either succeeds (the 401 was
+// transient — a deploy, a load balancer hiccup) or genuinely 401s again, and THAT one, not being
+// silent, correctly clears the token and redirects everywhere.
+async function authedError(res: Response, options: { silent?: boolean } = {}): Promise<ApiError> {
+  if (res.status === 401 && !options.silent) {
     clearToken();
     onUnauthorized?.();
   }
@@ -323,9 +339,9 @@ export interface NotificationsResponse {
   total: number;
 }
 
-export async function getNotifications(): Promise<NotificationsResponse> {
+export async function getNotifications(options: { silent?: boolean } = {}): Promise<NotificationsResponse> {
   const res = await fetch(`${API_BASE}/admin/notifications`, { headers: authHeaders() });
-  if (!res.ok) throw await authedError(res);
+  if (!res.ok) throw await authedError(res, options);
   return await res.json();
 }
 
