@@ -27,4 +27,12 @@ public sealed class BirdBto
     public string? PlaceName { get; set; }
 
     public DateTime? Ts { get; set; }
+
+    /// <summary>
+    /// When true, <see cref="Alive"/> was set directly by an admin and must never be overwritten
+    /// by <see cref="Application.Common.SpotlogAliveReconciler"/>'s spotlog-derived recalculation.
+    /// </summary>
+    public bool AliveManualOverride { get; set; }
+
+    public DateTime? AliveOverrideSetUtc { get; set; }
 }

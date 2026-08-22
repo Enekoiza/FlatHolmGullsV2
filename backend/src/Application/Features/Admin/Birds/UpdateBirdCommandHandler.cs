@@ -13,11 +13,13 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
 {
     private readonly IApplicationDbContext dbContext;
     private readonly IAuditLogger auditLogger;
+    private readonly IDateTimeProvider clock;
 
-    public UpdateBirdCommandHandler(IApplicationDbContext dbContext, IAuditLogger auditLogger)
+    public UpdateBirdCommandHandler(IApplicationDbContext dbContext, IAuditLogger auditLogger, IDateTimeProvider clock)
     {
         this.dbContext = dbContext;
         this.auditLogger = auditLogger;
+        this.clock = clock;
     }
 
     public async Task<AdminBirdDto> Handle(UpdateBirdCommand request, CancellationToken cancellationToken)
@@ -32,6 +34,18 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
 
         bird.Sex = request.Sex;
         bird.Specie = request.Specie;
+
+        // Alive is otherwise a value SpotlogAliveReconciler derives from spotlogs — an admin
+        // actually changing it here is exactly what "manually set" means, so it must stick until
+        // explicitly cleared (see ClearBirdAliveOverrideCommand), not get silently recalculated
+        // away by the next spotlog add/edit/delete/import. Re-saving the form without touching
+        // Alive must not itself set or extend an override that isn't already there.
+        if (request.Alive != bird.Alive)
+        {
+            bird.AliveManualOverride = true;
+            bird.AliveOverrideSetUtc = this.clock.UtcNow;
+        }
+
         bird.Alive = request.Alive;
         bird.Age = request.Age;
         bird.ColourRingPosition = request.ColourRingPosition;
@@ -104,5 +118,7 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
         bird.GridRef,
         bird.PlaceName,
         bird.Ts,
-        bird.Ts?.ToBritishDate());
+        bird.Ts?.ToBritishDate(),
+        bird.AliveManualOverride,
+        bird.AliveOverrideSetUtc);
 }

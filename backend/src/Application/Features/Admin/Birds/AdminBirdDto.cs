@@ -14,4 +14,6 @@ public sealed record AdminBirdDto(
     string? GridRef,
     string? PlaceName,
     DateTime? RingedDateUtc,
-    string? RingedDateDisplay);
+    string? RingedDateDisplay,
+    bool AliveManualOverride,
+    DateTime? AliveOverrideSetUtc);

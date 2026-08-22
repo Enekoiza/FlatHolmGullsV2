@@ -594,6 +594,8 @@ export interface AdminBird {
   placeName: string | null;
   ringedDateUtc: string | null;
   ringedDateDisplay: string | null;
+  aliveManualOverride: boolean;
+  aliveOverrideSetUtc: string | null;
 }
 
 export interface UpdateAdminBirdPayload {
@@ -624,6 +626,15 @@ export async function updateAdminBird(metalRing: string, payload: UpdateAdminBir
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
+export async function clearBirdAliveOverride(metalRing: string): Promise<AdminBird> {
+  const res = await fetch(`${API_BASE}/admin/birds/${encodeURIComponent(metalRing)}/alive-override/clear`, {
+    method: 'POST',
+    headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
   return await res.json();
