@@ -2,10 +2,12 @@ namespace Api.IntegrationTests.Harness;
 
 using Api.IntegrationTests.Fakes;
 using Application.Abstractions;
+using Infrastructure.Email;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 /// <summary>
@@ -139,6 +141,20 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
                 options.KnownIPNetworks.Clear();
                 options.KnownProxies.Clear();
             });
+
+            // Nothing in the test suite writes to the real EmailQueue (tests replace IEmailQueue
+            // with a fake — see EmailQueue above), so this does no work here; it only sat on the
+            // critical path of every test run's teardown, where a race between its own StopAsync
+            // and Dispose() (now fixed, but confirmed via a CI reproduction — see
+            // EmailQueueProcessor.StopAsync) could fault the whole run despite every test passing.
+            // Its own shutdown behaviour is already covered directly by EmailQueueProcessorTests,
+            // which construct and stop it in isolation.
+            var hostedService = services.SingleOrDefault(
+                d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(EmailQueueProcessor));
+            if (hostedService is not null)
+            {
+                services.Remove(hostedService);
+            }
         });
     }
 }

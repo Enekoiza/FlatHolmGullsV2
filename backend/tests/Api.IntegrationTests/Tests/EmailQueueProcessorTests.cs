@@ -160,6 +160,28 @@ public sealed class EmailQueueProcessorTests
         stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task StopAsync_does_not_throw_when_Dispose_already_ran()
+    {
+        // Regression guard for a CI-reproduced race: when the host tears this service down
+        // through more than one path at once, Dispose() can dispose the internal drain-cancel
+        // token before StopAsync's own finally block gets to cancel it — StopAsync must swallow
+        // that (and any other shutdown failure), not propagate it, since the host aggregates and
+        // rethrows any hosted service's StopAsync exception.
+        var sender = new ScriptedSender((_, _) => null);
+        var services = new ServiceCollection();
+        services.AddSingleton<IEmailSender>(sender);
+        await using var provider = services.BuildServiceProvider();
+        var queue = new EmailQueue();
+        var processor = new EmailQueueProcessor(queue, provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<EmailQueueProcessor>.Instance);
+
+        await processor.StartAsync(CancellationToken.None);
+        processor.Dispose();
+
+        using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await Should.NotThrowAsync(() => processor.StopAsync(stopTimeout.Token));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 20_000)
     {
         var stopwatch = Stopwatch.StartNew();
