@@ -48,5 +48,7 @@ public sealed class SearchBirdsQueryHandler : IRequestHandler<SearchBirdsQuery, 
         bird.GridRef,
         bird.PlaceName,
         bird.Ts,
-        bird.Ts?.ToBritishDate());
+        bird.Ts?.ToBritishDate(),
+        bird.AliveManualOverride,
+        bird.AliveOverrideSetUtc);
 }

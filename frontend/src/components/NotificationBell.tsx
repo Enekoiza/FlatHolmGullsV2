@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../services/api';
+import { ApiError } from '../services/api';
 import type { Notification } from '../services/api';
 import { BellIcon, CheckIcon } from './icons';
 
@@ -19,14 +20,28 @@ export function NotificationBell() {
   // Track ids we've locally marked read so any poll response is filtered against them too.
   const pendingReadIdsRef = useRef<Set<number>>(new Set());
 
-  const load = useCallback(async () => {
+  // Set once a silent background call confirms the token is dead (a 401), so further background
+  // ticks stop polling with it instead of quietly re-401ing every 60s forever — there is nothing
+  // useful to show without a token anyway, and only an explicit user action can restore one.
+  const authDeadRef = useRef(false);
+
+  // Background ticks (the interval and the visibilitychange refresh) pass silent:true — an
+  // expired/invalid token discovered by an unattended poll must not force-navigate the admin
+  // away from whatever they're doing (e.g. an in-progress, unsaved edit in AdminPage), since
+  // that would silently discard it. The mount-time load is a real (if implicit) user action —
+  // the admin just opened or reloaded the page — so it's allowed to trigger the normal redirect.
+  const load = useCallback(async (options: { silent?: boolean } = {}) => {
+    if (authDeadRef.current) return;
     try {
-      const res = await api.getNotifications();
+      const res = await api.getNotifications(options);
       const pending = pendingReadIdsRef.current;
       const visible = pending.size === 0 ? res.notifications : res.notifications.filter((n) => !pending.has(n.id));
       setItems(visible);
       setTotal(Math.max(res.total - pending.size, visible.length));
-    } catch {
+    } catch (err) {
+      if (options.silent && err instanceof ApiError && err.status === 401) {
+        authDeadRef.current = true;
+      }
       // A failed poll is not worth interrupting the admin for; the next one may work.
     }
   }, []);
@@ -36,10 +51,10 @@ export function NotificationBell() {
     // A background tab has no reason to poll every 60s indefinitely — skip ticks while hidden,
     // and refresh immediately on return so the badge isn't stale after switching back.
     const id = setInterval(() => {
-      if (!document.hidden) load();
+      if (!document.hidden) load({ silent: true });
     }, POLL_MS);
     const onVisible = () => {
-      if (!document.hidden) load();
+      if (!document.hidden) load({ silent: true });
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {

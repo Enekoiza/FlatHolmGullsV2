@@ -102,6 +102,12 @@ public static class DependencyInjection
 
         services.AddHttpClient<IIpGeolocator, IpApiGeolocator>(client =>
         {
+            // Deliberately http, not https: ip-api.com's free tier (this is it — no API key,
+            // 45 req/min) doesn't support TLS at all; https://ip-api.com/... fails outright.
+            // Encrypted access is a paid "Pro" plan on a different host (pro.ip-api.com). The
+            // visitor's IP address is exposed in transit to this one third-party host either
+            // way, which is the actual privacy tradeoff of using this service — not something
+            // switching schemes here would fix.
             client.BaseAddress = new Uri("http://ip-api.com/");
             client.Timeout = TimeSpan.FromSeconds(5);
         });

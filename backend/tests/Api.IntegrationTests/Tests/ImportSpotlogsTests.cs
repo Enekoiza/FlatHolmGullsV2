@@ -424,4 +424,130 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
         var preview = await response.Content.ReadFromJsonAsync<ImportPreviewResponse>();
         preview!.Fields.Where(f => f.Required).ShouldAllBe(f => f.DetectedColumn != null);
     }
+
+    [Fact]
+    public async Task A_row_duplicating_an_already_recorded_sighting_is_skipped()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS200", colourRingCode: "S20", colourRingColour: "White"));
+            db.Spotlogs.Add(SeedData.Sighting("GJS200", ts: new DateTime(2026, 1, 10, 0, 0, 0, DateTimeKind.Utc)));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S20,White,10/01/2026,51.38,-3.13,Alive,,,already in the database
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(0);
+        result.Skipped.ShouldBe(1);
+        result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("duplicat", StringComparison.OrdinalIgnoreCase));
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await dbContext.Spotlogs.CountAsync(s => s.MetalRing == "GJS200")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Two_rows_in_the_same_file_reporting_the_same_bird_on_the_same_date_only_import_the_first()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS201", colourRingCode: "S21", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S21,White,10/01/2026,51.38,-3.13,Alive,,,first
+            S21,White,10/01/2026,51.38,-3.13,Alive,,,second - a copy-paste duplicate
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(1);
+        result.Skipped.ShouldBe(1);
+        result.Errors.ShouldContain(e => e.Row == 3 && e.Message.Contains("duplicat", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Mirrors RingCasingTests: legacy data can have spotlog.MetalRing differ only by case from
+    /// birdbto.MetalRing. The existing-sighting query itself is case-insensitive (MySQL's _ci
+    /// collation), but the in-memory HashSet re-matching afterwards must normalize casing itself
+    /// or the duplicate silently slips through.
+    /// </summary>
+    [Fact]
+    public async Task A_duplicate_is_still_caught_when_the_stored_spotlog_ring_casing_differs()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS203", colourRingCode: "S23", colourRingColour: "White"));
+            await db.SaveChangesAsync();
+            // Legacy row: same bird, but MetalRing stored in a different case than birdbto's.
+            db.Spotlogs.Add(SeedData.Sighting("gjs203", ts: new DateTime(2026, 1, 10, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S23,White,10/01/2026,51.38,-3.13,Alive,,,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(0);
+        result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("duplicat", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task The_same_bird_on_the_same_date_at_a_different_location_is_not_treated_as_a_duplicate()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS204", colourRingCode: "S24", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S24,White,10/01/2026,51.38,-3.13,Alive,,,morning
+            S24,White,10/01/2026,51.40,-3.10,Alive,,,evening - different spot
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task The_same_bird_on_two_different_dates_is_not_treated_as_a_duplicate()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS202", colourRingCode: "S22", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S22,White,10/01/2026,51.38,-3.13,Alive,,,
+            S22,White,11/01/2026,51.38,-3.13,Alive,,,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(2);
+    }
 }

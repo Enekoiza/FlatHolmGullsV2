@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
 import { Header } from './components/Header';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublicLayout } from './routes/PublicLayout';
 import * as api from './services/api';
 
@@ -21,6 +22,7 @@ const StatisticsPage = lazy(() =>
   import('./pages/StatisticsPage').then((m) => ({ default: m.StatisticsPage })),
 );
 const NewsPage = lazy(() => import('./pages/NewsPage').then((m) => ({ default: m.NewsPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function RouteFallback() {
   return <div className="py-16 text-center text-[15px] text-slate">Loading…</div>;
@@ -44,6 +46,7 @@ export function App() {
   const [ringColours, setRingColours] = useState<RingColourOption[]>(defaultRingColours);
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
 
   const enabledColours = useMemo(
     () => ringColours.filter((c) => c.enabled).map((c) => c.name),
@@ -68,6 +71,18 @@ export function App() {
   useEffect(() => {
     api.recordVisit();
   }, []);
+
+  // Plain <Routes>/<Route> (not a data router) has no built-in scroll restoration — without
+  // this, navigating to a new page keeps whatever scroll offset the previous page left behind,
+  // landing the visitor mid-page instead of at the top of the one they just opened. Skipped on
+  // POP (browser Back/Forward) so the browser's own scroll-position restoration for that
+  // navigation isn't overwritten — e.g. Back from a bird record to a long list should return to
+  // where the visitor left off, not jump to the top.
+  useEffect(() => {
+    if (navigationType !== 'POP') {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname, navigationType]);
 
   useEffect(() => {
     api.setUnauthorizedHandler(() => {
@@ -126,6 +141,9 @@ export function App() {
           backgroundImage: `linear-gradient(rgba(244,240,230,0.3), rgba(244,240,230,0.45)), url('${backgroundFor(location.pathname)}')`,
         }}
       >
+        {/* Keyed on the path so navigating away from a page that crashed remounts the boundary
+            and clears its error state, instead of requiring a full page reload to recover. */}
+        <ErrorBoundary key={`${location.pathname}${location.search}`}>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<PublicLayout />}>
@@ -137,19 +155,27 @@ export function App() {
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/unsubscribe/:token" element={<UnsubscribeRoute />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
 
             <Route path="/admin" element={<Navigate to="/admin/overview" replace />} />
             <Route
               path="/admin/:tab"
               element={
-                <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={toggleColour} />
+                // Checked here, before the lazy AdminRoute import, rather than only inside that
+                // chunk — otherwise an unauthenticated visitor's browser downloads the entire
+                // admin bundle (AdminPage, the Leaflet map stack, the gallery, every admin
+                // sub-UI) purely to be told to go to /login.
+                signedIn ? (
+                  <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={toggleColour} />
+                ) : (
+                  <Navigate to="/login" replace />
+                )
               }
             />
-
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </div>
 
       <footer className="flex flex-wrap items-center gap-2 bg-navy px-[26px] py-[22px] text-[12.5px] text-mist">

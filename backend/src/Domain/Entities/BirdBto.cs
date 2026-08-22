@@ -35,4 +35,12 @@ public sealed class BirdBto
     /// colour ring). Never generated from or otherwise derived from the metal ring.
     /// </summary>
     public required string PublicId { get; set; }
+
+    /// <summary>
+    /// When true, <see cref="Alive"/> was set directly by an admin and must never be overwritten
+    /// by <see cref="Application.Common.SpotlogAliveReconciler"/>'s spotlog-derived recalculation.
+    /// </summary>
+    public bool AliveManualOverride { get; set; }
+
+    public DateTime? AliveOverrideSetUtc { get; set; }
 }

@@ -86,7 +86,11 @@ function ClickToPlace({ onPick }: { onPick: (lat: number, lon: number) => void }
   const handlers = useMemo(
     () => ({
       click(e: L.LeafletMouseEvent) {
-        onPick(e.latlng.lat, e.latlng.lng);
+        // worldCopyJump lets a click land on a wrapped copy of the map, so e.latlng.lng can be
+        // outside -180..180 (e.g. 185 instead of -175) — wrap() normalizes it back into range
+        // before it's stored, otherwise it's submitted to the backend as-is.
+        const wrapped = e.latlng.wrap();
+        onPick(wrapped.lat, wrapped.lng);
       },
     }),
     [onPick],
@@ -118,7 +122,9 @@ export const RecordMap = memo(function RecordMap({
   const dragEventHandlers = useMemo(
     () => ({
       dragend(e: L.LeafletEvent) {
-        const p = (e.target as L.Marker).getLatLng();
+        // Same wrap-around hazard as ClickToPlace's click handler — the marker can be dragged
+        // onto a wrapped copy of the world with worldCopyJump enabled.
+        const p = (e.target as L.Marker).getLatLng().wrap();
         onPick(p.lat, p.lng);
       },
     }),

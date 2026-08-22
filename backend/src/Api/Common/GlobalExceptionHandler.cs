@@ -48,12 +48,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             problemDetails.Extensions["errors"] = errors;
         }
 
-        return await this.problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+        // Always true once we've decided how to map this exception — TryWriteAsync can return
+        // false for a request whose Accept header lists no JSON-compatible type (no real client
+        // does this, but nothing stops one), and returning that false here would make
+        // ExceptionHandlerMiddleware conclude the exception was never handled and rethrow it,
+        // turning an already-mapped 400/404 into a raw 500 logged a second time.
+        await this.problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails = problemDetails,
             Exception = exception,
         });
+        return true;
     }
 
     private static (int Status, string Code, string Title, string Detail, IDictionary<string, string[]>? Errors) Map(Exception exception) =>

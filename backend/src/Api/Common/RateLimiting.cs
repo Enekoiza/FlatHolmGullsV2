@@ -14,6 +14,8 @@ public static class RateLimiting
     public const string NewsPolicy = "news";
     public const string EmbedsPolicy = "embeds";
     public const string PhotosPolicy = "photos";
+    public const string HealthPolicy = "health";
+    public const string ReferencePolicy = "reference";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -45,9 +47,53 @@ public static class RateLimiting
         var photosWindowSeconds = photosSection.GetValue("WindowSeconds", 60);
         var photosQueueLimit = photosSection.GetValue("QueueLimit", 0);
 
+        // /health, /reference and /ring-colours previously had no policy at all — since
+        // RequireRateLimiting is opt-in per route, an endpoint that forgets to opt in is
+        // completely unthrottled. /health is the dangerous one: every request opens a pooled
+        // MySQL connection, so an unthrottled loop can exhaust the connection pool and the VPS
+        // CPU, degrading every other route, and blocks even longer during a real DB outage
+        // because of EnableRetryOnFailure. A generous per-IP limit is enough to stop a loop while
+        // never affecting a normal uptime monitor polling every 10-30s.
+        var healthSection = section.GetSection("Health");
+        var healthPermitLimit = healthSection.GetValue("PermitLimit", 30);
+        var healthWindowSeconds = healthSection.GetValue("WindowSeconds", 60);
+        var healthQueueLimit = healthSection.GetValue("QueueLimit", 0);
+
+        var referenceSection = section.GetSection("Reference");
+        var referencePermitLimit = referenceSection.GetValue("PermitLimit", permitLimit);
+        var referenceWindowSeconds = referenceSection.GetValue("WindowSeconds", windowSeconds);
+        var referenceQueueLimit = referenceSection.GetValue("QueueLimit", queueLimit);
+
+        // Deliberately generous and configurable independently of every named policy above — see
+        // GlobalLimiter's own comment below for why it exists at all. A literal here (rather than
+        // reading from configuration like every other limit) would mean tests could never raise
+        // it, and the full suite's combined request volume across 200+ tests sharing one
+        // (unforwarded) IP partition would trip it well before any individual test's own policy.
+        var globalSection = section.GetSection("Global");
+        var globalPermitLimit = globalSection.GetValue("PermitLimit", 1000);
+        var globalWindowSeconds = globalSection.GetValue("WindowSeconds", 60);
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            // A backstop, not a replacement for the policies below: GlobalLimiter applies to
+            // every request in addition to whichever named policy (if any) an endpoint opted
+            // into, so a future route that ships without RequireRateLimiting still isn't
+            // completely unthrottled by omission the way /health, /reference and /ring-colours
+            // were. Deliberately generous — it should never be the limiter that actually trips
+            // for a route that configured its own tighter policy.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = globalPermitLimit,
+                    Window = TimeSpan.FromSeconds(globalWindowSeconds),
+                    QueueLimit = 0,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
 
             options.AddPolicy(SightingsPolicy, httpContext =>
             {
@@ -176,6 +222,32 @@ public static class RateLimiting
                     PermitLimit = photosPermitLimit,
                     Window = TimeSpan.FromSeconds(photosWindowSeconds),
                     QueueLimit = photosQueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            options.AddPolicy(HealthPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = healthPermitLimit,
+                    Window = TimeSpan.FromSeconds(healthWindowSeconds),
+                    QueueLimit = healthQueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // Shared by /reference and /ring-colours — both anonymous, both fetched once per
+            // page load, capped like the other anonymous routes so a loop can't hammer them.
+            options.AddPolicy(ReferencePolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = referencePermitLimit,
+                    Window = TimeSpan.FromSeconds(referenceWindowSeconds),
+                    QueueLimit = referenceQueueLimit,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 });
             });

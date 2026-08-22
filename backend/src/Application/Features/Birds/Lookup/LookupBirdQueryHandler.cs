@@ -166,9 +166,13 @@ public sealed class LookupBirdQueryHandler
                 // MaxBackfillCallsPerRequest rows that actually needs writing back, so it's
                 // attached individually rather than tracking the whole list up front.
                 this.dbContext.Spotlogs.Attach(sighting);
-                // A null result (geocoder unreachable/misconfigured) leaves NeedsPlaceName true
-                // forever, so every future lookup retries it — the sentinel stops that, and an
-                // empty string is treated as "try again next time" (transient failure).
+                // GetPlaceNameAsync distinguishes these two outcomes deliberately (see
+                // GoogleReverseGeocoder.ReadPlaceName): null means "ask again later" (a transient
+                // failure, quota, config) and is never written here at all — `placeName is not
+                // null` above already filtered it out, so NeedsPlaceName stays true and a future
+                // lookup retries. An empty string means Google gave a definitive "nothing
+                // nameable here" answer, which is permanent — stored as the sentinel below so it
+                // never gets asked again.
                 sighting.PlaceName = string.IsNullOrWhiteSpace(placeName) ? UnknownPlaceholder : placeName;
                 changed = true;
             }

@@ -187,6 +187,12 @@ public static class AdminEndpoints
             .WithSummary("Correct a bird's biological/observational data, including its colour ring code.")
             .Produces<AdminBirdDto>();
 
+        group.MapPost("/birds/{metalRing}/alive-override/clear", async (string metalRing, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new ClearBirdAliveOverrideCommand(metalRing), ct)))
+            .WithName("ClearBirdAliveOverride")
+            .WithSummary("Hand a bird's Alive value back to automatic derivation from its spotlogs.")
+            .Produces<AdminBirdDto>();
+
         group.MapGet("/birds/{metalRing}/spotlogs", async (string metalRing, ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new ListSpotlogsQuery(metalRing), ct)))
             .WithName("ListAdminSpotlogs")

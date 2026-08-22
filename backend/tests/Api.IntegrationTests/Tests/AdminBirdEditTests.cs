@@ -427,4 +427,119 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
         var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
         (await dbContext.AuditLogs.AnyAsync(a => a.Type == "DataChange")).ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task Changing_alive_by_hand_marks_it_as_a_manual_override()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ7017", colourRingCode: "J96", colourRingColour: "White", alive: true));
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var request = new UpdateBirdRequest(null, null, false, null, null, "J96", "White", null, null, null, null, null);
+
+        var response = await client.PutAsJsonAsync("/admin/birds/GJ7017", request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<AdminBirdDto>();
+        updated!.AliveManualOverride.ShouldBeTrue();
+        updated.AliveOverrideSetUtc.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Resaving_a_bird_without_changing_alive_does_not_set_an_override()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ7018", colourRingCode: "J97", colourRingColour: "White", specie: "Herring Gull", alive: true));
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        // Same Alive value as seeded (true) — only Specie actually changes.
+        var request = new UpdateBirdRequest(null, "Lesser Black-backed Gull", true, null, null, "J97", "White", null, null, null, null, null);
+
+        var response = await client.PutAsJsonAsync("/admin/birds/GJ7018", request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<AdminBirdDto>();
+        updated!.AliveManualOverride.ShouldBeFalse();
+        updated.AliveOverrideSetUtc.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_manual_alive_override_survives_a_spotlog_reconciliation_that_would_otherwise_flip_it()
+    {
+        var otherSpotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            // The admin has manually set this bird to Dead, even though its spotlogs would
+            // otherwise derive Alive (most recent sighting says alive).
+            var bird = SeedData.Bird(metalRing: "GJ7019", colourRingCode: "J98", colourRingColour: "White", alive: false);
+            bird.AliveManualOverride = true;
+            bird.AliveOverrideSetUtc = this.Factory.Clock.UtcNow;
+            db.Birds.Add(bird);
+            db.Spotlogs.Add(SeedData.Sighting("GJ7019", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: true));
+            var other = SeedData.Sighting("GJ7019", ts: new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: true);
+            db.Spotlogs.Add(other);
+            await db.SaveChangesAsync();
+            otherSpotId = other.SpotId;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        // Editing this sighting's notes (not IsAlive) still triggers reconciliation for its ring —
+        // the override must hold even though the latest spotlog clearly says "alive".
+        var request = new Api.Endpoints.UpdateSpotlogRequest(
+            new DateTime(2025, 2, 1, 0, 0, 0, DateTimeKind.Utc), null, 51.38m, -3.13m, null, null, "Flat Holm", null, "Edited notes", true);
+
+        (await client.PutAsJsonAsync($"/admin/spotlogs/{otherSpotId}", request)).EnsureSuccessStatusCode();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ7019");
+        bird.Alive.ShouldBeFalse();
+        bird.AliveManualOverride.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Clearing_the_alive_override_hands_control_back_to_the_latest_spotlog()
+    {
+        await this.SeedAsync(async db =>
+        {
+            var bird = SeedData.Bird(metalRing: "GJ7020", colourRingCode: "J99", colourRingColour: "White", alive: false);
+            bird.AliveManualOverride = true;
+            bird.AliveOverrideSetUtc = this.Factory.Clock.UtcNow;
+            db.Birds.Add(bird);
+            await db.SaveChangesAsync();
+            db.Spotlogs.Add(SeedData.Sighting("GJ7020", ts: new DateTime(2025, 3, 1, 0, 0, 0, DateTimeKind.Utc), isAlive: true));
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsync("/admin/birds/GJ7020/alive-override/clear", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<AdminBirdDto>();
+        updated!.AliveManualOverride.ShouldBeFalse();
+        updated.AliveOverrideSetUtc.ShouldBeNull();
+        updated.Alive.ShouldBeTrue();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ7020");
+        bird.Alive.ShouldBeTrue();
+        bird.AliveManualOverride.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Clearing_the_alive_override_for_an_unknown_bird_returns_404()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsync("/admin/birds/DOES-NOT-EXIST/alive-override/clear", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
 }

@@ -18,6 +18,25 @@ public sealed class EmailQueue : IEmailQueue
 
     public ChannelReader<EmailMessage> Reader => this.channel.Reader;
 
-    public ValueTask EnqueueAsync(EmailMessage message, CancellationToken cancellationToken = default) =>
-        this.channel.Writer.WriteAsync(message, cancellationToken);
+    public async ValueTask EnqueueAsync(EmailMessage message, CancellationToken cancellationToken = default)
+    {
+        // WriteAsync throws ChannelClosedException once Complete() has run (see below) — either
+        // synchronously or via the returned ValueTask, depending on timing — once a request still
+        // in flight during shutdown enqueues a notification, it must not fail because of that;
+        // the message is simply dropped, same as it would be if the process exited a moment
+        // later anyway.
+        try
+        {
+            await this.channel.Writer.WriteAsync(message, cancellationToken);
+        }
+        catch (ChannelClosedException)
+        {
+        }
+    }
+
+    // Called by EmailQueueProcessor.StopAsync so its drain loop (reading via ReadAllAsync) has
+    // something to actually complete on — without this, ReadAllAsync only ever ends via
+    // cancellation, so a shutdown drain can never finish early even once the backlog is empty;
+    // it always burns its full grace period waiting for a message that will never come.
+    public void Complete() => this.channel.Writer.TryComplete();
 }
