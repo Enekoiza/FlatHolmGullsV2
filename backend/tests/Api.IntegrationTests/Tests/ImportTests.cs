@@ -128,4 +128,76 @@ public sealed class ImportTests : IntegrationTestBase
         bird.ColourRingCode.ShouldBeNull();
         bird.ColourRingColour.ShouldBeNull();
     }
+
+    [Theory]
+    [InlineData("-")]
+    [InlineData("N/A")]
+    [InlineData("none")]
+    [InlineData("unringed")]
+    public async Task A_hand_written_no_ring_convention_is_left_blank_without_a_warning(string sentinel)
+    {
+        var csv = $"""
+            RingNo,Date,LeftLeg
+            GJ202,01/01/2026,{sentinel}
+            """;
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "birds.csv");
+
+        var mapping = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [ImportFields.MetalRing] = "RingNo",
+            [ImportFields.Date] = "Date",
+            [ImportFields.LeftColourRing] = "LeftLeg",
+        });
+        form.Add(new StringContent(mapping), "mapping");
+
+        var response = await client.PostAsync("/admin/import/commit", form);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportBirdsResponse>();
+        result!.Inserted.ShouldBe(1);
+        result.Errors.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_colour_ring_value_with_a_scheme_prefix_inside_parentheses_is_recognized()
+    {
+        const string csv = """
+            RingNo,Date,LeftLeg
+            GJ203,01/01/2026,W(F:J64)
+            """;
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "birds.csv");
+
+        var mapping = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [ImportFields.MetalRing] = "RingNo",
+            [ImportFields.Date] = "Date",
+            [ImportFields.LeftColourRing] = "LeftLeg",
+        });
+        form.Add(new StringContent(mapping), "mapping");
+
+        var response = await client.PostAsync("/admin/import/commit", form);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportBirdsResponse>();
+        result!.Inserted.ShouldBe(1);
+        result.Errors.ShouldBeEmpty();
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ203");
+        bird.ColourRingCode.ShouldBe("J64");
+        bird.ColourRingColour.ShouldBe("White");
+    }
 }

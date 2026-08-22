@@ -477,6 +477,58 @@ public sealed class ImportSpotlogsTests : IntegrationTestBase
         result.Errors.ShouldContain(e => e.Row == 3 && e.Message.Contains("duplicat", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Mirrors RingCasingTests: legacy data can have spotlog.MetalRing differ only by case from
+    /// birdbto.MetalRing. The existing-sighting query itself is case-insensitive (MySQL's _ci
+    /// collation), but the in-memory HashSet re-matching afterwards must normalize casing itself
+    /// or the duplicate silently slips through.
+    /// </summary>
+    [Fact]
+    public async Task A_duplicate_is_still_caught_when_the_stored_spotlog_ring_casing_differs()
+    {
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS203", colourRingCode: "S23", colourRingColour: "White"));
+            await db.SaveChangesAsync();
+            // Legacy row: same bird, but MetalRing stored in a different case than birdbto's.
+            db.Spotlogs.Add(SeedData.Sighting("gjs203", ts: new DateTime(2026, 1, 10, 0, 0, 0, DateTimeKind.Utc)));
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S23,White,10/01/2026,51.38,-3.13,Alive,,,
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(0);
+        result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("duplicat", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task The_same_bird_on_the_same_date_at_a_different_location_is_not_treated_as_a_duplicate()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS204", colourRingCode: "S24", colourRingColour: "White"));
+            return Task.CompletedTask;
+        });
+
+        const string csv = """
+            ColourRingCode,RingColour,Ts,Latitude,Longitude,IsAlive,Email,Age,Notes
+            S24,White,10/01/2026,51.38,-3.13,Alive,,,morning
+            S24,White,10/01/2026,51.40,-3.10,Alive,,,evening - different spot
+            """;
+
+        var response = await this.CommitAsync(csv);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportSpotlogsResponse>();
+        result!.Inserted.ShouldBe(2);
+    }
+
     [Fact]
     public async Task The_same_bird_on_two_different_dates_is_not_treated_as_a_duplicate()
     {

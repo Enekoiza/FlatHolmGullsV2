@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 public static partial class ColourRingParser
 {
     // Mirrors SubmitSightingCommandValidator's ColourRingCode rule (minus the optional
-    // "<scheme letter>:" prefix, which this parser strips into `colour` separately, never
-    // leaving it in `code`): letter+2 digits (J64), 3 digits (654), or digit+2 letters (6JK).
+    // "<scheme letter>:" prefix, which is stripped from `code` below regardless of which of the
+    // two cell shapes it came from): letter+2 digits (J64), 3 digits (654), or digit+2 letters (6JK).
     // Without this, a malformed cell (a stray note, a mis-split value) would import as-is and
     // silently never match a future public sighting/lookup for that ring — the exact class of
     // "quietly orphaned data" bug this validation exists to catch at import time instead.
@@ -40,16 +40,25 @@ public static partial class ColourRingParser
 
         var open = trimmed.IndexOf('(');
         var close = trimmed.IndexOf(')');
-        if (open >= 0 && close > open)
+        code = open >= 0 && close > open
+            ? trimmed[(open + 1)..close].Trim()
+            : trimmed[1..].Trim();
+
+        // Skip a leading "<letter>:" prefix if the code already contains one, in either of its
+        // two possible positions here: right at the start for the non-parenthesised form (e.g.
+        // "W:J64" — the leading letter was already consumed into `colour` above, so `code` here
+        // starts with the bare colon), or after an extra scheme letter for the parenthesised
+        // form (e.g. "W(F:J64)", where the outer "W" and the inner "F:" are two independent
+        // things). Without this, the colon is left dangling on the code, or (for the
+        // parenthesised form) the whole scheme prefix is left in `code`, where it would then
+        // fail the shape check below outright.
+        if (code.Length > 0 && code[0] == ':')
         {
-            code = trimmed[(open + 1)..close].Trim();
+            code = code[1..].Trim();
         }
-        else
+        else if (code.Length > 1 && char.IsAsciiLetter(code[0]) && code[1] == ':')
         {
-            // Skip a leading "<letter>:" prefix if the cell already contains one (e.g. "W:J64")
-            // instead of the bare "WJ64" form — otherwise the colon is left dangling on the code.
-            var rest = trimmed[1..];
-            code = (rest.Length > 0 && rest[0] == ':' ? rest[1..] : rest).Trim();
+            code = code[2..].Trim();
         }
 
         // Every ring is stored upper-case (see Shared.Formatting.ColourRingCode.Normalize) —

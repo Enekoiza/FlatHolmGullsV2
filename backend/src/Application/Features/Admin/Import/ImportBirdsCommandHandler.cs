@@ -25,6 +25,13 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
     private const int ColourRingCodeMaxLength = 20;
     private const int ColourRingColourMaxLength = 20;
 
+    // Common hand-written conventions for "this bird has no colour ring" across ringing
+    // spreadsheets — none of these are a parse failure worth warning the admin about.
+    private static readonly HashSet<string> NoRingSentinels = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "-", "n/a", "na", "none", "no", "0", "unringed", "unknown", "?",
+    };
+
     private static readonly string[] DateFormats =
     [
         "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd", "dd/MM/yyyy HH:mm", "yyyy-MM-dd HH:mm:ss",
@@ -147,17 +154,25 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
             var rightValue = Value(values, rightIndex);
             ApplyColourRing(bird, leftValue, rightValue);
 
-            if (bird.ColourRingCode is null
-                && (!string.IsNullOrWhiteSpace(leftValue) || !string.IsNullOrWhiteSpace(rightValue)))
+            if (bird.ColourRingCode is null)
             {
                 // A value was entered but didn't match a recognized colour-ring shape (a stray
                 // note, a mis-split cell) — without this the bird imports silently with no colour
                 // ring at all, and nothing tells the admin why a value they can see in the
-                // spreadsheet didn't make it in.
-                errors.Add(new ImportRowError(
-                    rowNumber,
-                    $"Colour ring value '{(string.IsNullOrWhiteSpace(leftValue) ? rightValue : leftValue)}' " +
-                        "isn't a recognized ring format; it was left blank."));
+                // spreadsheet didn't make it in. Checked independently per side (not "whichever
+                // one is blank") so the warning names the actual offending cell, and skips
+                // common hand-written "no ring" conventions (-, N/A, none, ...) that are
+                // perfectly correct data, not a parse failure worth flagging.
+                if (LooksLikeAttemptedRing(leftValue))
+                {
+                    errors.Add(new ImportRowError(
+                        rowNumber, $"Colour ring value '{leftValue.Trim()}' isn't a recognized ring format; it was left blank."));
+                }
+                else if (LooksLikeAttemptedRing(rightValue))
+                {
+                    errors.Add(new ImportRowError(
+                        rowNumber, $"Colour ring value '{rightValue.Trim()}' isn't a recognized ring format; it was left blank."));
+                }
             }
 
             if (bird.ColourRingCode?.Length > ColourRingCodeMaxLength || bird.ColourRingColour?.Length > ColourRingColourMaxLength)
@@ -208,6 +223,12 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
             bird.ColourRingCode = code;
             bird.ColourRingPosition = "Right-below";
         }
+    }
+
+    private static bool LooksLikeAttemptedRing(string value)
+    {
+        var trimmed = value.Trim();
+        return trimmed.Length > 0 && !NoRingSentinels.Contains(trimmed);
     }
 
     private static string Value(IReadOnlyList<string> row, int? index) =>
