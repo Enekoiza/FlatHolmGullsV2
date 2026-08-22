@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
-import type { BirdRecordDto } from '../services/api';
+import type { BirdDetailsDto, BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RingCodeHint } from '../components/RingCodeHint';
 import { ringColourHex } from '../data/ringColours';
@@ -144,7 +144,25 @@ export function TrackingPage() {
         {error && <div className={ERROR}>{error}</div>}
       </form>
 
-      {candidates && <CandidatePicker candidates={candidates} onPick={(metalRing) => navigate(`/bird/${encodeURIComponent(metalRing)}`)} />}
+      {candidates && (
+        <CandidatePicker
+          candidates={candidates}
+          onPick={(bird) => {
+            // Multiple candidates only ever arise from a colour-ring search (metal ring is
+            // unique), so every candidate here has a colour ring code — route on that, not the
+            // metal ring, matching the backend's own bird-link convention (see
+            // SubmitSightingCommandHandler.BuildBirdLink) and keeping the full metal ring out of
+            // the URL bar/browser history/shareable link for a bird the visitor only ever
+            // searched for by colour.
+            if (bird.colourRingCode) {
+              const path = `/bird/${encodeURIComponent(bird.colourRingCode)}`;
+              navigate(bird.colourRingColour ? `${path}?colour=${encodeURIComponent(bird.colourRingColour)}` : path);
+            } else {
+              navigate(`/bird/${encodeURIComponent(bird.metalRing)}`);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -154,7 +172,7 @@ function CandidatePicker({
   onPick,
 }: {
   candidates: BirdRecordDto[];
-  onPick: (metalRing: string) => void;
+  onPick: (bird: BirdDetailsDto) => void;
 }) {
   return (
     <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]">
@@ -169,7 +187,7 @@ function CandidatePicker({
           <button
             key={bird.metalRing}
             type="button"
-            onClick={() => onPick(bird.metalRing)}
+            onClick={() => onPick(bird)}
             className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
           >
             <span

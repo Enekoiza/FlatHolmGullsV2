@@ -18,6 +18,14 @@ const RING_CODE_RE = /^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$/;
 // Mirrors the backend's default Upload:MaxFileCount — not fetched from the server, since no
 // endpoint exposes it today. The server enforces the real limit regardless.
 const MAX_PHOTOS = 5;
+// Mirrors Upload:MaxFileSizeBytes and PhotoUploadOptions.AllowedContentTypes — same caveat as
+// MAX_PHOTOS above. Checked after compression: compressImage falls back to the original file
+// untouched whenever compression fails or doesn't help (an unsupported format like HEIC, a
+// decode error, an already-small image), so without this a file that's oversized or in a format
+// the backend rejects would sail through to the submit button and only fail once the whole
+// sighting is submitted, discarding everything else the observer filled in.
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export interface SubmitPayload {
   ring: string;
@@ -174,7 +182,24 @@ export function RecordPage({
       for (const f of accepted) {
         compressed.push(await compressImage(f));
       }
-      setPhotos((prev) => [...prev, ...compressed.map((file) => ({ id: nextPhotoId.current++, file }))]);
+
+      const usable: File[] = [];
+      const rejectedNames: string[] = [];
+      for (const file of compressed) {
+        if (file.size > MAX_PHOTO_BYTES || !ALLOWED_PHOTO_TYPES.includes(file.type)) {
+          rejectedNames.push(file.name);
+        } else {
+          usable.push(file);
+        }
+      }
+
+      if (rejectedNames.length > 0) {
+        setPhotoError(
+          `${rejectedNames.join(', ')} could${rejectedNames.length === 1 ? "n't" : "n't all"} be attached — ` +
+            'photos must be JPEG, PNG or WebP and 5MB or smaller.',
+        );
+      }
+      setPhotos((prev) => [...prev, ...usable.map((file) => ({ id: nextPhotoId.current++, file }))]);
     } finally {
       setProcessingPhotos(false);
     }
