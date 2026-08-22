@@ -114,7 +114,42 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
     public override async ValueTask DisposeAsync()
     {
         await this.database.DisposeAsync();
-        await base.DisposeAsync();
+        try
+        {
+            await base.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            // WebApplicationFactory.DisposeAsync awaits Host.StopAsync with no try/catch of its
+            // own — if any hosted service's StopAsync throws, that surfaces here as an
+            // AggregateException, which xUnit then reports only by type ("threw in Dispose"),
+            // with no message or stack trace. This has been intermittently failing CI (all tests
+            // passing, the run still exiting non-zero) with no way to tell which resource is
+            // actually throwing — logging the full exception tree before rethrowing is the only
+            // way to diagnose it from a CI log.
+            Console.Error.WriteLine("=== FlatHolmGullsWebAppFactory.DisposeAsync failed ===");
+            LogExceptionTree(exception, 0);
+            throw;
+        }
+    }
+
+    private static void LogExceptionTree(Exception exception, int depth)
+    {
+        var indent = new string(' ', depth * 2);
+        Console.Error.WriteLine($"{indent}{exception.GetType().FullName}: {exception.Message}");
+        Console.Error.WriteLine($"{indent}{exception.StackTrace}");
+
+        if (exception is AggregateException aggregate)
+        {
+            foreach (var inner in aggregate.InnerExceptions)
+            {
+                LogExceptionTree(inner, depth + 1);
+            }
+        }
+        else if (exception.InnerException is not null)
+        {
+            LogExceptionTree(exception.InnerException, depth + 1);
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
