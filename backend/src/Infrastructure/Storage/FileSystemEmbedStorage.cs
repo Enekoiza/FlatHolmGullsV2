@@ -74,6 +74,24 @@ public sealed partial class FileSystemEmbedStorage : IEmbedStorage
         }
     }
 
+    public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(fileName);
+
+        try
+        {
+            File.Delete(Path.Combine(this.rootPath, safeName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort — an orphaned file (the smaller problem) beats masking the DB change
+            // that triggered this cleanup (the bigger one). Mirrors FileSystemPhotoStorage.TryDelete.
+            this.logger.LogWarning(ex, "Failed to delete orphaned embed {FileName}", safeName);
+        }
+
+        return Task.CompletedTask;
+    }
+
     [System.Text.RegularExpressions.GeneratedRegex(@"^[0-9]{14}_[0-9a-f]{32}\.html$")]
     private static partial System.Text.RegularExpressions.Regex EmbedFileName();
 }

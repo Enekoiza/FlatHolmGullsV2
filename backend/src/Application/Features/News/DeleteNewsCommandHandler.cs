@@ -9,10 +9,14 @@ using Shared.Errors;
 public sealed class DeleteNewsCommandHandler : IRequestHandler<DeleteNewsCommand>
 {
     private readonly IApplicationDbContext dbContext;
+    private readonly IPhotoStorage photoStorage;
+    private readonly IEmbedStorage embedStorage;
 
-    public DeleteNewsCommandHandler(IApplicationDbContext dbContext)
+    public DeleteNewsCommandHandler(IApplicationDbContext dbContext, IPhotoStorage photoStorage, IEmbedStorage embedStorage)
     {
         this.dbContext = dbContext;
+        this.photoStorage = photoStorage;
+        this.embedStorage = embedStorage;
     }
 
     public async Task Handle(DeleteNewsCommand request, CancellationToken cancellationToken)
@@ -24,7 +28,20 @@ public sealed class DeleteNewsCommandHandler : IRequestHandler<DeleteNewsCommand
             throw new NotFoundException(ErrorCodes.NewsNotFound, "We couldn't find a news item with that id.");
         }
 
+        var id = item.Id;
         this.dbContext.News.Remove(item);
         await this.dbContext.SaveChangesAsync(cancellationToken);
+
+        // Only after the row is actually gone — a failed SaveChangesAsync must not delete files a
+        // post still references. Nothing else in the app tracks these files once uploaded (see
+        // NewsBodyAssets), so a deleted post's photos/embeds would otherwise sit on disk forever —
+        // but NewsAssetCleanup still checks the sighting-photo table and every other news item
+        // first, since a name alone doesn't prove this post was the only thing using it.
+        // CancellationToken.None: the DB delete has already committed, so a client disconnect at
+        // this point must not leave the cleanup half-done.
+        await NewsAssetCleanup.DeletePhotosAsync(
+            this.dbContext, this.photoStorage, NewsBodyAssets.ExtractPhotoNames(item.Body), id, CancellationToken.None);
+        await NewsAssetCleanup.DeleteEmbedsAsync(
+            this.dbContext, this.embedStorage, NewsBodyAssets.ExtractEmbedNames(item.Body), id, CancellationToken.None);
     }
 }
