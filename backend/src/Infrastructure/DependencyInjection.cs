@@ -52,6 +52,10 @@ public static class DependencyInjection
         configuration.GetSection(AppOptions.SectionName).Bind(appOptions);
         services.AddSingleton(appOptions);
 
+        var exportOptions = new ExportOptions();
+        configuration.GetSection(ExportOptions.SectionName).Bind(exportOptions);
+        services.AddSingleton(exportOptions);
+
         var configuredConnectionString = configuration.GetConnectionString(ConnectionStringName)
             ?? throw new InvalidOperationException(
                 $"Missing connection string 'ConnectionStrings:{ConnectionStringName}'.");

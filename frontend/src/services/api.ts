@@ -537,8 +537,9 @@ export async function exportBirds(since: string, format: 'csv' | 'xlsx'): Promis
   await saveResponseAsFile(res, `gulls-export.${format}`);
 }
 
-export async function exportVisitors(format: 'csv' | 'xlsx'): Promise<void> {
+export async function exportVisitors(format: 'csv' | 'xlsx', since?: string): Promise<void> {
   const query = new URLSearchParams({ format });
+  if (since) query.set('since', since);
   const res = await fetch(`${API_BASE}/admin/export/visitors?${query.toString()}`, {
     headers: authHeaders(),
   });

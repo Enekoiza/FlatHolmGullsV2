@@ -2223,6 +2223,7 @@ function Export() {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
 
+  const [visitorSince, setVisitorSince] = useState('');
   const [visitorFormat, setVisitorFormat] = useState<'csv' | 'xlsx'>('xlsx');
   const [visitorDownloading, setVisitorDownloading] = useState(false);
   const [visitorError, setVisitorError] = useState('');
@@ -2247,7 +2248,7 @@ function Export() {
     setVisitorError('');
     setVisitorDownloading(true);
     try {
-      await api.exportVisitors(visitorFormat);
+      await api.exportVisitors(visitorFormat, visitorSince || undefined);
     } catch (e) {
       setVisitorError(e instanceof Error ? e.message : 'The export failed.');
     } finally {
@@ -2303,17 +2304,31 @@ function Export() {
         <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">Visitors</div>
         <p className="m-0 mb-4 text-[13px] text-sand">
           Every page visitor (IP records) with their IP-derived location and submission flags.
+          Visitors aren't pruned, so once there are too many for one export, only a narrower date
+          range can be downloaded.
         </p>
-        <div className="mb-5 max-w-[300px]">
-          <label className={EXPORT_LABEL}>Format</label>
-          <select
-            value={visitorFormat}
-            onChange={(e) => setVisitorFormat(e.target.value as 'csv' | 'xlsx')}
-            className={FORMAT_SELECT}
-          >
-            <option value="xlsx">Excel (.xlsx)</option>
-            <option value="csv">CSV (.csv)</option>
-          </select>
+        <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className={EXPORT_LABEL}>Seen since (optional)</label>
+            <input
+              type="date"
+              value={visitorSince}
+              max={todayIso()}
+              onChange={(e) => setVisitorSince(e.target.value)}
+              className={FORMAT_SELECT}
+            />
+          </div>
+          <div>
+            <label className={EXPORT_LABEL}>Format</label>
+            <select
+              value={visitorFormat}
+              onChange={(e) => setVisitorFormat(e.target.value as 'csv' | 'xlsx')}
+              className={FORMAT_SELECT}
+            >
+              <option value="xlsx">Excel (.xlsx)</option>
+              <option value="csv">CSV (.csv)</option>
+            </select>
+          </div>
         </div>
 
         <button onClick={downloadVisitors} disabled={visitorDownloading} className={EXPORT_BTN}>

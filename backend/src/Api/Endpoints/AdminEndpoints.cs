@@ -310,11 +310,11 @@ public static class AdminEndpoints
                     return Results.Problem("Provide a valid 'since' date (yyyy-MM-dd).", statusCode: StatusCodes.Status400BadRequest);
                 }
 
-                var data = await sender.Send(new ExportBirdsQuery(sinceDate), ct);
+                var exportFormat = ParseExportFormat(format);
+                var data = await sender.Send(new ExportBirdsQuery(sinceDate, exportFormat), ct);
                 var stamp = sinceDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
-                if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
+                if (exportFormat == ExportFormat.Xlsx)
                 {
                     var xlsx = writer.WriteXlsx(data.Headers, data.Rows, "Gulls");
                     return Results.File(
@@ -347,7 +347,8 @@ public static class AdminEndpoints
                     sinceDate = parsed;
                 }
 
-                var data = await sender.Send(new ExportVisitorsQuery(sinceDate), ct);
+                var exportFormat = ParseExportFormat(format);
+                var data = await sender.Send(new ExportVisitorsQuery(exportFormat, sinceDate), ct);
                 // A filtered export gets its cutoff stamped into the filename — same reason the
                 // birds export does — so it's never mistaken for (or silently overwrites) a full
                 // export of the same visitor data downloaded on another day.
@@ -355,8 +356,7 @@ public static class AdminEndpoints
                     ? $"visitors-export-since-{d:yyyyMMdd}"
                     : "visitors-export";
 
-                if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
+                if (exportFormat == ExportFormat.Xlsx)
                 {
                     var xlsx = writer.WriteXlsx(data.Headers, data.Rows, "Visitors");
                     return Results.File(
@@ -388,6 +388,12 @@ public static class AdminEndpoints
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"{fileNameStem}.xlsx");
     }
+
+    private static ExportFormat ParseExportFormat(string? format) =>
+        string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase)
+            ? ExportFormat.Xlsx
+            : ExportFormat.Csv;
 
     // Writes straight into the MemoryStream via StreamWriter, rather than building the whole
     // CSV as a UTF-16 string (StringBuilder) and then re-encoding it to UTF-8 — on a large

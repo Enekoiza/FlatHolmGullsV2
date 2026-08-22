@@ -39,6 +39,14 @@ public static class BritishCulture
         return TimeZoneInfo.ConvertTimeFromUtc(utc, UkTimeZone);
     }
 
+    // The inverse of ToUkLocal, for filters expressed as a UK-local date (e.g. an admin's "since"
+    // export cutoff) that need comparing against stored UTC timestamps. Using UTC midnight
+    // directly for that comparison is off by up to an hour during BST — "since 1 July" would
+    // silently exclude visitors recorded between 23:00 and 23:59 UTC on 30 June, which is
+    // actually 00:00-00:59 on 1 July in the UK.
+    public static DateTime UkMidnightToUtc(DateOnly date) =>
+        TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified), UkTimeZone);
+
     private static TimeZoneInfo ResolveUkTimeZone()
     {
         try

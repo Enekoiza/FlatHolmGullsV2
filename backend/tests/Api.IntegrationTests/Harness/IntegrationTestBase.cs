@@ -39,6 +39,8 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         this.Factory.PhotoStorage.Reset();
         this.Factory.EmbedStorage.Reset();
         this.Factory.Geocoder.Reset();
+        this.Factory.ExportOptions.MaxCsvRows = 200_000;
+        this.Factory.ExportOptions.MaxXlsxRows = 50_000;
 
         // /statistics and /news both opt into a 10-minute output cache (see StatisticsEndpoints,
         // NewsEndpoints) — without evicting them, one test's response would leak into the next

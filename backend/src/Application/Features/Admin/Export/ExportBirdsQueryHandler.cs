@@ -2,8 +2,10 @@ namespace Application.Features.Admin.Export;
 
 using System.Globalization;
 using Application.Abstractions;
+using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Shared.Errors;
 using Shared.Formatting;
 
 public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, ExportData>
@@ -16,15 +18,17 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
     ];
 
     private readonly IApplicationDbContext dbContext;
+    private readonly ExportOptions options;
 
-    public ExportBirdsQueryHandler(IApplicationDbContext dbContext)
+    public ExportBirdsQueryHandler(IApplicationDbContext dbContext, ExportOptions options)
     {
         this.dbContext = dbContext;
+        this.options = options;
     }
 
     public async Task<ExportData> Handle(ExportBirdsQuery request, CancellationToken cancellationToken)
     {
-        var cutoff = DateTime.SpecifyKind(request.Since.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        var cutoff = BritishCulture.UkMidnightToUtc(request.Since);
 
         // A SQL subquery (translated from Contains over an IQueryable, not a materialized C#
         // list) instead of building a distinct-ring list client-side and sending it back as an
@@ -34,6 +38,26 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
             .Where(s => s.MetalRing != null && s.Ts >= cutoff)
             .Select(s => s.MetalRing!)
             .Distinct();
+
+        // This export is otherwise unbounded — however many birds/sightings the scheme has
+        // logged — so, like ExportVisitorsQueryHandler, the row count (one row per bird plus one
+        // per historical sighting of a qualifying bird) is checked before materializing anything.
+        var birdCount = await this.dbContext.Birds.AsNoTracking()
+            .Where(b => relevantMetalRings.Contains(b.MetalRing))
+            .CountAsync(cancellationToken);
+        var spotCount = await this.dbContext.Spotlogs.AsNoTracking()
+            .Where(s => s.MetalRing != null && relevantMetalRings.Contains(s.MetalRing))
+            .CountAsync(cancellationToken);
+
+        var maxRows = request.Format == ExportFormat.Xlsx ? this.options.MaxXlsxRows : this.options.MaxCsvRows;
+        var totalCount = birdCount + spotCount;
+        if (totalCount > maxRows)
+        {
+            throw new BadRequestException(
+                ErrorCodes.ExportTooLarge,
+                $"This export would have {totalCount:N0} rows — too many for one request " +
+                    $"(limit {maxRows:N0}). Narrow the 'since' date, or export directly from the database instead.");
+        }
 
         var birds = await this.dbContext.Birds.AsNoTracking()
             .Where(b => relevantMetalRings.Contains(b.MetalRing))

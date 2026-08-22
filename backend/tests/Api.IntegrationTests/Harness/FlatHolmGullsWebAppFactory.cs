@@ -28,6 +28,11 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
 
     public FixedDateTimeProvider Clock { get; } = new();
 
+    // A test-owned instance (registered below, overriding Infrastructure.DependencyInjection's
+    // appsettings-bound one) so a test can lower a cap without an env var, and so it can be reset
+    // to defaults between tests — see IntegrationTestBase.InitializeAsync.
+    public ExportOptions ExportOptions { get; } = new();
+
     public const string AdminUserName = "integration-admin";
     public const string AdminPassword = "Integration-Test-P4ssword!";
 
@@ -123,6 +128,7 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
             services.AddSingleton<IPhotoStorage>(this.PhotoStorage);
             services.AddSingleton<IEmbedStorage>(this.EmbedStorage);
             services.AddSingleton<IDateTimeProvider>(this.Clock);
+            services.AddSingleton(this.ExportOptions);
 
             // TestServer requests have no real socket, so Connection.RemoteIpAddress starts
             // null/untrusted. Clearing KnownIPNetworks/KnownProxies (documented ASP.NET Core

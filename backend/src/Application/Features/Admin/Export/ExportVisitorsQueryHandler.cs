@@ -21,14 +21,15 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
     // XLSX writer needs it all in memory regardless — there's no streaming spreadsheet format).
     // This is a blunt safety limit, not a product feature: it fails loudly and cheaply (a row
     // count, before building any row content) rather than letting the process OOM on a request
-    // that was always going to fail once the table grew large enough.
-    private const int MaxExportRows = 200_000;
-
+    // that was always going to fail once the table grew large enough. See ExportOptions for why
+    // the cap differs by format.
     private readonly IApplicationDbContext dbContext;
+    private readonly ExportOptions options;
 
-    public ExportVisitorsQueryHandler(IApplicationDbContext dbContext)
+    public ExportVisitorsQueryHandler(IApplicationDbContext dbContext, ExportOptions options)
     {
         this.dbContext = dbContext;
+        this.options = options;
     }
 
     public async Task<ExportData> Handle(ExportVisitorsQuery request, CancellationToken cancellationToken)
@@ -36,12 +37,13 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
         var baseQuery = this.dbContext.Visitors.AsNoTracking();
         if (request.Since is { } since)
         {
-            var cutoff = DateTime.SpecifyKind(since.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            var cutoff = BritishCulture.UkMidnightToUtc(since);
             baseQuery = baseQuery.Where(v => v.Ts >= cutoff);
         }
 
+        var maxRows = request.Format == ExportFormat.Xlsx ? this.options.MaxXlsxRows : this.options.MaxCsvRows;
         var totalCount = await baseQuery.CountAsync(cancellationToken);
-        if (totalCount > MaxExportRows)
+        if (totalCount > maxRows)
         {
             var suggestion = request.Since is null
                 ? " Pass a 'since' date to narrow the export, or export directly from the database instead."
@@ -49,7 +51,7 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
             throw new BadRequestException(
                 ErrorCodes.ExportTooLarge,
                 $"There are {totalCount:N0} visitor records — too many to export in one request " +
-                    $"(limit {MaxExportRows:N0}).{suggestion}");
+                    $"(limit {maxRows:N0}).{suggestion}");
         }
 
         // Streamed row-by-row (AsAsyncEnumerable, not ToListAsync) and converted to its final
