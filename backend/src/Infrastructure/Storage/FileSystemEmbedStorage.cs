@@ -51,4 +51,22 @@ public sealed class FileSystemEmbedStorage : IEmbedStorage
             return Task.FromResult<StoredEmbed?>(null);
         }
     }
+
+    public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(fileName);
+
+        try
+        {
+            File.Delete(Path.Combine(this.rootPath, safeName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort — an orphaned file (the smaller problem) beats masking the DB change
+            // that triggered this cleanup (the bigger one). Mirrors FileSystemPhotoStorage.TryDelete.
+            this.logger.LogWarning(ex, "Failed to delete orphaned embed {FileName}", safeName);
+        }
+
+        return Task.CompletedTask;
+    }
 }

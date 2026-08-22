@@ -180,6 +180,62 @@ public sealed class NewsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_a_news_item_deletes_its_referenced_photo_and_embed_files()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var photoUpload = await (await client.PostAsync(
+            "/admin/news/photos", new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } }))
+            .Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+        var embedUpload = await (await client.PostAsync(
+            "/admin/news/embeds", new MultipartFormDataContent { { HtmlContent(), "file", "map.html" } }))
+            .Content.ReadFromJsonAsync<UploadNewsEmbedResult>();
+
+        var created = await (await client.PostAsJsonAsync(
+                "/admin/news",
+                new CreateNewsRequest(
+                    "With assets",
+                    $"<figure><img src=\"{photoUpload!.Url}\" alt=\"\"></figure><iframe src=\"{embedUpload!.Url}\"></iframe>")))
+            .Content.ReadFromJsonAsync<NewsItemDto>();
+
+        var response = await client.DeleteAsync($"/admin/news/{created!.Id}");
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var photoName = photoUpload.Url["/photos/".Length..];
+        var embedName = embedUpload.Url["/embeds/".Length..];
+        (await this.Factory.PhotoStorage.OpenAsync(photoName, CancellationToken.None)).ShouldBeNull();
+        (await this.Factory.EmbedStorage.OpenAsync(embedName, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Updating_a_news_item_to_drop_a_photo_deletes_it_but_keeps_one_still_referenced()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var keptUpload = await (await client.PostAsync(
+            "/admin/news/photos", new MultipartFormDataContent { { JpegContent(), "file", "kept.jpg" } }))
+            .Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+        var droppedUpload = await (await client.PostAsync(
+            "/admin/news/photos", new MultipartFormDataContent { { JpegContent(), "file", "dropped.jpg" } }))
+            .Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+
+        var created = await (await client.PostAsJsonAsync(
+                "/admin/news",
+                new CreateNewsRequest(
+                    "Two photos",
+                    $"<img src=\"{keptUpload!.Url}\" alt=\"\"><img src=\"{droppedUpload!.Url}\" alt=\"\">")))
+            .Content.ReadFromJsonAsync<NewsItemDto>();
+
+        var response = await client.PutAsJsonAsync(
+            $"/admin/news/{created!.Id}",
+            new UpdateNewsRequest("Two photos", $"<img src=\"{keptUpload.Url}\" alt=\"\">"));
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var keptName = keptUpload.Url["/photos/".Length..];
+        var droppedName = droppedUpload.Url["/photos/".Length..];
+        (await this.Factory.PhotoStorage.OpenAsync(keptName, CancellationToken.None)).ShouldNotBeNull();
+        (await this.Factory.PhotoStorage.OpenAsync(droppedName, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Deleting_an_unknown_news_item_returns_404()
     {
         var client = await this.CreateAuthenticatedClientAsync();

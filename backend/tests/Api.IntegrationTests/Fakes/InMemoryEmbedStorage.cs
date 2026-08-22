@@ -26,5 +26,11 @@ public sealed class InMemoryEmbedStorage : IEmbedStorage
         return Task.FromResult<StoredEmbed?>(new StoredEmbed(stream, fileName));
     }
 
+    public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
+    {
+        this.embeds.TryRemove(fileName, out _);
+        return Task.CompletedTask;
+    }
+
     public void Reset() => this.embeds.Clear();
 }
