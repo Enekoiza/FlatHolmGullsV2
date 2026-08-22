@@ -27,19 +27,30 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.error) {
       return (
-        <div className="mx-auto flex max-w-[440px] flex-col items-center pt-6 text-center">
+        // This renders outside PublicLayout (which normally supplies the page's horizontal
+        // padding and <main> landmark), since the crash it's catching could be inside
+        // PublicLayout itself — so both are supplied here directly instead.
+        <main
+          role="alert"
+          className="mx-auto flex max-w-[440px] flex-col items-center px-[22px] pt-6 text-center"
+        >
           <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Something went wrong</h1>
           <p className="mt-2 text-[15px] text-slate">
             An unexpected error occurred. Reloading the page usually fixes this.
           </p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="mt-6 cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)]"
-          >
-            Reload page
-          </button>
-        </div>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)]"
+            >
+              Reload page
+            </button>
+            <a href="/" className="text-[14px] font-semibold text-teal underline">
+              Back to home
+            </a>
+          </div>
+        </main>
       );
     }
 

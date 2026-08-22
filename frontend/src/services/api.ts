@@ -118,18 +118,19 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// `silent` skips the global onUnauthorized redirect (still clears the now-invalid token) — for
-// background calls like NotificationBell's poll, where forcing a full-page navigation to /login
-// could unmount an admin's in-progress, unsaved edit in AdminPage with no warning. The next
-// call the admin actually initiates (e.g. clicking Save) will 401 again with no token attached
-// and correctly trigger the loud redirect at a moment that's a direct consequence of their own
-// action, instead of an unrelated background tick silently discarding their work.
+// `silent` skips clearToken() entirely (not just the onUnauthorized redirect) — for background
+// calls like NotificationBell's poll, where forcing a full-page navigation to /login could
+// unmount an admin's in-progress, unsaved edit in AdminPage with no warning. clearToken() writes
+// to localStorage, which fires the 'storage' listener below in every OTHER open tab — so even a
+// "skip onUnauthorized here" version of this would still force-navigate any other tab the admin
+// has open, which is exactly the surprise this exists to prevent. Leaving the token in place
+// means it's still attached to the next request; that request either succeeds (the 401 was
+// transient — a deploy, a load balancer hiccup) or genuinely 401s again, and THAT one, not being
+// silent, correctly clears the token and redirects everywhere.
 async function authedError(res: Response, options: { silent?: boolean } = {}): Promise<ApiError> {
-  if (res.status === 401) {
+  if (res.status === 401 && !options.silent) {
     clearToken();
-    if (!options.silent) {
-      onUnauthorized?.();
-    }
+    onUnauthorized?.();
   }
   return await toApiError(res);
 }

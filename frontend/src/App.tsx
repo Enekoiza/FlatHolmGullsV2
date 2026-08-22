@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
 import { Header } from './components/Header';
@@ -46,6 +46,7 @@ export function App() {
   const [ringColours, setRingColours] = useState<RingColourOption[]>(defaultRingColours);
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
 
   const enabledColours = useMemo(
     () => ringColours.filter((c) => c.enabled).map((c) => c.name),
@@ -73,10 +74,15 @@ export function App() {
 
   // Plain <Routes>/<Route> (not a data router) has no built-in scroll restoration — without
   // this, navigating to a new page keeps whatever scroll offset the previous page left behind,
-  // landing the visitor mid-page instead of at the top of the one they just opened.
+  // landing the visitor mid-page instead of at the top of the one they just opened. Skipped on
+  // POP (browser Back/Forward) so the browser's own scroll-position restoration for that
+  // navigation isn't overwritten — e.g. Back from a bird record to a long list should return to
+  // where the visitor left off, not jump to the top.
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
+    if (navigationType !== 'POP') {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname, navigationType]);
 
   useEffect(() => {
     api.setUnauthorizedHandler(() => {
@@ -137,7 +143,7 @@ export function App() {
       >
         {/* Keyed on the path so navigating away from a page that crashed remounts the boundary
             and clears its error state, instead of requiring a full page reload to recover. */}
-        <ErrorBoundary key={location.pathname}>
+        <ErrorBoundary key={`${location.pathname}${location.search}`}>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<PublicLayout />}>
