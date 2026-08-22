@@ -11,6 +11,7 @@ public static class ReferenceEndpoints
     {
         app.MapGet("/reference", () => Results.Ok(ReferenceData.Create()))
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.ReferencePolicy)
             .WithTags("Reference")
             .WithName("GetReferenceData")
             .WithSummary("Allowed Status and Species values (RingColour is free text for now).")
@@ -19,6 +20,7 @@ public static class ReferenceEndpoints
         app.MapGet("/ring-colours", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new RingColoursQuery(), ct)))
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.ReferencePolicy)
             .WithTags("Reference")
             .WithName("GetRingColours")
             .WithSummary("Ring colours offered in the sighting form, with their enabled state.")

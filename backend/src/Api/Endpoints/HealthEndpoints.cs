@@ -1,42 +1,31 @@
 namespace Api.Endpoints;
 
-using Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Application.Features.Health;
+using MediatR;
 
 public static class HealthEndpoints
 {
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/health", async (FlatHolmGullsDbContext dbContext, CancellationToken ct) =>
+        app.MapGet("/health", async (ISender sender, CancellationToken ct) =>
             {
-                var databaseUp = await CanConnectAsync(dbContext, ct);
+                var result = await sender.Send(new HealthQuery(), ct);
                 var payload = new
                 {
-                    status = databaseUp ? "healthy" : "unhealthy",
-                    database = databaseUp ? "up" : "down",
+                    status = result.DatabaseUp ? "healthy" : "unhealthy",
+                    database = result.DatabaseUp ? "up" : "down",
                 };
 
-                return databaseUp
+                return result.DatabaseUp
                     ? Results.Ok(payload)
                     : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.HealthPolicy)
             .WithTags("Health")
             .WithName("Health")
             .WithSummary("Liveness and database connectivity check.");
 
         return app;
-    }
-
-    private static async Task<bool> CanConnectAsync(FlatHolmGullsDbContext dbContext, CancellationToken ct)
-    {
-        try
-        {
-            return await dbContext.Database.CanConnectAsync(ct);
-        }
-        catch
-        {
-            return false;
-        }
     }
 }

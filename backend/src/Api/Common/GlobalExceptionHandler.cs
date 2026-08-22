@@ -21,6 +21,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
+        // Minimal APIs bind a handler's CancellationToken parameter to HttpContext.RequestAborted,
+        // so this fires on routine client behaviour — a mobile observer navigating away mid-upload,
+        // an admin cancelling a large export — not a server bug. Handled separately from Map/the
+        // generic 500 below so it's never logged as an error, and so no attempt is made to write a
+        // problem-details body to a connection the client has already closed.
+        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+        {
+            this.logger.LogInformation("Client disconnected before the response completed: {Path}", httpContext.Request.Path);
+            httpContext.Response.StatusCode = 499;
+            return true;
+        }
+
         var (status, code, title, detail, errors) = Map(exception);
 
         if (status >= StatusCodes.Status500InternalServerError)
@@ -48,12 +60,18 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             problemDetails.Extensions["errors"] = errors;
         }
 
-        return await this.problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+        // Always true once we've decided how to map this exception — TryWriteAsync can return
+        // false for a request whose Accept header lists no JSON-compatible type (no real client
+        // does this, but nothing stops one), and returning that false here would make
+        // ExceptionHandlerMiddleware conclude the exception was never handled and rethrow it,
+        // turning an already-mapped 400/404 into a raw 500 logged a second time.
+        await this.problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails = problemDetails,
             Exception = exception,
         });
+        return true;
     }
 
     private static (int Status, string Code, string Title, string Detail, IDictionary<string, string[]>? Errors) Map(Exception exception) =>
