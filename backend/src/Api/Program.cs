@@ -111,10 +111,9 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// /statistics (see StatisticsEndpoints) is the only endpoint that opts in via .CacheOutput() —
-// it's anonymous, identical for every caller, and recomputes several aggregates over the
-// whole spotlog/visitor tables on every request; the data behind it changes at most a few
-// times a day.
+// /statistics and /news (see StatisticsEndpoints, NewsEndpoints) opt in via .CacheOutput() —
+// both are anonymous and identical for every caller, and the data behind each changes far less
+// often than it's requested.
 builder.Services.AddOutputCache();
 
 var app = builder.Build();

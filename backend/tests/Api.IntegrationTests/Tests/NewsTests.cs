@@ -474,7 +474,10 @@ public sealed class NewsTests : IntegrationTestBase
     [Fact]
     public async Task Updating_a_news_item_with_a_figure_body_does_not_change_it()
     {
-        const string body = "<figure><img src=\"/photos/20260101000000_abc123.jpg\" alt=\"\"><figcaption>Caption</figcaption></figure>";
+        // The sanitizer forces loading="lazy" decoding="async" onto every <img> on every pass
+        // (see GanssHtmlSanitizer.PostProcessNode), so the fixed point already carries them —
+        // a body without those attributes is not idempotent under sanitization.
+        const string body = "<figure><img src=\"/photos/20260101000000_abc123.jpg\" alt=\"\" loading=\"lazy\" decoding=\"async\"><figcaption>Caption</figcaption></figure>";
         var id = 0;
         await this.SeedAsync(async db =>
         {
@@ -490,6 +493,50 @@ public sealed class NewsTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var updated = await response.Content.ReadFromJsonAsync<NewsItemDto>();
         updated!.Body.ShouldBe(body);
+    }
+
+    [Fact]
+    public async Task Creating_a_news_item_whose_body_exceeds_the_maximum_length_returns_400()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var tooLong = new string('a', NewsBodyLimits.MaxBodyLength + 1);
+
+        var response = await client.PostAsJsonAsync("/admin/news", new CreateNewsRequest("Title", tooLong));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Requesting_an_embed_with_a_name_that_was_never_uploaded_returns_404_not_500()
+    {
+        var client = this.CreateClient();
+
+        // Both shapes a client-controlled name could take: one that merely doesn't exist, and one
+        // this storage could never have generated (arbitrarily long/malformed) — neither should
+        // reach the filesystem call that could otherwise throw PathTooLongException/IOException.
+        var missing = await client.GetAsync("/embeds/20260101000000_deadbeefdeadbeefdeadbeefdeadbeef.html");
+        var malformed = await client.GetAsync($"/embeds/{new string('a', 300)}.html");
+
+        missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        malformed.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Requesting_an_embed_directly_carries_the_sandboxing_headers()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var uploadForm = new MultipartFormDataContent { { HtmlContent(), "file", "map.html" } };
+        var uploadResponse = await client.PostAsync("/admin/news/embeds", uploadForm);
+        var uploaded = await uploadResponse.Content.ReadFromJsonAsync<UploadNewsEmbedResult>();
+
+        var response = await this.CreateClient().GetAsync(uploaded!.Url);
+
+        // These are what keep the embed safely isolated for a visitor who navigates to it
+        // directly, outside the sandboxed <iframe> the frontend normally renders it in — a
+        // future change to this endpoint that dropped them would otherwise still pass every
+        // other embed test.
+        response.Headers.GetValues("Content-Security-Policy").ShouldContain("sandbox allow-scripts");
+        response.Headers.GetValues("X-Content-Type-Options").ShouldContain("nosniff");
     }
 
     private static readonly byte[] ValidJpegBytes =

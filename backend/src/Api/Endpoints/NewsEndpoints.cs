@@ -1,19 +1,30 @@
 namespace Api.Endpoints;
 
+using Application.Abstractions;
 using Application.Common.Exceptions;
 using Application.Features.News;
 using Infrastructure.Identity;
 using MediatR;
+using Microsoft.AspNetCore.OutputCaching;
 using Shared.Errors;
 
 public static class NewsEndpoints
 {
+    public const string NewsOutputCacheTag = "news";
+
     public static IEndpointRouteBuilder MapNewsEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/news", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new NewsQuery(), ct)))
             .AllowAnonymous()
             .RequireRateLimiting(RateLimiting.NewsPolicy)
+            // Anonymous, identical for every caller, and reads up to 200 full article bodies from
+            // MySQL on every single page view — the data behind it only changes when an admin
+            // publishes/edits/deletes a post (which evicts this tag immediately; see the news
+            // command handlers), so there's no staleness tradeoff to weigh against the repeated
+            // full-body reads this avoids. SetVaryByHeader("Origin") mirrors StatisticsEndpoints —
+            // see its comment for why (UseCors runs before UseOutputCache).
+            .CacheOutput(policy => policy.Expire(TimeSpan.FromMinutes(10)).Tag(NewsOutputCacheTag).SetVaryByHeader("Origin"))
             .WithTags("News")
             .WithName("GetNews")
             .WithSummary("Every published news item, newest first.")
@@ -21,31 +32,39 @@ public static class NewsEndpoints
 
         var group = app.MapGroup("/admin/news").WithTags("Admin").RequireAuthorization(AdminSeeder.AdminRole);
 
-        group.MapPost("/", async (CreateNewsRequest body, ISender sender, CancellationToken ct) =>
+        group.MapPost("/", async (CreateNewsRequest body, ISender sender, IOutputCacheStore outputCache, CancellationToken ct) =>
             {
                 var dto = await sender.Send(new CreateNewsCommand(body.Title, body.Body), ct);
-                return Results.Created($"/news/{dto.Id}", dto);
+                await outputCache.EvictByTagAsync(NewsOutputCacheTag, ct);
+                // No "/news/{id}" route exists to point a Location header at — GET /news only
+                // ever returns the whole list.
+                return Results.Created((string?)null, dto);
             })
             .WithName("CreateNews")
             .WithSummary("Publish a new news item.")
             .Produces<NewsItemDto>(StatusCodes.Status201Created);
 
-        group.MapPut("/{id:int}", async (int id, UpdateNewsRequest body, ISender sender, CancellationToken ct) =>
-                Results.Ok(await sender.Send(new UpdateNewsCommand(id, body.Title, body.Body), ct)))
+        group.MapPut("/{id:int}", async (int id, UpdateNewsRequest body, ISender sender, IOutputCacheStore outputCache, CancellationToken ct) =>
+            {
+                var dto = await sender.Send(new UpdateNewsCommand(id, body.Title, body.Body), ct);
+                await outputCache.EvictByTagAsync(NewsOutputCacheTag, ct);
+                return Results.Ok(dto);
+            })
             .WithName("UpdateNews")
             .WithSummary("Edit a news item's title/body (its published date never changes).")
             .Produces<NewsItemDto>();
 
-        group.MapDelete("/{id:int}", async (int id, ISender sender, CancellationToken ct) =>
+        group.MapDelete("/{id:int}", async (int id, ISender sender, IOutputCacheStore outputCache, CancellationToken ct) =>
             {
                 await sender.Send(new DeleteNewsCommand(id), ct);
+                await outputCache.EvictByTagAsync(NewsOutputCacheTag, ct);
                 return Results.NoContent();
             })
             .WithName("DeleteNews")
             .WithSummary("Remove a news item.")
             .Produces(StatusCodes.Status204NoContent);
 
-        group.MapPost("/photos", async (HttpRequest request, ISender sender, CancellationToken ct) =>
+        group.MapPost("/photos", async (HttpRequest request, ISender sender, PhotoUploadOptions uploadOptions, CancellationToken ct) =>
             {
                 if (!request.HasFormContentType)
                 {
@@ -57,7 +76,16 @@ public static class NewsEndpoints
                     ?? form.Files.FirstOrDefault()
                     ?? throw new BadRequestException(ErrorCodes.BadRequest, "No file was uploaded.");
 
-                using var memory = new MemoryStream();
+                // Checked before buffering (matches /embeds below) so an oversized upload is
+                // rejected without first copying the whole thing into memory.
+                if (file.Length > uploadOptions.MaxFileSizeBytes)
+                {
+                    throw new BadRequestException(
+                        ErrorCodes.BadRequest,
+                        $"The photo must be {uploadOptions.MaxFileSizeBytes / (1024 * 1024)} MB or smaller.");
+                }
+
+                using var memory = new MemoryStream((int)file.Length);
                 await file.CopyToAsync(memory, ct);
 
                 var result = await sender.Send(

@@ -43,6 +43,7 @@ public static class EmbedEndpoints
                     enableRangeProcessing: false);
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.NewsPolicy)
             .WithTags("Embeds")
             .WithName("GetEmbed")
             .WithSummary("Download a stored news HTML embed by its file name.")

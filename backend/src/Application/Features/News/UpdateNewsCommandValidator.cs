@@ -11,6 +11,8 @@ public sealed class UpdateNewsCommandValidator : AbstractValidator<UpdateNewsCom
             .MaximumLength(200).WithMessage("The title must be 200 characters or fewer.");
 
         RuleFor(x => x.Body)
-            .NotEmpty().WithMessage("Please enter the news body.");
+            .NotEmpty().WithMessage("Please enter the news body.")
+            .MaximumLength(NewsBodyLimits.MaxBodyLength)
+            .WithMessage($"The body must be {NewsBodyLimits.MaxBodyLength} characters or fewer.");
     }
 }
