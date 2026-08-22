@@ -1,5 +1,6 @@
 namespace Api.IntegrationTests.Tests;
 
+using System.Reflection;
 using Application.Abstractions;
 using Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -70,6 +71,10 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
             new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1200, height: 800)),
             CancellationToken.None);
 
+        // SaveAsync already generated a thumbnail eagerly — reset to a cold cache so this
+        // actually exercises OpenThumbnailAsync's own generation path, not just a cache hit.
+        this.ResetThumbsCache();
+
         var thumbnail = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
 
         thumbnail.ShouldNotBeNull();
@@ -121,6 +126,11 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
             new PhotoContent("huge.jpg", "image/jpeg", CreateJpegBytes(width: 7100, height: 7050)),
             CancellationToken.None);
 
+        // SaveAsync's own eager attempt already hit the budget and wrote the marker — reset so
+        // this test exercises OpenThumbnailAsync's Image.IdentifyAsync call directly, not just a
+        // cache hit against SaveAsync's marker.
+        this.ResetThumbsCache();
+
         var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
 
         result.ShouldNotBeNull();
@@ -146,11 +156,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
 
         // Bypasses storage.DeleteAsync entirely — simulates the original vanishing (e.g. a
         // concurrent admin delete) between requests, with no cached thumbnail surviving the loss.
-        foreach (var cached in Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")))
-        {
-            File.Delete(cached);
-        }
-
+        this.ResetThumbsCache();
         File.Delete(Path.Combine(this.rootPath, storedName));
 
         var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
@@ -169,6 +175,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         var storedName = await storage.SaveAsync(
             new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 800, height: 800)),
             CancellationToken.None);
+        this.ResetThumbsCache();
 
         (await storage.OpenThumbnailAsync(storedName, CancellationToken.None))!.Content.Dispose();
         var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
@@ -189,6 +196,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         var storedName = await storage.SaveAsync(
             new PhotoContent("not-really-an-image.jpg", "image/jpeg", [0x00, 0x01, 0x02, 0x03]),
             CancellationToken.None);
+        this.ResetThumbsCache();
 
         var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
 
@@ -269,10 +277,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         // SaveAsync itself already generated a thumbnail eagerly — reset to a cold cache so the
         // 20 concurrent requests below actually exercise the on-demand generation/dedup path
         // rather than all just opening the pre-warmed file.
-        foreach (var cached in Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")))
-        {
-            File.Delete(cached);
-        }
+        this.ResetThumbsCache();
 
         // Doesn't directly count decodes (that would need an injectable hook), but pins the
         // externally-observable contract: every concurrent caller gets a valid, complete
@@ -289,6 +294,68 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         }
 
         Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task TryGenerateThumbnailFromStreamAsync_does_not_resurrect_a_thumbnail_for_a_photo_deleted_mid_generation()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 400, height: 300)),
+            CancellationToken.None);
+        this.ResetThumbsCache();
+
+        // Drives the private generation method directly (via reflection) with a stream that
+        // deletes the original the moment generation starts reading it — standing in for a
+        // concurrent admin delete landing anywhere during decode/encode. Deterministically hits
+        // the fast-path existence check right before File.Move (the post-Move re-check exists for
+        // the narrower window after that point, which isn't reproducible without an injectable
+        // delay); together the two checks mean no interleaving of a concurrent delete can
+        // resurrect a thumbnail, and this proves the guard holds end-to-end for the reachable one.
+        var thumbFullPath = typeof(FileSystemPhotoStorage)
+            .GetMethod("ThumbnailFullPath", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(storage, [storedName]) as string;
+        var negativeMarkerPath = thumbFullPath + ".nothumb";
+        var originalPath = Path.Combine(this.rootPath, storedName);
+        var originalBytes = await File.ReadAllBytesAsync(originalPath);
+
+        var method = typeof(FileSystemPhotoStorage).GetMethod(
+            "TryGenerateThumbnailFromStreamAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        using var deletingStream = new DeleteOnFirstReadStream(originalBytes, originalPath);
+        var task = (Task<bool>)method.Invoke(storage, [deletingStream, storedName, thumbFullPath, negativeMarkerPath])!;
+        var generated = await task;
+
+        generated.ShouldBeFalse();
+        File.Exists(thumbFullPath).ShouldBeFalse();
+        File.Exists(negativeMarkerPath).ShouldBeFalse();
+    }
+
+    /// <summary>Deletes <paramref name="fileToDeleteOnFirstRead"/> the first time it's read from — stands in for a concurrent admin delete landing mid-decode.</summary>
+    private sealed class DeleteOnFirstReadStream(byte[] content, string fileToDeleteOnFirstRead) : MemoryStream(content)
+    {
+        private bool deleted;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (!this.deleted)
+            {
+                this.deleted = true;
+                File.Delete(fileToDeleteOnFirstRead);
+            }
+
+            return base.Read(buffer, offset, count);
+        }
+    }
+
+    private void ResetThumbsCache()
+    {
+        foreach (var cached in Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")))
+        {
+            File.Delete(cached);
+        }
     }
 
     private static byte[] CreateJpegBytes(int width, int height)

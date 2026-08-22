@@ -26,12 +26,17 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // Backstop behind FileSystemPhotoStorage's own pixel-count check (which rejects an
-        // oversized image before this would ever be hit): caps the single largest contiguous
-        // buffer any ImageSharp decode in this process may allocate, so a decode that somehow
-        // gets past the pixel-count guard still can't run the small production VPS out of memory.
+        // oversized image before this would ever be hit): AllocationLimitMegabytes bounds the
+        // largest single buffer any one ImageSharp decode in this process may allocate — it is
+        // NOT a process-wide accumulative limit (this version of ImageSharp/MemoryAllocatorOptions
+        // has no such property; verified by reflecting the installed 3.1.12 assembly directly, its
+        // only two members are this and MaximumPoolSizeMegabytes), so N concurrent decodes still
+        // each get this budget independently. What actually bounds concurrent decode count is
+        // FileSystemPhotoStorage.ThumbnailGenerationGate; the two together bound worst-case memory
+        // to roughly ProcessorCount x this limit.
         Configuration.Default.MemoryAllocator = MemoryAllocator.Create(new MemoryAllocatorOptions
         {
-            AllocationLimitMegabytes = 512,
+            AllocationLimitMegabytes = 256,
         });
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
