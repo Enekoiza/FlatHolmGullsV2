@@ -26,18 +26,24 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
         // An out-of-range page (boundedSkip at or past the last row) always yields an empty
         // page — skip straight to that rather than paying for the join/order/skip/take below,
         // which the database would otherwise have to fully sort just to return nothing. The
-        // echoed page is capped to the real last page rather than the raw (possibly enormous)
-        // requested one, so a caller can't be told it's on "page 5,000,000" of a 42-page result.
+        // echoed page is the caller's own (clamped only to >= 1), not adjusted to the real last
+        // page — an empty result already tells the caller they're past the end; silently
+        // substituting a different page number would make it look like page N had zero rows,
+        // which isn't true once N is actually within range.
         if (boundedSkip >= totalCount)
         {
-            var lastPage = totalCount == 0 ? 1 : (int)Math.Ceiling((double)totalCount / pageSize);
-            return new SightingsPageDto([], totalCount, Math.Min(page, lastPage), pageSize);
+            return new SightingsPageDto([], totalCount, page, pageSize);
         }
 
         // A single server-side left join replaces what used to be: load every spotlog into
         // memory, then two follow-up queries with an IN(...) list built from every distinct
         // ring/email seen — which at tens of thousands of sightings meant tens of thousands of
-        // bound parameters per request. IX_Spotlog_Ts supports the ordered page directly.
+        // bound parameters per request. IX_Spotlog_Ts supports the ordered page directly. The
+        // short-circuit above assumes this join never fans a spotlog row out to more than one
+        // result row — true today since MetalRing is Bird's primary key and Address is unique on
+        // EmailContact, both many-to-one — otherwise totalCount (a plain Spotlogs.Count) would
+        // undercount the joined result and the short-circuit could skip a page the query itself
+        // would have filled.
         var rows = await (
             from s in this.dbContext.Spotlogs.AsNoTracking()
             join b in this.dbContext.Birds.AsNoTracking() on s.MetalRing equals b.MetalRing into birds

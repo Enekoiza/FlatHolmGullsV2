@@ -25,13 +25,11 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
 
         // An out-of-range page (boundedSkip at or past the last row) always yields an empty
         // page — skip straight to that rather than paying for the join/order/skip/take below.
-        // The echoed page is capped to the real last page rather than the raw (possibly
-        // enormous) requested one, so a caller can't be told it's on "page 5,000,000" of a
-        // 42-page result.
+        // The echoed page is the caller's own (clamped only to >= 1) — see SightingsQueryHandler
+        // for why it isn't adjusted to the real last page instead.
         if (boundedSkip >= totalCount)
         {
-            var lastPage = totalCount == 0 ? 1 : (int)Math.Ceiling((double)totalCount / pageSize);
-            return new GalleryPhotosResponse([], totalCount, Math.Min(page, lastPage), pageSize);
+            return new GalleryPhotosResponse([], totalCount, page, pageSize);
         }
 
         // A single server-side left join, ordered and paged in SQL — see SightingsQueryHandler
@@ -41,7 +39,9 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
         // either. photo.MetalRing is a denormalised copy that can be set even when SpotId isn't
         // (or disagree with the sighting it's linked to) — it takes priority, falling back to
         // the linked sighting's ring, matching LookupBirdQueryHandler's treatment of the same
-        // table.
+        // table. Like SightingsQueryHandler's short-circuit above, this assumes the join is
+        // many-to-one throughout (Spotlog.SpotId and Bird.MetalRing are both primary keys) so
+        // totalCount (a plain Photos.Count) still matches the joined result's row count.
         var rows = await (
             from p in this.dbContext.Photos.AsNoTracking()
             join s in this.dbContext.Spotlogs.AsNoTracking() on p.SpotId equals (int?)s.SpotId into spotlogs

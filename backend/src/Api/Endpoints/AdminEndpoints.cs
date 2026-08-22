@@ -299,7 +299,7 @@ public static class AdminEndpoints
                 ISpreadsheetWriter writer,
                 CancellationToken ct) =>
             {
-                if (!DateOnly.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.None, out var sinceDate))
+                if (!DateOnly.TryParseExact(since, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var sinceDate))
                 {
                     return Results.Problem("Provide a valid 'since' date (yyyy-MM-dd).", statusCode: StatusCodes.Status400BadRequest);
                 }
@@ -333,7 +333,7 @@ public static class AdminEndpoints
                 DateOnly? sinceDate = null;
                 if (!string.IsNullOrWhiteSpace(since))
                 {
-                    if (!DateOnly.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+                    if (!DateOnly.TryParseExact(since, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
                     {
                         return Results.Problem("Provide a valid 'since' date (yyyy-MM-dd).", statusCode: StatusCodes.Status400BadRequest);
                     }
@@ -342,6 +342,12 @@ public static class AdminEndpoints
                 }
 
                 var data = await sender.Send(new ExportVisitorsQuery(sinceDate), ct);
+                // A filtered export gets its cutoff stamped into the filename — same reason the
+                // birds export does — so it's never mistaken for (or silently overwrites) a full
+                // export of the same visitor data downloaded on another day.
+                var fileNameStem = sinceDate is { } d
+                    ? $"visitors-export-since-{d:yyyyMMdd}"
+                    : "visitors-export";
 
                 if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
@@ -350,14 +356,14 @@ public static class AdminEndpoints
                     return Results.File(
                         xlsx,
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        "visitors-export.xlsx");
+                        $"{fileNameStem}.xlsx");
                 }
 
                 var csv = BuildCsv(data);
-                return Results.File(csv, "text/csv", "visitors-export.csv");
+                return Results.File(csv, "text/csv", $"{fileNameStem}.csv");
             })
             .WithName("ExportVisitors")
-            .WithSummary("Export all page visitors (IP records) as CSV or Excel.");
+            .WithSummary("Export page visitors (IP records) as CSV or Excel, optionally filtered to those since a given date.");
 
         return app;
     }
