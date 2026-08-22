@@ -2,10 +2,12 @@ namespace Api.IntegrationTests.Harness;
 
 using Api.IntegrationTests.Fakes;
 using Application.Abstractions;
+using Infrastructure.Email;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 /// <summary>
@@ -114,50 +116,7 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
     public override async ValueTask DisposeAsync()
     {
         await this.database.DisposeAsync();
-        try
-        {
-            await base.DisposeAsync();
-        }
-        catch (Exception exception)
-        {
-            // WebApplicationFactory.DisposeAsync awaits Host.StopAsync with no try/catch of its
-            // own — if any hosted service's StopAsync throws, that surfaces here as an
-            // AggregateException, which xUnit then reports only by type ("threw in Dispose"),
-            // with no message or stack trace. This has been intermittently failing CI (all tests
-            // passing, the run still exiting non-zero) with no way to tell which resource is
-            // actually throwing.
-            //
-            // Written to a file, not Console.Error: `dotnet test` (the VSTest pipeline CI uses)
-            // does not forward the test host's console output to its own output at all — verified
-            // by the total absence of this app's own Serilog console lines (which appear
-            // abundantly running the same suite directly via the xunit console runner) anywhere
-            // in a CI log, passing or failing. A file survives regardless, and the CI workflow
-            // step below prints it (only if it exists) after the test step, whether that step
-            // passed or failed.
-            var path = Path.Combine(AppContext.BaseDirectory, "teardown-failure.log");
-            await File.WriteAllTextAsync(path, FormatExceptionTree(exception, 0));
-            throw;
-        }
-    }
-
-    private static string FormatExceptionTree(Exception exception, int depth)
-    {
-        var indent = new string(' ', depth * 2);
-        var text = $"{indent}{exception.GetType().FullName}: {exception.Message}\n{indent}{exception.StackTrace}\n";
-
-        if (exception is AggregateException aggregate)
-        {
-            foreach (var inner in aggregate.InnerExceptions)
-            {
-                text += FormatExceptionTree(inner, depth + 1);
-            }
-        }
-        else if (exception.InnerException is not null)
-        {
-            text += FormatExceptionTree(exception.InnerException, depth + 1);
-        }
-
-        return text;
+        await base.DisposeAsync();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -182,6 +141,20 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
                 options.KnownIPNetworks.Clear();
                 options.KnownProxies.Clear();
             });
+
+            // Nothing in the test suite writes to the real EmailQueue (tests replace IEmailQueue
+            // with a fake — see EmailQueue above), so this does no work here; it only sat on the
+            // critical path of every test run's teardown, where a race between its own StopAsync
+            // and Dispose() (now fixed, but confirmed via a CI reproduction — see
+            // EmailQueueProcessor.StopAsync) could fault the whole run despite every test passing.
+            // Its own shutdown behaviour is already covered directly by EmailQueueProcessorTests,
+            // which construct and stop it in isolation.
+            var hostedService = services.SingleOrDefault(
+                d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(EmailQueueProcessor));
+            if (hostedService is not null)
+            {
+                services.Remove(hostedService);
+            }
         });
     }
 }

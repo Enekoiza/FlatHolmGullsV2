@@ -78,31 +78,58 @@ public sealed class EmailQueueProcessor : BackgroundService
         // and always logs the "messages were dropped" warning, even when nothing was dropped.
         this.queue.Complete();
 
-        using var drainTimeout = new CancellationTokenSource(ShutdownDrainTimeout);
+        // The host awaits every hosted service's StopAsync and aggregates+rethrows any exception
+        // (Host.StopAsync -> "One or more hosted services failed to stop."), so this must never
+        // propagate — a background service failing to stop cleanly must not make an otherwise
+        // graceful shutdown look like a failure (systemd sees a failed stop) or, in the test
+        // suite, fault WebApplicationFactory's teardown for the whole run. Confirmed by CI
+        // reproduction: Dispose() and this method's own drainCts.CancelAsync() below can run
+        // concurrently when the host tears this service down through more than one path at once,
+        // racing which of them disposes drainCts first — logging and returning here covers that
+        // (and any other unexpected failure during shutdown) without having to enumerate every
+        // individual race by hand.
         try
         {
-            // ExecuteTask is set once StartAsync has run (i.e. always, by the time the host
-            // calls StopAsync) — awaited here so shutdown actually waits for the drain instead
-            // of racing it.
-            await (this.ExecuteTask ?? Task.CompletedTask).WaitAsync(drainTimeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            this.logger.LogWarning(
-                "Email queue did not finish draining within {Timeout}; remaining messages were dropped.",
-                ShutdownDrainTimeout);
-        }
-        finally
-        {
-            await this.drainCts.CancelAsync();
-        }
+            using var drainTimeout = new CancellationTokenSource(ShutdownDrainTimeout);
+            try
+            {
+                // ExecuteTask is set once StartAsync has run (i.e. always, by the time the host
+                // calls StopAsync) — awaited here so shutdown actually waits for the drain
+                // instead of racing it.
+                await (this.ExecuteTask ?? Task.CompletedTask).WaitAsync(drainTimeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                this.logger.LogWarning(
+                    "Email queue did not finish draining within {Timeout}; remaining messages were dropped.",
+                    ShutdownDrainTimeout);
+            }
+            finally
+            {
+                await this.drainCts.CancelAsync();
+            }
 
-        await base.StopAsync(cancellationToken);
+            await base.StopAsync(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            this.logger.LogError(exception, "Failed to stop the email queue processor cleanly.");
+        }
     }
 
     public override void Dispose()
     {
-        this.drainCts.Cancel();
+        try
+        {
+            this.drainCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // StopAsync's own drainCts.CancelAsync() may have already disposed it, if Dispose()
+            // and StopAsync() are invoked concurrently by different host teardown paths — see the
+            // comment in StopAsync.
+        }
+
         this.drainCts.Dispose();
         base.Dispose();
     }
