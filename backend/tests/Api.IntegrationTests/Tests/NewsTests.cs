@@ -209,16 +209,21 @@ public sealed class NewsTests : IntegrationTestBase
     [Fact]
     public async Task Deleting_a_news_item_never_deletes_a_photo_that_belongs_to_a_sighting()
     {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var photoUpload = await (await client.PostAsync(
+            "/admin/news/photos", new MultipartFormDataContent { { JpegContent(), "file", "sighting-photo.jpg" } }))
+            .Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+        var photoName = photoUpload!.Url["/photos/".Length..];
+
         await this.SeedAsync(db =>
         {
-            db.Photos.Add(new Photo { PhotoName = "sighting-photo.jpg", MetalRing = null, SpotId = null });
+            db.Photos.Add(new Photo { PhotoName = photoName, MetalRing = null, SpotId = null });
             return Task.CompletedTask;
         });
 
-        var client = await this.CreateAuthenticatedClientAsync();
         var created = await (await client.PostAsJsonAsync(
                 "/admin/news",
-                new CreateNewsRequest("Featuring a sighting", "<img src=\"/photos/sighting-photo.jpg\" alt=\"\">")))
+                new CreateNewsRequest("Featuring a sighting", $"<img src=\"{photoUpload.Url}\" alt=\"\">")))
             .Content.ReadFromJsonAsync<NewsItemDto>();
 
         var response = await client.DeleteAsync($"/admin/news/{created!.Id}");
@@ -226,7 +231,7 @@ public sealed class NewsTests : IntegrationTestBase
 
         // The sighting-photo table still claims this name — the news feature must never delete a
         // file it doesn't own just because it also happened to embed it.
-        (await this.Factory.PhotoStorage.OpenAsync("sighting-photo.jpg", CancellationToken.None)).ShouldNotBeNull();
+        (await this.Factory.PhotoStorage.OpenAsync(photoName, CancellationToken.None)).ShouldNotBeNull();
     }
 
     [Fact]
