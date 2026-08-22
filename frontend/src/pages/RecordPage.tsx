@@ -169,8 +169,17 @@ export function RecordPage({
 
     const room = MAX_PHOTOS - photos.length;
     const accepted = selected.slice(0, room);
-    setPhotoError(selected.length > accepted.length ? `You can attach up to ${MAX_PHOTOS} photos.` : '');
-    if (accepted.length === 0) return;
+    // Collected rather than set immediately: the room-limit message would otherwise be
+    // overwritten below by the post-compression rejection message (or vice versa), silently
+    // dropping whichever one lost the race instead of telling the observer about both.
+    const messages: string[] = [];
+    if (selected.length > accepted.length) {
+      messages.push(`You can attach up to ${MAX_PHOTOS} photos.`);
+    }
+    if (accepted.length === 0) {
+      setPhotoError(messages.join(' '));
+      return;
+    }
 
     setProcessingPhotos(true);
     try {
@@ -194,12 +203,17 @@ export function RecordPage({
       }
 
       if (rejectedNames.length > 0) {
-        setPhotoError(
-          `${rejectedNames.join(', ')} could${rejectedNames.length === 1 ? "n't" : "n't all"} be attached — ` +
-            'photos must be JPEG, PNG or WebP and 5MB or smaller.',
+        messages.push(
+          `${rejectedNames.join(', ')} couldn't be attached — photos must be JPEG, PNG or WebP and 5MB or smaller.`,
         );
       }
-      setPhotos((prev) => [...prev, ...usable.map((file) => ({ id: nextPhotoId.current++, file }))]);
+      setPhotoError(messages.join(' '));
+      // Only when something was actually accepted: an empty spread still creates a fresh array
+      // identity, which would otherwise churn the thumbnail-strip effect below (revoking and
+      // recreating every existing object URL) for a state update that changed nothing.
+      if (usable.length > 0) {
+        setPhotos((prev) => [...prev, ...usable.map((file) => ({ id: nextPhotoId.current++, file }))]);
+      }
     } finally {
       setProcessingPhotos(false);
     }

@@ -13,6 +13,11 @@ type LoadState =
 interface BirdNavState {
   newSpotId?: number;
   selectedSpotId?: number;
+  // Set by TrackingPage's reused-colour-ring candidate picker — (colourRingCode, colour) alone
+  // can still match more than one bird (that's the scenario the picker exists to disambiguate),
+  // so this pins the exact one the visitor picked without putting its metal ring in the URL.
+  // Absent on a fresh/shared link, which falls back to "most recently ringed" below.
+  metalRing?: string;
 }
 
 export function BirdRecordRoute() {
@@ -21,6 +26,7 @@ export function BirdRecordRoute() {
   const [searchParams] = useSearchParams();
   const colour = searchParams.get('colour') ?? undefined;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const navMetalRing = (location.state as BirdNavState | null)?.metalRing;
 
   useEffect(() => {
     let active = true;
@@ -34,7 +40,8 @@ export function BirdRecordRoute() {
       .lookupBird({ metalRing: ring, colourRingColour: colour })
       .then((response) => {
         if (!active) return;
-        const bird = response.birds[0];
+        const bird = (navMetalRing && response.birds.find((r) => r.bird.metalRing === navMetalRing))
+          ?? response.birds[0];
         if (!bird) {
           setState({ status: 'error', message: 'No bird record found for this ring.' });
           return;
@@ -52,7 +59,7 @@ export function BirdRecordRoute() {
     return () => {
       active = false;
     };
-  }, [ring, colour]);
+  }, [ring, colour, navMetalRing]);
 
   const canonicalPath = colour
     ? `/bird/${encodeURIComponent(ring)}?colour=${encodeURIComponent(colour)}`

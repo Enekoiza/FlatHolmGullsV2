@@ -148,18 +148,30 @@ export function TrackingPage() {
         <CandidatePicker
           candidates={candidates}
           onPick={(bird) => {
-            // Multiple candidates only ever arise from a colour-ring search (metal ring is
-            // unique), so every candidate here has a colour ring code — route on that, not the
+            // Every candidate reaching this picker has a colour ring code (LookupBirdQueryHandler
+            // only ever returns multiple candidates from its colour-ring match branch — even a
+            // metal-ring-mode search that finds nothing retries as a colour-ring search, since a
+            // bare colour code looks just like a metal ring). Routing on that instead of the
             // metal ring, matching the backend's own bird-link convention (see
-            // SubmitSightingCommandHandler.BuildBirdLink) and keeping the full metal ring out of
-            // the URL bar/browser history/shareable link for a bird the visitor only ever
-            // searched for by colour.
-            if (bird.colourRingCode) {
-              const path = `/bird/${encodeURIComponent(bird.colourRingCode)}`;
-              navigate(bird.colourRingColour ? `${path}?colour=${encodeURIComponent(bird.colourRingColour)}` : path);
-            } else {
-              navigate(`/bird/${encodeURIComponent(bird.metalRing)}`);
-            }
+            // SubmitSightingCommandHandler.BuildBirdLink), keeps the full metal ring out of the
+            // URL bar/browser history/shareable link for a bird the visitor only searched for by
+            // colour.
+            //
+            // But (code, colour) alone doesn't uniquely resolve back to THIS bird: it's exactly
+            // what LookupBirdQueryHandler matches on, and it can legitimately return more than
+            // one row (that's the reused-colour-ring scenario this picker exists to disambiguate
+            // in the first place — BirdRecordRoute's own re-resolution would otherwise silently
+            // fall back to "most recently ringed", which may not be the one just picked). The
+            // metal ring is passed via router state — never the URL — so a fresh, un-ambiguous
+            // load of the exact same link (no state) still degrades to that same "most recent"
+            // fallback rather than erroring, while a same-session click lands on the right bird.
+            const path = bird.colourRingCode
+              ? `/bird/${encodeURIComponent(bird.colourRingCode)}`
+              : `/bird/${encodeURIComponent(bird.metalRing)}`;
+            const query = bird.colourRingCode && bird.colourRingColour
+              ? `?colour=${encodeURIComponent(bird.colourRingColour)}`
+              : '';
+            navigate(`${path}${query}`, { state: { metalRing: bird.metalRing } });
           }}
         />
       )}
