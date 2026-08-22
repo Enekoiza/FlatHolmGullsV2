@@ -134,26 +134,47 @@ function imgSizing(src: string, width?: number) {
   };
 }
 
-// min() lets one expression cover every viewport width: the slot is the smaller of "however much
-// room the article's content box actually has" and "this figure's own column/height cap" — no
-// need to enumerate a breakpoint per cap, and it can never overstate the real painted size.
-function figureSizes(width?: number, height?: number): string | undefined {
-  const columnWidth =
-    width && height ? Math.round(Math.min(FIGURE_COLUMN_WIDTH, (FIGURE_MAX_HEIGHT * width) / height)) : FIGURE_COLUMN_WIDTH;
+// Expresses "the slot is capped at columnWidth, but never wider than the article's actual content
+// box" as plain media-condition breakpoints rather than CSS min() — min()/max()/clamp() inside a
+// `sizes` attribute isn't supported before Safari 26.4 (released March 2026), and an unparseable
+// entry there is dropped per spec, which silently falls back to a wildly wrong 100vw rather than
+// degrading gracefully. The crossover point — the viewport width at which the padded content box
+// first exceeds columnWidth — is just algebra, so a breakpoint expresses exactly the same value.
+function sizesFor(columnWidth: number): string {
+  const breakpointPx = columnWidth + LAYOUT_PADDING;
+  if (breakpointPx < 768) {
+    // The article's padding hasn't grown to md:p-8 yet by the point this figure's own cap binds,
+    // so there's only one crossover to express.
+    return `(min-width: ${breakpointPx}px) ${columnWidth}px, calc(100vw - ${LAYOUT_PADDING}px)`;
+  }
+
+  const breakpointMdPx = columnWidth + LAYOUT_PADDING_MD;
   return (
-    `(min-width: 768px) min(calc(100vw - ${LAYOUT_PADDING_MD}px), ${columnWidth}px), ` +
-    `min(calc(100vw - ${LAYOUT_PADDING}px), ${columnWidth}px)`
+    `(min-width: ${breakpointMdPx}px) ${columnWidth}px, ` +
+    `(min-width: 768px) calc(100vw - ${LAYOUT_PADDING_MD}px), ` +
+    `calc(100vw - ${LAYOUT_PADDING}px)`
   );
 }
 
+function figureSizes(width?: number, height?: number): string {
+  const columnWidth =
+    width && height ? Math.round(Math.min(FIGURE_COLUMN_WIDTH, (FIGURE_MAX_HEIGHT * width) / height)) : FIGURE_COLUMN_WIDTH;
+  return sizesFor(columnWidth);
+}
+
 // FigurePair's grid goes to two columns at Tailwind's sm breakpoint (640px), with a 12px gap
-// between them — the slot below that is the full content width; at/above it, each column gets
-// half of it (minus half the gap), capped the same way Figure's single column is.
+// between them — below that it's a single column at the full content width; at/above it, each
+// column gets half of it (minus half the gap), capped at halfColumn once that's narrower. This
+// can't reuse sizesFor's two-tier shape as-is: unlike Figure, the point where the halfColumn cap
+// starts to bind (858px, computed below) is a *third* breakpoint layered on top of the two the
+// content width's own padding change already needs.
 function figurePairSizes(): string {
   const halfColumn = Math.round((FIGURE_COLUMN_WIDTH - 12) / 2);
+  const cappedAtPx = halfColumn * 2 + 12 + LAYOUT_PADDING_MD; // where (100vw - LAYOUT_PADDING_MD - 12) / 2 first reaches halfColumn
   return (
-    `(min-width: 768px) min(calc((100vw - ${LAYOUT_PADDING_MD}px - 12px) / 2), ${halfColumn}px), ` +
-    `(min-width: 640px) min(calc((100vw - ${LAYOUT_PADDING}px - 12px) / 2), ${halfColumn}px), ` +
+    `(min-width: ${cappedAtPx}px) ${halfColumn}px, ` +
+    `(min-width: 768px) calc((100vw - ${LAYOUT_PADDING_MD}px - 12px) / 2), ` +
+    `(min-width: 640px) calc((100vw - ${LAYOUT_PADDING}px - 12px) / 2), ` +
     `calc(100vw - ${LAYOUT_PADDING}px)`
   );
 }
