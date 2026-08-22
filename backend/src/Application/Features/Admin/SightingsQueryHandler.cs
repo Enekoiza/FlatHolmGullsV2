@@ -21,6 +21,16 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
         var page = Math.Max(1, request.Page);
         var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
 
+        // page has no upper bound (a deliberately out-of-range page must still return an empty
+        // page, not an error), so (page - 1) * pageSize computed in int can overflow — e.g.
+        // page=5,000,000 with pageSize=500 wraps to a negative number, which Skip() then rejects
+        // with an ArgumentException (an unhandled 500) instead of the empty result an
+        // out-of-range page should produce. Computed in long and clamped back into int's range;
+        // any value that large is already far beyond real data and Skip(int.MaxValue) is exactly
+        // as empty a result as the true (unrepresentable) skip count would have produced.
+        var skip = (long)(page - 1) * pageSize;
+        var boundedSkip = skip > int.MaxValue ? int.MaxValue : (int)skip;
+
         var totalCount = await this.dbContext.Spotlogs.CountAsync(cancellationToken);
 
         // A single server-side left join replaces what used to be: load every spotlog into
@@ -49,7 +59,7 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
                 Species = b != null ? b.Specie : null,
                 Observer = e != null ? e.Name : null,
             })
-            .Skip((page - 1) * pageSize)
+            .Skip(boundedSkip)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

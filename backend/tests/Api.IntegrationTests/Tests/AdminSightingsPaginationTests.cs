@@ -1,9 +1,11 @@
 namespace Api.IntegrationTests.Tests;
 
+using System.Net;
 using System.Net.Http.Json;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
 using Application.Features.Admin;
+using Application.Features.Admin.Photos;
 using Shouldly;
 using Xunit;
 
@@ -48,5 +50,36 @@ public sealed class AdminSightingsPaginationTests : IntegrationTestBase
         }
 
         seenSpotIds.Count.ShouldBe(10);
+    }
+
+    /// <summary>
+    /// (page - 1) * pageSize computed in int overflows for a large enough page — e.g.
+    /// page=5,000,000 * pageSize=500 wraps to a negative number, which Skip() rejects with an
+    /// ArgumentException (an unhandled 500) instead of the empty page a merely out-of-range page
+    /// should return.
+    /// </summary>
+    [Fact]
+    public async Task A_page_number_large_enough_to_overflow_int_arithmetic_returns_an_empty_page_not_a_500()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        await this.SeedAsync(db => { db.Birds.Add(SeedData.Bird()); return Task.CompletedTask; });
+
+        var response = await client.GetAsync("/admin/sightings?page=5000000&pageSize=500");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<SightingsPageDto>();
+        result!.Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Gallery_photos_page_number_large_enough_to_overflow_int_arithmetic_returns_an_empty_page_not_a_500()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync("/admin/photos?page=5000000&pageSize=500");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<GalleryPhotosResponse>();
+        result!.Photos.ShouldBeEmpty();
     }
 }

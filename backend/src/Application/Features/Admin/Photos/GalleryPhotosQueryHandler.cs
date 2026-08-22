@@ -21,6 +21,12 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
         var page = Math.Max(1, request.Page);
         var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
 
+        // page has no upper bound (an out-of-range page must still return an empty page, not an
+        // error) — see SightingsQueryHandler for why (page - 1) * pageSize needs long arithmetic
+        // to avoid an int overflow that Skip() would otherwise reject with an unhandled 500.
+        var skip = (long)(page - 1) * pageSize;
+        var boundedSkip = skip > int.MaxValue ? int.MaxValue : (int)skip;
+
         var totalCount = await this.dbContext.Photos.CountAsync(cancellationToken);
 
         // A single server-side left join, ordered and paged in SQL — see SightingsQueryHandler
@@ -56,7 +62,7 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
                 BirdColour = b != null ? b.ColourRingColour : null,
                 BirdCode = b != null ? b.ColourRingCode : null,
             })
-            .Skip((page - 1) * pageSize)
+            .Skip(boundedSkip)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

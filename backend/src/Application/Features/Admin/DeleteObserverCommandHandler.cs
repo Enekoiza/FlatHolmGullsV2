@@ -45,6 +45,16 @@ public sealed class DeleteObserverCommandHandler : IRequestHandler<DeleteObserve
             spotlog.Email = null;
         }
 
+        // Same reasoning as RingSubscribers above: an orphaned preference token left behind
+        // would still work (the /unsubscribe/{token} page has no notion of "this observer was
+        // removed"), and if this address is ever re-subscribed later, EnsurePreferenceTokenAsync
+        // would silently reuse the stale token rather than issuing a fresh one for what is, as
+        // far as this admin action is concerned, meant to be a clean slate.
+        var preferenceTokens = await this.dbContext.EmailPreferenceTokens
+            .Where(t => t.Email == request.Email)
+            .ToListAsync(cancellationToken);
+        this.dbContext.EmailPreferenceTokens.RemoveRange(preferenceTokens);
+
         await this.dbContext.SaveChangesAsync(cancellationToken);
     }
 }
