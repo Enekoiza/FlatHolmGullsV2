@@ -1,6 +1,7 @@
 namespace Application.Features.Admin;
 
 using Application.Abstractions;
+using Application.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Formatting;
@@ -18,20 +19,20 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
 
     public async Task<SightingsPageDto> Handle(SightingsQuery request, CancellationToken cancellationToken)
     {
-        var page = Math.Max(1, request.Page);
-        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
-
-        // page has no upper bound (a deliberately out-of-range page must still return an empty
-        // page, not an error), so (page - 1) * pageSize computed in int can overflow — e.g.
-        // page=5,000,000 with pageSize=500 wraps to a negative number, which Skip() then rejects
-        // with an ArgumentException (an unhandled 500) instead of the empty result an
-        // out-of-range page should produce. Computed in long and clamped back into int's range;
-        // any value that large is already far beyond real data and Skip(int.MaxValue) is exactly
-        // as empty a result as the true (unrepresentable) skip count would have produced.
-        var skip = (long)(page - 1) * pageSize;
-        var boundedSkip = skip > int.MaxValue ? int.MaxValue : (int)skip;
+        var (page, pageSize, boundedSkip) = Pagination.Clamp(request.Page, request.PageSize, MaxPageSize);
 
         var totalCount = await this.dbContext.Spotlogs.CountAsync(cancellationToken);
+
+        // An out-of-range page (boundedSkip at or past the last row) always yields an empty
+        // page — skip straight to that rather than paying for the join/order/skip/take below,
+        // which the database would otherwise have to fully sort just to return nothing. The
+        // echoed page is capped to the real last page rather than the raw (possibly enormous)
+        // requested one, so a caller can't be told it's on "page 5,000,000" of a 42-page result.
+        if (boundedSkip >= totalCount)
+        {
+            var lastPage = totalCount == 0 ? 1 : (int)Math.Ceiling((double)totalCount / pageSize);
+            return new SightingsPageDto([], totalCount, Math.Min(page, lastPage), pageSize);
+        }
 
         // A single server-side left join replaces what used to be: load every spotlog into
         // memory, then two follow-up queries with an IN(...) list built from every distinct

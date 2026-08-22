@@ -325,11 +325,23 @@ public static class AdminEndpoints
 
         group.MapGet("/export/visitors", async (
                 string? format,
+                string? since,
                 ISender sender,
                 ISpreadsheetWriter writer,
                 CancellationToken ct) =>
             {
-                var data = await sender.Send(new ExportVisitorsQuery(), ct);
+                DateOnly? sinceDate = null;
+                if (!string.IsNullOrWhiteSpace(since))
+                {
+                    if (!DateOnly.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+                    {
+                        return Results.Problem("Provide a valid 'since' date (yyyy-MM-dd).", statusCode: StatusCodes.Status400BadRequest);
+                    }
+
+                    sinceDate = parsed;
+                }
+
+                var data = await sender.Send(new ExportVisitorsQuery(sinceDate), ct);
 
                 if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))

@@ -33,13 +33,23 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
 
     public async Task<ExportData> Handle(ExportVisitorsQuery request, CancellationToken cancellationToken)
     {
-        var totalCount = await this.dbContext.Visitors.AsNoTracking().CountAsync(cancellationToken);
+        var baseQuery = this.dbContext.Visitors.AsNoTracking();
+        if (request.Since is { } since)
+        {
+            var cutoff = DateTime.SpecifyKind(since.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            baseQuery = baseQuery.Where(v => v.Ts >= cutoff);
+        }
+
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
         if (totalCount > MaxExportRows)
         {
+            var suggestion = request.Since is null
+                ? " Pass a 'since' date to narrow the export, or export directly from the database instead."
+                : " Export directly from the database instead.";
             throw new BadRequestException(
                 ErrorCodes.ExportTooLarge,
                 $"There are {totalCount:N0} visitor records — too many to export in one request " +
-                    $"(limit {MaxExportRows:N0}). Export directly from the database instead.");
+                    $"(limit {MaxExportRows:N0}).{suggestion}");
         }
 
         // Streamed row-by-row (AsAsyncEnumerable, not ToListAsync) and converted to its final
@@ -47,7 +57,7 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
         // result set as one intermediate list and only then transforming it — each source row
         // becomes garbage-collectible immediately after conversion instead of every one of them
         // staying alive for the full duration of a second pass over the entire table.
-        var query = this.dbContext.Visitors.AsNoTracking()
+        var query = baseQuery
             .OrderByDescending(v => v.Ts)
             .Select(v => new
             {

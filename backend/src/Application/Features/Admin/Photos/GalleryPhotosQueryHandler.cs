@@ -1,6 +1,7 @@
 namespace Application.Features.Admin.Photos;
 
 using Application.Abstractions;
+using Application.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Formatting;
@@ -18,16 +19,20 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
 
     public async Task<GalleryPhotosResponse> Handle(GalleryPhotosQuery request, CancellationToken cancellationToken)
     {
-        var page = Math.Max(1, request.Page);
-        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
-
-        // page has no upper bound (an out-of-range page must still return an empty page, not an
-        // error) — see SightingsQueryHandler for why (page - 1) * pageSize needs long arithmetic
-        // to avoid an int overflow that Skip() would otherwise reject with an unhandled 500.
-        var skip = (long)(page - 1) * pageSize;
-        var boundedSkip = skip > int.MaxValue ? int.MaxValue : (int)skip;
+        var (page, pageSize, boundedSkip) = Pagination.Clamp(request.Page, request.PageSize, MaxPageSize);
 
         var totalCount = await this.dbContext.Photos.CountAsync(cancellationToken);
+
+        // An out-of-range page (boundedSkip at or past the last row) always yields an empty
+        // page — skip straight to that rather than paying for the join/order/skip/take below.
+        // The echoed page is capped to the real last page rather than the raw (possibly
+        // enormous) requested one, so a caller can't be told it's on "page 5,000,000" of a
+        // 42-page result.
+        if (boundedSkip >= totalCount)
+        {
+            var lastPage = totalCount == 0 ? 1 : (int)Math.Ceiling((double)totalCount / pageSize);
+            return new GalleryPhotosResponse([], totalCount, Math.Min(page, lastPage), pageSize);
+        }
 
         // A single server-side left join, ordered and paged in SQL — see SightingsQueryHandler
         // for why this replaces loading the whole `photo` table into memory and following up
