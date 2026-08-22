@@ -64,7 +64,11 @@ public sealed class IpApiGeolocator : IIpGeolocator
                 return (null, true);
             }
 
-            return (new IpGeolocation(response.Country, response.City), true);
+            // Visitor.Country/City are varchar(255) — ip-api.com's own documented values are far
+            // shorter than that, but nothing about this being a third-party response guarantees
+            // it, and an unclamped value that happened to exceed the column width would turn a
+            // routine visit-recording write into a 500 for that visitor.
+            return (new IpGeolocation(Clamp(response.Country), Clamp(response.City)), true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -76,6 +80,9 @@ public sealed class IpApiGeolocator : IIpGeolocator
             return (null, false);
         }
     }
+
+    private static string? Clamp(string? value) =>
+        value is not null && value.Length > 255 ? value[..255] : value;
 
     private static bool IsLocalOrPrivate(string ip)
     {
