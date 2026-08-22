@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import * as api from '../services/api';
 import type { NewsItem } from '../services/api';
@@ -49,6 +49,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingEmbed, setUploadingEmbed] = useState(false);
 
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const embedFileInputRef = useRef<HTMLInputElement>(null);
@@ -85,6 +86,12 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     pendingCursorRef.current = null;
     const textarea = textareaRef.current;
     if (!textarea) return;
+    // Skipped only when focus has moved to the title field — an admin who kept typing there
+    // while an upload was still in flight would otherwise have the rest of their typing yanked
+    // into the body textarea the moment it resolves. Any other case (still in the body, on one
+    // of the upload buttons, or nowhere in particular right after the native file picker closes)
+    // still gets the usual "land the cursor where the insert happened" behaviour.
+    if (document.activeElement === titleInputRef.current) return;
     textarea.focus();
     textarea.setSelectionRange(pos, pos);
   }, [formBody]);
@@ -93,10 +100,16 @@ export function NewsPage({ signedIn }: NewsPageProps) {
   // cursor inside a figcaption rather than after the whole inserted block.
   const insertAtCursor = (snippet: string, cursorOffset: number = snippet.length) => {
     const textarea = textareaRef.current;
-    const start = textarea?.selectionStart ?? formBody.length;
-    const end = textarea?.selectionEnd ?? formBody.length;
+    // The controlled textarea's own .value is the live body — it reflects every keystroke typed
+    // since the (possibly slow) upload that led here was kicked off, unlike formBody, which this
+    // closure captured back when that upload started. Reading start/end/base from the same live
+    // source in one synchronous step, rather than through a setState updater, also avoids that
+    // updater re-running against a since-moved selection if a keystroke lands mid-update.
+    const base = textarea?.value ?? formBody;
+    const start = textarea?.selectionStart ?? base.length;
+    const end = textarea?.selectionEnd ?? base.length;
     pendingCursorRef.current = start + cursorOffset;
-    setFormBody(formBody.slice(0, start) + snippet + formBody.slice(end));
+    setFormBody(base.slice(0, start) + snippet + base.slice(end));
   };
 
   const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -176,13 +189,18 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     try {
       if (editingId !== null) {
         const updated = await api.updateNews(editingId, title, body);
-        setState({
-          status: 'ready',
-          items: state.items.map((n) => (n.id === updated.id ? updated : n)),
-        });
+        // Functional update — a slower in-flight request (e.g. this edit racing a delete of a
+        // different item) must apply on top of whatever state actually exists when it resolves,
+        // not the snapshot captured when submitForm started, which could otherwise resurrect an
+        // item removed in the meantime.
+        setState((prev) =>
+          prev.status === 'ready'
+            ? { status: 'ready', items: prev.items.map((n) => (n.id === updated.id ? updated : n)) }
+            : prev,
+        );
       } else {
         const created = await api.createNews(title, body);
-        setState({ status: 'ready', items: [created, ...state.items] });
+        setState((prev) => (prev.status === 'ready' ? { status: 'ready', items: [created, ...prev.items] } : prev));
       }
       setCreating(false);
       setEditingId(null);
@@ -200,10 +218,13 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     setActionError('');
     try {
       await api.deleteNews(item.id);
-      setState({ status: 'ready', items: state.items.filter((n) => n.id !== item.id) });
-      if (editingId === item.id) {
-        setEditingId(null);
-      }
+      setState((prev) =>
+        prev.status === 'ready' ? { status: 'ready', items: prev.items.filter((n) => n.id !== item.id) } : prev,
+      );
+      // Functional update — editingId read directly from the closure could still hold its
+      // pre-delete value if the admin opened the editor on this same item while the delete was
+      // in flight, closing an editor that's since moved on to a different item.
+      setEditingId((prev) => (prev === item.id ? null : prev));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not delete that news item.');
     } finally {
@@ -212,6 +233,18 @@ export function NewsPage({ signedIn }: NewsPageProps) {
   };
 
   const formOpen = creating || editingId !== null;
+
+  // Recomputed only when the loaded items actually change — not on every keystroke while the
+  // create/edit form above is open, which is when this component otherwise re-renders most often.
+  const resolvedBodies = useMemo(() => {
+    const resolved = new Map<number, string>();
+    if (state.status === 'ready') {
+      for (const item of state.items) {
+        resolved.set(item.id, api.resolveNewsBodyAssets(item.body));
+      }
+    }
+    return resolved;
+  }, [state]);
 
   return (
     <div>
@@ -261,6 +294,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
           <div className="mt-4">
             <label className={LABEL}>Title</label>
             <input
+              ref={titleInputRef}
               type="text"
               value={formTitle}
               onChange={(e) => setFormTitle(e.target.value)}
@@ -276,7 +310,10 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingPhoto}
+                  // Also disabled while the *other* upload is in flight — both insert into the
+                  // same textarea via the same cursor position, and two concurrent inserts landing
+                  // in the same render pass would consume a stale, overlapping selection range.
+                  disabled={uploadingPhoto || uploadingEmbed}
                   className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink hover:bg-cream-3 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -287,7 +324,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                 <button
                   type="button"
                   onClick={() => embedFileInputRef.current?.click()}
-                  disabled={uploadingEmbed}
+                  disabled={uploadingEmbed || uploadingPhoto}
                   className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1.5 text-[12.5px] font-semibold text-ink hover:bg-cream-3 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -316,6 +353,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
               value={formBody}
               onChange={(e) => setFormBody(e.target.value)}
               rows={8}
+              maxLength={100000}
               className={`${INPUT} resize-y font-mono`}
               placeholder="Plain text with a blank line between paragraphs, or a few basic HTML tags (p, br, strong, em, u, ul, ol, li, a, h3, h4) — anything else is stripped out. Use “Add photo”/“Add map / HTML” to insert at the cursor — the cursor lands in the caption, ready to type."
             />
@@ -324,7 +362,10 @@ export function NewsPage({ signedIn }: NewsPageProps) {
           <div className="mt-4 flex items-center gap-3">
             <button
               type="submit"
-              disabled={saving}
+              // Also disabled mid-upload — the insert that upload will make on the current body
+              // must land before the form is submitted, or the caption ends up in whatever the
+              // saved body is missing.
+              disabled={saving || uploadingPhoto || uploadingEmbed}
               className="cursor-pointer rounded-[10px] border border-rust bg-rust px-5 py-2.5 text-[14px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? 'Saving…' : editingId !== null ? 'Save changes' : 'Publish'}
@@ -332,7 +373,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
             <button
               type="button"
               onClick={cancelForm}
-              disabled={saving}
+              disabled={saving || uploadingPhoto || uploadingEmbed}
               className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-4 py-2.5 text-[13.5px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Cancel
@@ -377,7 +418,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                 </div>
                 <div
                   className={`mt-3 text-[14.5px] text-ink-2 ${BODY_CONTENT}`}
-                  dangerouslySetInnerHTML={{ __html: api.resolveNewsBodyAssets(item.body) }}
+                  dangerouslySetInnerHTML={{ __html: resolvedBodies.get(item.id) ?? '' }}
                 />
                 <p className="m-0 mt-5 border-t border-line-3 pt-3 text-[12.5px] text-sand">
                   Aurora Gonzalo Tarodo - {item.createdDisplay}
