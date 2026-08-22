@@ -13,6 +13,7 @@ public static class RateLimiting
     public const string StatisticsPolicy = "statistics";
     public const string NewsPolicy = "news";
     public const string EmbedsPolicy = "embeds";
+    public const string PhotosPolicy = "photos";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -34,6 +35,15 @@ public static class RateLimiting
         var embedsPermitLimit = embedsSection.GetValue("PermitLimit", 200);
         var embedsWindowSeconds = embedsSection.GetValue("WindowSeconds", 60);
         var embedsQueueLimit = embedsSection.GetValue("QueueLimit", 0);
+
+        // Given its own, much higher default limit rather than sharing the generic 10/60s
+        // default: a single admin gallery page requests up to 100 thumbnails at once, and the
+        // lightbox then fetches a full-resolution original on top of that — well within normal
+        // use, but the generic default would 429 it immediately.
+        var photosSection = section.GetSection("Photos");
+        var photosPermitLimit = photosSection.GetValue("PermitLimit", 400);
+        var photosWindowSeconds = photosSection.GetValue("WindowSeconds", 60);
+        var photosQueueLimit = photosSection.GetValue("QueueLimit", 0);
 
         services.AddRateLimiter(options =>
         {
@@ -150,6 +160,22 @@ public static class RateLimiting
                     PermitLimit = embedsPermitLimit,
                     Window = TimeSpan.FromSeconds(embedsWindowSeconds),
                     QueueLimit = embedsQueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /photos/{name} and /photos/thumb/{name} are anonymous, and the thumbnail route can
+            // trigger a full image decode on first request — capped, but much higher than the
+            // generic default (see photosPermitLimit above) so normal gallery/lightbox use is
+            // never throttled.
+            options.AddPolicy(PhotosPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = photosPermitLimit,
+                    Window = TimeSpan.FromSeconds(photosWindowSeconds),
+                    QueueLimit = photosQueueLimit,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 });
             });

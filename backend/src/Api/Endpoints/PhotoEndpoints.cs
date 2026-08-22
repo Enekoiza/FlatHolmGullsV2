@@ -34,6 +34,7 @@ public static class PhotoEndpoints
                     enableRangeProcessing: true);
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.PhotosPolicy)
             .WithTags("Photos")
             .WithName("GetPhoto")
             .WithSummary("Download a stored sighting photo by its file name.")
@@ -49,8 +50,16 @@ public static class PhotoEndpoints
                 }
 
                 http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+
+                // photo.ContentType distinguishes the two possible bodies behind this route: a
+                // real thumbnail is always "image/jpeg" (see FileSystemPhotoStorage), while a
+                // photo that couldn't be decoded falls back to serving the original as-is, under
+                // whatever content type that original actually is. Folding ContentType into the
+                // ETag means those two cases can never collide on the same tag — without it, a
+                // JPEG original and its own (differently-encoded) thumbnail would be
+                // indistinguishable to a cache keyed only on the file name.
                 var entityTag = new EntityTagHeaderValue(
-                    $"\"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"thumb:{photo.FileName}")))}\"");
+                    $"\"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"thumb:{photo.ContentType}:{photo.FileName}")))}\"");
 
                 return Results.File(
                     photo.Content,
@@ -61,6 +70,7 @@ public static class PhotoEndpoints
                     enableRangeProcessing: true);
             })
             .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.PhotosPolicy)
             .WithTags("Photos")
             .WithName("GetPhotoThumbnail")
             .WithSummary("Download a resized thumbnail of a stored sighting photo, generated on first request.")
