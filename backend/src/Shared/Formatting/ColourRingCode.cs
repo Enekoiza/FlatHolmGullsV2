@@ -35,4 +35,15 @@ public static class ColourRingCode
         var ring = string.Join(" ", new[] { colourRingColour, colourRingCode }.Where(part => !string.IsNullOrWhiteSpace(part)));
         return string.IsNullOrWhiteSpace(ring) ? fallback : ring;
     }
+
+    /// <summary>
+    /// The colour ring shown to the public: "{colour} {code}" when the bird has a colour ring
+    /// code, falling back to <paramref name="publicId"/> otherwise — never the metal ring. Unlike
+    /// <see cref="DisplayRing"/>, a colour alone (no code) also falls back: it isn't a usable,
+    /// distinguishing identifier on its own, and every bird has a PublicId to use instead.
+    /// </summary>
+    public static string PublicDisplayRing(string? colourRingColour, string? colourRingCode, string publicId) =>
+        string.IsNullOrWhiteSpace(colourRingCode)
+            ? publicId
+            : DisplayRing(colourRingColour, colourRingCode, publicId);
 }

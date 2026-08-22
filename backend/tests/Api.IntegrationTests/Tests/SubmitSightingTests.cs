@@ -31,8 +31,7 @@ public sealed class SubmitSightingTests : IntegrationTestBase
         raw.ShouldNotContain("GJ0001");
         var body = System.Text.Json.JsonSerializer.Deserialize<SubmitSightingResponse>(
             raw, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
-        body!.ColourRingCode.ShouldBe("F:J64");
-        body.ColourRingColour.ShouldBe("Orange");
+        body!.PublicId.ShouldNotBeNullOrWhiteSpace();
 
         using var scope = this.Factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();

@@ -174,8 +174,6 @@ export interface SubmitSightingResult {
   spotId: number;
   // Never the metal ring — used to build the bird's public record page URL.
   publicId: string;
-  colourRingCode: string | null;
-  colourRingColour: string | null;
   photoNames: string[];
 }
 

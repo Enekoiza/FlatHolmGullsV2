@@ -35,7 +35,7 @@ public sealed class BirdExportQueryHandler : IRequestHandler<BirdExportQuery, Bi
             .ToListAsync(cancellationToken);
 
         return new BirdExportModel(
-            ColourRingCode.DisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId),
+            ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId),
             bird.Specie,
             bird.Sex,
             bird.Ts?.ToBritishDate(),

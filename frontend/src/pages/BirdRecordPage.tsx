@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
-import { distFromHome } from '../utils';
+import { distFromHome, displayRing } from '../utils';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
 import { CheckIcon, FileDownIcon, ImageIcon } from '../components/icons';
@@ -31,7 +31,7 @@ export function BirdRecordPage({
 }) {
   const bird = record.bird;
   const hasColourRing = Boolean(bird.colourRingCode);
-  const ring = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.publicId;
+  const ring = displayRing(bird);
 
   const entries = useMemo<Entry[]>(() => {
     const resightings: Entry[] = record.sightings

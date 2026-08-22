@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import * as api from '../services/api';
 import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { BirdRecordPage } from '../pages/BirdRecordPage';
+import { displayRing } from '../utils';
+
+// The bird's own public-safe URL — colour-ring-code (with colour, when reused) or PublicId —
+// never the metal ring. Used both to redirect a legacy metal-ring link to its safe form and as
+// this page's canonical URL, so a crawler following an old shared link never indexes the metal
+// ring as canonical.
+function publicSafePath({ bird }: BirdRecordDto): string {
+  if (bird.colourRingCode) {
+    const path = `/bird/${encodeURIComponent(bird.colourRingCode)}`;
+    return bird.colourRingColour ? `${path}?colour=${encodeURIComponent(bird.colourRingColour)}` : path;
+  }
+  return `/bird/${encodeURIComponent(bird.publicId)}`;
+}
 
 type LoadState =
   | { status: 'loading' }
@@ -18,6 +31,7 @@ interface BirdNavState {
 export function BirdRecordRoute() {
   const { ring = '' } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const colour = searchParams.get('colour') ?? undefined;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -33,9 +47,11 @@ export function BirdRecordRoute() {
     // of ring this is). `colour` disambiguates a colour ring code reused across birds of
     // different colours — without it, the lookup falls back to "most recently ringed", which
     // isn't necessarily the intended bird.
-    const isPublicId = /^[0-9a-f]{16}$/.test(ring);
+    const isPublicId = /^[0-9a-f]{16}$/i.test(ring);
     api
-      .lookupBird(isPublicId ? { publicId: ring } : { metalRing: ring, colourRingColour: colour })
+      .lookupBird(
+        isPublicId ? { publicId: ring.toLowerCase() } : { metalRing: ring, colourRingColour: colour },
+      )
       .then((response) => {
         if (!active) return;
         const bird = response.birds[0];
@@ -44,6 +60,14 @@ export function BirdRecordRoute() {
           return;
         }
         setState({ status: 'ready', record: bird });
+
+        // A legacy metal-ring link (or any URL that isn't already the bird's current
+        // public-safe form) is swapped for that safe form — so the metal ring never sits in
+        // the address bar, browser history, or gets crawled and indexed as this page's URL.
+        const safePath = publicSafePath(bird);
+        if (`${location.pathname}${location.search}` !== safePath) {
+          navigate(safePath, { replace: true, state: location.state });
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -56,6 +80,7 @@ export function BirdRecordRoute() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ring, colour]);
 
   const canonicalPath = colour
@@ -82,14 +107,14 @@ export function BirdRecordRoute() {
 
   const navState = (location.state as BirdNavState | null) ?? null;
   const { bird } = state.record;
-  const displayRing = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.publicId;
+  const ringText = displayRing(bird);
 
   return (
     <>
       <PageMeta
-        title={`${displayRing} · ${bird.species ?? 'Gull'} sighting history`}
-        description={`Ringing and sighting history for ${displayRing}, a ${bird.species ?? 'gull'} ringed on Flat Holm Island in the Bristol Channel.`}
-        path={canonicalPath}
+        title={`${ringText} · ${bird.species ?? 'Gull'} sighting history`}
+        description={`Ringing and sighting history for ${ringText}, a ${bird.species ?? 'gull'} ringed on Flat Holm Island in the Bristol Channel.`}
+        path={publicSafePath(state.record)}
       />
       <BirdRecordPage
         record={state.record}

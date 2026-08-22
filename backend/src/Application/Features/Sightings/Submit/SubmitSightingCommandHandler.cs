@@ -229,7 +229,7 @@ public sealed class SubmitSightingCommandHandler
             await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
         }
 
-        return new(savedSpotlog.SpotId, bird.PublicId, bird.ColourRingCode, bird.ColourRingColour, storedPhotoNames);
+        return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
     }
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
@@ -350,7 +350,7 @@ public sealed class SubmitSightingCommandHandler
             .Where(t => recipients.Contains(t.Email))
             .ToDictionaryAsync(t => t.Email, t => t.Token, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
-        var ring = DisplayRing(bird);
+        var ring = DisplayRingPublic(bird);
         var subject = $"New sighting logged for gull {ring}";
 
         foreach (var email in recipients)
@@ -537,9 +537,19 @@ public sealed class SubmitSightingCommandHandler
             "This gull was marked as dead and cannot be reported as alive.");
     }
 
-    /// <summary>The colour ring if the bird has one, otherwise the metal ring.</summary>
+    /// <summary>
+    /// The colour ring if the bird has one, otherwise the metal ring. Only for admin-facing
+    /// surfaces (the admin notification email/table) — admins may see the metal ring in full.
+    /// </summary>
     private static string DisplayRing(BirdBto bird) =>
         ColourRingCode.DisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.MetalRing);
+
+    /// <summary>
+    /// The colour ring if the bird has one, otherwise its PublicId — never the metal ring. For
+    /// the subscriber-notification email, sent to members of the public.
+    /// </summary>
+    private static string DisplayRingPublic(BirdBto bird) =>
+        ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId);
 
     /// <summary>
     /// Builds a link to the bird's public record page. Uses the colour ring code (with the

@@ -35,13 +35,10 @@ export function RecordRoute({ colours }: { colours: string[] }) {
       photos,
     });
 
-    const path = result.colourRingCode
-      ? `/bird/${encodeURIComponent(result.colourRingCode)}${
-          result.colourRingColour ? `?colour=${encodeURIComponent(result.colourRingColour)}` : ''
-        }`
-      : `/bird/${encodeURIComponent(result.publicId)}`;
-
-    navigate(path, {
+    // Routed by PublicId — unique to this exact bird — rather than colour ring code, which a
+    // reused ring could share with another bird; BirdRecordRoute redirects to the bird's
+    // canonical colour-ring URL once it resolves it.
+    navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
       state: { newSpotId: result.spotId },
     });
   };

@@ -16,7 +16,11 @@ UPDATE `birdbto` SET `PublicId` = SUBSTRING(SHA2(UUID(), 256), 1, 16) WHERE `Pub
 
 -- MODIFY is naturally idempotent (re-running it just re-applies the same definition), unlike the
 -- ADD COLUMN / CREATE INDEX statements around it — no INFORMATION_SCHEMA guard needed here.
-ALTER TABLE `birdbto` MODIFY COLUMN `PublicId` varchar(16) NOT NULL;
+-- DEFAULT '' (rather than no default) matters during a zero-downtime deploy: the old API can
+-- still be inserting birds for a few seconds after this migration runs and before the new API
+-- (which always sets a real PublicId) takes over — without a default, every one of those inserts
+-- would fail outright instead of landing with a placeholder the next import/edit corrects.
+ALTER TABLE `birdbto` MODIFY COLUMN `PublicId` varchar(16) NOT NULL DEFAULT '';
 
 SET @exists := (SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'birdbto' AND INDEX_NAME = 'UX_BirdBto_PublicId');
 SET @sql := IF(@exists = 0, 'CREATE UNIQUE INDEX `UX_BirdBto_PublicId` ON `birdbto` (`PublicId`)', 'DO 0');

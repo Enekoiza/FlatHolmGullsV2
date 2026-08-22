@@ -6,6 +6,7 @@ import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RingCodeHint } from '../components/RingCodeHint';
 import { ringColourHex } from '../data/ringColours';
+import { displayRing } from '../utils';
 
 type Mode = 'colour' | 'metal';
 
@@ -17,6 +18,14 @@ function birdPath({ bird }: BirdRecordDto): string {
     const path = `/bird/${encodeURIComponent(bird.colourRingCode)}`;
     return bird.colourRingColour ? `${path}?colour=${encodeURIComponent(bird.colourRingColour)}` : path;
   }
+  return `/bird/${encodeURIComponent(bird.publicId)}`;
+}
+
+// A colour ring code is reused by seeding a new bird once the earlier one is retired/dead, so
+// the candidates behind CandidatePicker can share BOTH the same code and the same colour —
+// birdPath() alone can't disambiguate them. PublicId is unique per bird, so it's the only safe
+// way to route a specific picked candidate to the exact record the visitor selected.
+function candidatePath({ bird }: BirdRecordDto): string {
   return `/bird/${encodeURIComponent(bird.publicId)}`;
 }
 
@@ -154,7 +163,7 @@ export function TrackingPage() {
         {error && <div className={ERROR}>{error}</div>}
       </form>
 
-      {candidates && <CandidatePicker candidates={candidates} onPick={(record) => navigate(birdPath(record))} />}
+      {candidates && <CandidatePicker candidates={candidates} onPick={(record) => navigate(candidatePath(record))} />}
     </div>
   );
 }
@@ -188,9 +197,7 @@ function CandidatePicker({
                 className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
                 style={{ background: ringColourHex(bird.colourRingColour ?? '') }}
               />
-              <span className="font-mono text-[13.5px] font-medium text-ink">
-                {[bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.publicId}
-              </span>
+              <span className="font-mono text-[13.5px] font-medium text-ink">{displayRing(bird)}</span>
               <span
                 className={`rounded-[20px] px-2 py-[2px] text-[10.5px] font-bold uppercase tracking-[0.04em] ${
                   bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'

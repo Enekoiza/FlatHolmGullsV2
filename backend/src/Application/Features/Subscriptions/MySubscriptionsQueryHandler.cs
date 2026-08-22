@@ -28,16 +28,21 @@ public sealed class MySubscriptionsQueryHandler : IRequestHandler<MySubscription
         var metalRings = subscribers.Select(r => r.MetalRing).Distinct().ToList();
         var birds = await this.dbContext.Birds.AsNoTracking()
             .Where(b => metalRings.Contains(b.MetalRing))
-            .Select(b => new { b.MetalRing, b.ColourRingColour, b.ColourRingCode })
+            .Select(b => new { b.MetalRing, b.PublicId, b.ColourRingColour, b.ColourRingCode })
             .ToListAsync(cancellationToken);
         var birdMap = birds.ToDictionary(b => b.MetalRing, StringComparer.OrdinalIgnoreCase);
 
+        // Never the metal ring — this endpoint is anonymous, reachable by anyone holding a
+        // subscriber's preference-token link. Falls back to "Unknown gull" (not the metal ring)
+        // when the subscribed bird can't be resolved at all.
         var subscriptions = subscribers
             .Select(r =>
             {
                 var bird = birdMap.GetValueOrDefault(r.MetalRing);
-                return new SubscriptionDto(
-                    r.Id, ColourRingCode.DisplayRing(bird?.ColourRingColour, bird?.ColourRingCode, r.MetalRing), r.IsActive);
+                var ring = bird is null
+                    ? "Unknown gull"
+                    : ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId);
+                return new SubscriptionDto(r.Id, ring, r.IsActive);
             })
             .ToList();
 

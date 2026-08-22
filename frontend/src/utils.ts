@@ -3,6 +3,21 @@ import type { Species, Status } from './types';
 /** Home colony coordinates. */
 export const FH = { lat: 51.3783, lon: -3.1206 };
 
+/**
+ * The colour ring shown to the public: "{colour} {code}" when the bird has a colour ring code,
+ * its PublicId otherwise — never the metal ring. A colour alone (no code) isn't a usable
+ * identifier on its own, so it doesn't count as "having a colour ring" here.
+ */
+export function displayRing(bird: {
+  colourRingColour: string | null;
+  colourRingCode: string | null;
+  publicId: string;
+}): string {
+  return bird.colourRingCode
+    ? [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ')
+    : bird.publicId;
+}
+
 /** Format an ISO date (yyyy-mm-dd) as dd/mm/yyyy. */
 export function fmtDate(iso: string): string {
   if (!iso) return '—';
