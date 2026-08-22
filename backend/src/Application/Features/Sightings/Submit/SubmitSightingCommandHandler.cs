@@ -563,23 +563,22 @@ public sealed class SubmitSightingCommandHandler
         ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId);
 
     /// <summary>
-    /// Builds a link to the bird's public record page. Uses the colour ring code (with the
-    /// colour as a disambiguating query param, matching how the frontend resolves a reused
-    /// colour ring — see LookupBirdQueryHandler) rather than DisplayRing's combined
-    /// "colour code" label, which isn't a valid search value on its own. Falls back to the
-    /// bird's PublicId — never the metal ring — when it has no colour ring code.
+    /// Builds a link to the bird's public record page. Uses the colour ring code with the colour
+    /// as a disambiguating query param, matching how the frontend resolves a reused colour ring
+    /// (see LookupBirdQueryHandler) — rather than DisplayRing's combined "colour code" label,
+    /// which isn't a valid search value on its own. Falls back to the bird's PublicId — never the
+    /// metal ring — when it has no colour ring code, OR no recorded colour: a code with no colour
+    /// isn't searchable by colour ring at all (FindByColourRingAsync excludes it), so a link built
+    /// from the code alone would 404.
     /// </summary>
     private static string BuildBirdLink(BirdBto bird, string trimmedPublicUrl)
     {
-        if (string.IsNullOrWhiteSpace(bird.ColourRingCode))
+        if (string.IsNullOrWhiteSpace(bird.ColourRingCode) || string.IsNullOrWhiteSpace(bird.ColourRingColour))
         {
             return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.PublicId)}";
         }
 
-        var link = $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.ColourRingCode)}";
-        return string.IsNullOrWhiteSpace(bird.ColourRingColour)
-            ? link
-            : $"{link}?colour={Uri.EscapeDataString(bird.ColourRingColour)}";
+        return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.ColourRingCode)}?colour={Uri.EscapeDataString(bird.ColourRingColour)}";
     }
 
     private static void VerifySpecies(BirdBto bird, GullSpecies selected)

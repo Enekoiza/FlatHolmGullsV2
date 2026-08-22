@@ -33,14 +33,15 @@ public sealed class MySubscriptionsQueryHandler : IRequestHandler<MySubscription
         var birdMap = birds.ToDictionary(b => b.MetalRing, StringComparer.OrdinalIgnoreCase);
 
         // Never the metal ring — this endpoint is anonymous, reachable by anyone holding a
-        // subscriber's preference-token link. Falls back to "Unknown gull" (not the metal ring)
-        // when the subscribed bird can't be resolved at all.
+        // subscriber's preference-token link. Falls back to "Unknown gull #{id}" (not the metal
+        // ring) when the subscribed bird can't be resolved at all — the id keeps two such rows
+        // distinguishable so a subscriber can still tell which one to deactivate.
         var subscriptions = subscribers
             .Select(r =>
             {
                 var bird = birdMap.GetValueOrDefault(r.MetalRing);
                 var ring = bird is null
-                    ? "Unknown gull"
+                    ? $"Unknown gull #{r.Id}"
                     : ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId);
                 return new SubscriptionDto(r.Id, ring, r.IsActive);
             })

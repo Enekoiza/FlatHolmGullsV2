@@ -15,12 +15,14 @@ DEALLOCATE PREPARE stmt;
 UPDATE `birdbto` SET `PublicId` = SUBSTRING(SHA2(UUID(), 256), 1, 16) WHERE `PublicId` IS NULL;
 
 -- MODIFY is naturally idempotent (re-running it just re-applies the same definition), unlike the
--- ADD COLUMN / CREATE INDEX statements around it — no INFORMATION_SCHEMA guard needed here.
--- DEFAULT '' (rather than no default) matters during a zero-downtime deploy: the old API can
--- still be inserting birds for a few seconds after this migration runs and before the new API
--- (which always sets a real PublicId) takes over — without a default, every one of those inserts
--- would fail outright instead of landing with a placeholder the next import/edit corrects.
-ALTER TABLE `birdbto` MODIFY COLUMN `PublicId` varchar(16) NOT NULL DEFAULT '';
+-- ADD COLUMN / CREATE INDEX statements around it — no INFORMATION_SCHEMA guard needed here. No
+-- DEFAULT: the unique index created below means at most one row could ever land with a fallback
+-- placeholder anyway (every insert after the first hits a duplicate-key error, not a "missing
+-- default" one), and that one row would still resolve to a broken, empty-segment public URL and
+-- an empty ring label in emails. Failing the insert outright during the narrow zero-downtime
+-- window where the old API might still be running is safer than silently producing a bird nothing
+-- can link to.
+ALTER TABLE `birdbto` MODIFY COLUMN `PublicId` varchar(16) NOT NULL;
 
 SET @exists := (SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'birdbto' AND INDEX_NAME = 'UX_BirdBto_PublicId');
 SET @sql := IF(@exists = 0, 'CREATE UNIQUE INDEX `UX_BirdBto_PublicId` ON `birdbto` (`PublicId`)', 'DO 0');

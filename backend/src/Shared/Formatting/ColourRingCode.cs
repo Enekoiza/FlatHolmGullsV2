@@ -39,10 +39,9 @@ public static class ColourRingCode
     /// <summary>
     /// The colour ring shown to the public: "{colour} {code}" when the bird has a colour ring
     /// code, falling back to <paramref name="publicId"/> otherwise — never the metal ring, not
-    /// even masked (a masked metal ring still reveals most of it — see PublicId's own doc comment
-    /// on <see cref="Domain.Entities.BirdBto"/> for why that's not good enough). Unlike
-    /// <see cref="DisplayRing"/>, a colour alone (no code) also falls back: it isn't a usable,
-    /// distinguishing identifier on its own, and every bird has a PublicId to use instead.
+    /// even masked (a masked metal ring still reveals most of it, which isn't good enough here).
+    /// Unlike <see cref="DisplayRing"/>, a colour alone (no code) also falls back: it isn't a
+    /// usable, distinguishing identifier on its own, and every bird has a PublicId to use instead.
     /// </summary>
     public static string PublicDisplayRing(string? colourRingColour, string? colourRingCode, string publicId) =>
         string.IsNullOrWhiteSpace(colourRingCode)

@@ -12,11 +12,12 @@ type Mode = 'colour' | 'metal';
 
 // The bird's own PublicId/colour-ring code — never the metal ring the visitor may have typed in
 // 'metal' mode — so a shared/bookmarked link never carries it, regardless of which search mode
-// found the bird.
+// found the bird. A colour ring code with no recorded colour isn't searchable by colour ring at
+// all (LookupBirdQueryHandler's FindByColourRingAsync excludes it — see BirdLookupTests' "code
+// with no colour" case), so that combination falls back to PublicId too, or the link 404s.
 function birdPath({ bird }: BirdRecordDto): string {
-  if (bird.colourRingCode) {
-    const path = `/bird/${encodeURIComponent(bird.colourRingCode)}`;
-    return bird.colourRingColour ? `${path}?colour=${encodeURIComponent(bird.colourRingColour)}` : path;
+  if (bird.colourRingCode && bird.colourRingColour) {
+    return `/bird/${encodeURIComponent(bird.colourRingCode)}?colour=${encodeURIComponent(bird.colourRingColour)}`;
   }
   return `/bird/${encodeURIComponent(bird.publicId)}`;
 }
