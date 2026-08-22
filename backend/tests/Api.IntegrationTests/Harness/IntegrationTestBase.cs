@@ -3,6 +3,7 @@ namespace Api.IntegrationTests.Harness;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Api.Endpoints;
+using Application.Abstractions;
 using Application.Features.Auth.Login;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.OutputCaching;
@@ -39,6 +40,13 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         this.Factory.PhotoStorage.Reset();
         this.Factory.EmbedStorage.Reset();
         this.Factory.Geocoder.Reset();
+        // Copied from a fresh instance rather than hardcoded, so a changed default in
+        // ExportOptions doesn't leave this reset silently asserting against a stale one.
+        var exportDefaults = new ExportOptions();
+        this.Factory.ExportOptions.MaxCsvRows = exportDefaults.MaxCsvRows;
+        this.Factory.ExportOptions.MaxXlsxRows = exportDefaults.MaxXlsxRows;
+        this.Factory.ExportOptions.MaxBirdsCsvRows = exportDefaults.MaxBirdsCsvRows;
+        this.Factory.ExportOptions.MaxBirdsXlsxRows = exportDefaults.MaxBirdsXlsxRows;
 
         // /statistics and /news both opt into a 10-minute output cache (see StatisticsEndpoints,
         // NewsEndpoints) — without evicting them, one test's response would leak into the next

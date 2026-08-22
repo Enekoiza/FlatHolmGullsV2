@@ -8,4 +8,4 @@ using MediatR;
 /// unfiltered export is permanently blocked. Passing a date lets an admin still get a (partial)
 /// export instead of being stuck forever.
 /// </summary>
-public sealed record ExportVisitorsQuery(DateOnly? Since = null) : IRequest<ExportData>;
+public sealed record ExportVisitorsQuery(ExportFormat Format, DateOnly? Since = null) : IRequest<ExportData>;
