@@ -18,6 +18,14 @@ const RING_CODE_RE = /^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$/;
 // Mirrors the backend's default Upload:MaxFileCount — not fetched from the server, since no
 // endpoint exposes it today. The server enforces the real limit regardless.
 const MAX_PHOTOS = 5;
+// Mirrors Upload:MaxFileSizeBytes and PhotoUploadOptions.AllowedContentTypes — same caveat as
+// MAX_PHOTOS above. Checked after compression: compressImage falls back to the original file
+// untouched whenever compression fails or doesn't help (an unsupported format like HEIC, a
+// decode error, an already-small image), so without this a file that's oversized or in a format
+// the backend rejects would sail through to the submit button and only fail once the whole
+// sighting is submitted, discarding everything else the observer filled in.
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export interface SubmitPayload {
   ring: string;
@@ -161,8 +169,17 @@ export function RecordPage({
 
     const room = MAX_PHOTOS - photos.length;
     const accepted = selected.slice(0, room);
-    setPhotoError(selected.length > accepted.length ? `You can attach up to ${MAX_PHOTOS} photos.` : '');
-    if (accepted.length === 0) return;
+    // Collected rather than set immediately: the room-limit message would otherwise be
+    // overwritten below by the post-compression rejection message (or vice versa), silently
+    // dropping whichever one lost the race instead of telling the observer about both.
+    const messages: string[] = [];
+    if (selected.length > accepted.length) {
+      messages.push(`You can attach up to ${MAX_PHOTOS} photos.`);
+    }
+    if (accepted.length === 0) {
+      setPhotoError(messages.join(' '));
+      return;
+    }
 
     setProcessingPhotos(true);
     try {
@@ -174,7 +191,29 @@ export function RecordPage({
       for (const f of accepted) {
         compressed.push(await compressImage(f));
       }
-      setPhotos((prev) => [...prev, ...compressed.map((file) => ({ id: nextPhotoId.current++, file }))]);
+
+      const usable: File[] = [];
+      const rejectedNames: string[] = [];
+      for (const file of compressed) {
+        if (file.size > MAX_PHOTO_BYTES || !ALLOWED_PHOTO_TYPES.includes(file.type)) {
+          rejectedNames.push(file.name);
+        } else {
+          usable.push(file);
+        }
+      }
+
+      if (rejectedNames.length > 0) {
+        messages.push(
+          `${rejectedNames.join(', ')} couldn't be attached — photos must be JPEG, PNG or WebP and 5MB or smaller.`,
+        );
+      }
+      setPhotoError(messages.join(' '));
+      // Only when something was actually accepted: an empty spread still creates a fresh array
+      // identity, which would otherwise churn the thumbnail-strip effect below (revoking and
+      // recreating every existing object URL) for a state update that changed nothing.
+      if (usable.length > 0) {
+        setPhotos((prev) => [...prev, ...usable.map((file) => ({ id: nextPhotoId.current++, file }))]);
+      }
     } finally {
       setProcessingPhotos(false);
     }

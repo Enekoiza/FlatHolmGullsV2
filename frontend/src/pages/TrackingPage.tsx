@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
-import type { BirdRecordDto } from '../services/api';
+import type { BirdDetailsDto, BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RingCodeHint } from '../components/RingCodeHint';
 import { ringColourHex } from '../data/ringColours';
@@ -144,7 +144,37 @@ export function TrackingPage() {
         {error && <div className={ERROR}>{error}</div>}
       </form>
 
-      {candidates && <CandidatePicker candidates={candidates} onPick={(metalRing) => navigate(`/bird/${encodeURIComponent(metalRing)}`)} />}
+      {candidates && (
+        <CandidatePicker
+          candidates={candidates}
+          onPick={(bird) => {
+            // Every candidate reaching this picker has a colour ring code (LookupBirdQueryHandler
+            // only ever returns multiple candidates from its colour-ring match branch — even a
+            // metal-ring-mode search that finds nothing retries as a colour-ring search, since a
+            // bare colour code looks just like a metal ring). Routing on that instead of the
+            // metal ring, matching the backend's own bird-link convention (see
+            // SubmitSightingCommandHandler.BuildBirdLink), keeps the full metal ring out of the
+            // URL bar/browser history/shareable link for a bird the visitor only searched for by
+            // colour.
+            //
+            // But (code, colour) alone doesn't uniquely resolve back to THIS bird: it's exactly
+            // what LookupBirdQueryHandler matches on, and it can legitimately return more than
+            // one row (that's the reused-colour-ring scenario this picker exists to disambiguate
+            // in the first place — BirdRecordRoute's own re-resolution would otherwise silently
+            // fall back to "most recently ringed", which may not be the one just picked). The
+            // metal ring is passed via router state — never the URL — so a fresh, un-ambiguous
+            // load of the exact same link (no state) still degrades to that same "most recent"
+            // fallback rather than erroring, while a same-session click lands on the right bird.
+            const path = bird.colourRingCode
+              ? `/bird/${encodeURIComponent(bird.colourRingCode)}`
+              : `/bird/${encodeURIComponent(bird.metalRing)}`;
+            const query = bird.colourRingCode && bird.colourRingColour
+              ? `?colour=${encodeURIComponent(bird.colourRingColour)}`
+              : '';
+            navigate(`${path}${query}`, { state: { metalRing: bird.metalRing } });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -154,7 +184,7 @@ function CandidatePicker({
   onPick,
 }: {
   candidates: BirdRecordDto[];
-  onPick: (metalRing: string) => void;
+  onPick: (bird: BirdDetailsDto) => void;
 }) {
   return (
     <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]">
@@ -169,7 +199,7 @@ function CandidatePicker({
           <button
             key={bird.metalRing}
             type="button"
-            onClick={() => onPick(bird.metalRing)}
+            onClick={() => onPick(bird)}
             className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
           >
             <span
