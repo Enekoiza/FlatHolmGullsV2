@@ -493,7 +493,10 @@ function Observers() {
             </thead>
             <tbody>
               {filtered.map((o, i) => (
-                <tr key={`${o.email ?? o.name ?? ''}-${i}`} className="border-t border-line-3">
+                // Delete is keyed on email (the only identity DeleteObserverCommand accepts), so
+                // rows with one keep a stable identity across re-filtering; a null-email row has
+                // no such identity, so it falls back to its position.
+                <tr key={o.email ?? `no-email-${i}`} className="border-t border-line-3">
                   <td className="px-[18px] py-[13px] font-medium text-ink">{o.name ?? '—'}</td>
                   <td className="px-[18px] py-[13px] font-mono text-[12.5px] text-[#6b7a7d]">{o.email ?? '—'}</td>
                   <td className="px-[18px] py-[13px] text-right font-mono text-ink">{o.sightings}</td>
@@ -825,15 +828,15 @@ function Visitors() {
                     <th
                       key={c.key}
                       aria-sort={sort.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      className={TH}
+                      className="p-0 text-left text-[11.5px] font-semibold"
                     >
                       <button
                         type="button"
                         onClick={() => toggleSort(c.key)}
-                        className="inline-flex cursor-pointer items-center gap-1 bg-transparent p-0 uppercase tracking-[0.06em] hover:text-cream-2"
+                        className={`${TH} inline-flex w-full cursor-pointer items-center gap-1 hover:text-cream-2`}
                       >
                         {c.label}
-                        <span className="text-[9px] text-rust">
+                        <span aria-hidden="true" className="text-[9px] text-rust">
                           {sort.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
                         </span>
                       </button>
@@ -1008,6 +1011,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
 
   async function runImport() {
     if (!file || requiredMissing) return;
+    const requestId = fileRequestId.current;
     setImporting(true);
     setError('');
     try {
@@ -1016,6 +1020,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
         if (v) cleaned[k] = v;
       });
       const r = await commit(file, cleaned);
+      if (fileRequestId.current !== requestId) return;
       setResult(r);
       // Clear the preview/mapping/file so the "Import N rows" button and its now-stale preview
       // disappear once the import has actually happened — otherwise a second click re-submits
@@ -1024,13 +1029,15 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
       setMapping({});
       setFile(null);
     } catch (e) {
-      // ApiError means the request reached the server and was cleanly rejected (e.g. a
-      // validation error) — nothing was committed, so the preview stays and the admin can fix
-      // the mapping and retry with the same "Import N rows" click. Anything else (a network drop,
-      // a proxy timeout) means the outcome is unknown — the import may well have gone through
-      // server-side before the response was lost. Clearing the file here removes the one-click
-      // re-submit that would otherwise duplicate every row if it had.
-      if (e instanceof api.ApiError) {
+      if (fileRequestId.current !== requestId) return;
+      // A 4xx ApiError means the request reached the server and was cleanly rejected (e.g. a
+      // validation error) before anything was committed — the preview stays and the admin can
+      // fix the mapping and retry with the same "Import N rows" click. Everything else (a
+      // network drop, a proxy timeout, or a 5xx from a crash mid-import) means the outcome is
+      // unknown — the import may well have gone through server-side before the response was
+      // lost. Clearing the file here removes the one-click re-submit that would otherwise
+      // duplicate every row if it had.
+      if (e instanceof api.ApiError && e.status < 500) {
         setError(e.message);
       } else {
         setError(
@@ -1042,7 +1049,9 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
         setFile(null);
       }
     } finally {
-      setImporting(false);
+      if (fileRequestId.current === requestId) {
+        setImporting(false);
+      }
     }
   }
 
@@ -1090,12 +1099,18 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
         <div className="flex flex-wrap items-center gap-3">
           <label
             className={`flex items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d] ${
-              analysing ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+              analysing || importing ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
             }`}
           >
             <FileDownIcon />
             <span>{file ? file.name : fileHint}</span>
-            <input type="file" accept=".xlsx,.xlsm,.csv" onChange={onFile} disabled={analysing} className="hidden" />
+            <input
+              type="file"
+              accept=".xlsx,.xlsm,.csv"
+              onChange={onFile}
+              disabled={analysing || importing}
+              className="hidden"
+            />
           </label>
           <button
             onClick={runAnalyse}
@@ -1430,21 +1445,33 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   };
 
   const deleteSpotlog = async (spotId: number) => {
+    // Same selection-generation guard as performSave — without it, picking a different bird
+    // while a row delete is still in flight could apply its outcome to the newly-selected
+    // bird's panel instead of the one it actually belongs to.
+    const selectionId = spotlogsRequestId.current;
+    const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
+
     setRowDeleting(spotId);
     setSpotlogsError('');
     try {
       await api.deleteAdminSpotlog(spotId);
-      setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
-      setSpotlogForms((current) => {
-        const next = { ...current };
-        delete next[spotId];
-        return next;
-      });
+      if (isCurrentSelection()) {
+        setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
+        setSpotlogForms((current) => {
+          const next = { ...current };
+          delete next[spotId];
+          return next;
+        });
+      }
     } catch (err) {
-      setSpotlogsError(err instanceof Error ? err.message : 'Could not delete that sighting.');
+      if (isCurrentSelection()) {
+        setSpotlogsError(err instanceof Error ? err.message : 'Could not delete that sighting.');
+      }
     } finally {
       setRowDeleting(null);
-      setDeleteConfirmId(null);
+      if (isCurrentSelection()) {
+        setDeleteConfirmId(null);
+      }
     }
   };
 
@@ -1551,6 +1578,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
       }
 
+      let anySpotlogFailed = false;
       if (dirtyRows.length > 0) {
         // allSettled rather than all: the bird itself has already saved by this point, so a
         // rejected sighting update must not be reported as if nothing saved, and the sightings
@@ -1571,6 +1599,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         const failedDates = dirtyRows
           .filter((_, i) => settled[i].status === 'rejected')
           .map((row) => row.sightedDateDisplay);
+        const firstFailureReason = settled.find(
+          (r): r is PromiseRejectedResult => r.status === 'rejected',
+        )?.reason;
+        anySpotlogFailed = failedDates.length > 0;
 
         if (isCurrentSelection()) {
           setSpotlogs((current) =>
@@ -1582,15 +1614,19 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
           });
 
           if (failedDates.length > 0) {
+            const reasonText = firstFailureReason instanceof Error ? firstFailureReason.message : null;
             setSpotlogsError(
               `The bird record saved, but the sighting${failedDates.length === 1 ? '' : 's'} dated ` +
-                `${failedDates.join(', ')} could not be — please try saving again.`,
+                `${failedDates.join(', ')} could not be — please try saving again.` +
+                (reasonText ? ` (${reasonText})` : ''),
             );
           }
         }
       }
 
-      if (isCurrentSelection()) {
+      // A partial sighting failure already shows its own message above — showing "Saved." next
+      // to it would read as a contradiction.
+      if (isCurrentSelection() && !anySpotlogFailed) {
         setSaved(true);
       }
     } catch (err) {
@@ -1650,7 +1686,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                 <button
                   type="button"
                   onClick={() => selectBird(bird)}
-                  disabled={saving}
+                  disabled={saving || rowDeleting !== null}
                   className={`flex w-full cursor-pointer items-center justify-between gap-3 px-[18px] py-3 text-left hover:bg-[#eae0c8] disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected?.metalRing === bird.metalRing ? 'bg-[#fff6f2]' : ''
                   }`}
