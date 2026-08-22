@@ -207,6 +207,49 @@ public sealed class NewsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_a_news_item_never_deletes_a_photo_that_belongs_to_a_sighting()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "sighting-photo.jpg", MetalRing = null, SpotId = null });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var created = await (await client.PostAsJsonAsync(
+                "/admin/news",
+                new CreateNewsRequest("Featuring a sighting", "<img src=\"/photos/sighting-photo.jpg\" alt=\"\">")))
+            .Content.ReadFromJsonAsync<NewsItemDto>();
+
+        var response = await client.DeleteAsync($"/admin/news/{created!.Id}");
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // The sighting-photo table still claims this name — the news feature must never delete a
+        // file it doesn't own just because it also happened to embed it.
+        (await this.Factory.PhotoStorage.OpenAsync("sighting-photo.jpg", CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Deleting_a_news_item_keeps_a_photo_still_referenced_by_another_news_item()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var shared = await (await client.PostAsync(
+            "/admin/news/photos", new MultipartFormDataContent { { JpegContent(), "file", "shared.jpg" } }))
+            .Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+
+        var firstPost = await (await client.PostAsJsonAsync(
+                "/admin/news", new CreateNewsRequest("First post", $"<img src=\"{shared!.Url}\" alt=\"\">")))
+            .Content.ReadFromJsonAsync<NewsItemDto>();
+        await client.PostAsJsonAsync("/admin/news", new CreateNewsRequest("Second post", $"<img src=\"{shared.Url}\" alt=\"\">"));
+
+        var response = await client.DeleteAsync($"/admin/news/{firstPost!.Id}");
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var photoName = shared.Url["/photos/".Length..];
+        (await this.Factory.PhotoStorage.OpenAsync(photoName, CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task Updating_a_news_item_to_drop_a_photo_deletes_it_but_keeps_one_still_referenced()
     {
         var client = await this.CreateAuthenticatedClientAsync();

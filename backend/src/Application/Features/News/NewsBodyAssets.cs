@@ -25,12 +25,13 @@ public static partial class NewsBodyAssets
         return names;
     }
 
-    // Mirrors GanssHtmlSanitizer's AllowedPhotoSrc/AllowedEmbedSrc — every src that survives
-    // sanitizing matches one of these shapes, so this only ever "finds" a name this app itself
-    // generated, never an attacker-influenced string.
-    [GeneratedRegex(@"src=[""']/photos/(?<name>[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp))[""']", RegexOptions.IgnoreCase)]
+    // Matches both src (img/iframe, constrained by GanssHtmlSanitizer's AllowedPhotoSrc/
+    // AllowedEmbedSrc) and href (an <a> can link straight to an uploaded photo/embed, and that
+    // attribute isn't format-restricted the way src is) — anything that photo/embed name appears
+    // next to is treated as "still wanted", so this only ever over-retains, never over-deletes.
+    [GeneratedRegex(@"(?:src|href)=[""']/photos/(?<name>[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp))[""']", RegexOptions.IgnoreCase)]
     private static partial Regex PhotoSrc();
 
-    [GeneratedRegex(@"src=[""']/embeds/(?<name>[A-Za-z0-9_.-]+\.html)[""']", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:src|href)=[""']/embeds/(?<name>[A-Za-z0-9_.-]+\.html)[""']", RegexOptions.IgnoreCase)]
     private static partial Regex EmbedSrc();
 }

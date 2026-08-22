@@ -43,17 +43,21 @@ public sealed class UpdateNewsCommandHandler : IRequestHandler<UpdateNewsCommand
 
         // Only a photo/embed the previous body referenced and the new one dropped — one still in
         // both bodies (the common case: editing text around an existing photo) must survive.
+        // OrdinalIgnoreCase to match the HashSets NewsBodyAssets builds — Except defaults to
+        // ordinal comparison regardless of the source set's own comparer. NewsAssetCleanup then
+        // further checks the sighting-photo table and every other news item before actually
+        // deleting anything, since a name dropped from this body might still be needed elsewhere.
         // CancellationToken.None: the edit has already committed, so this cleanup shouldn't be
         // left half-done by a client disconnect.
-        foreach (var name in NewsBodyAssets.ExtractPhotoNames(previousBody).Except(NewsBodyAssets.ExtractPhotoNames(item.Body)))
-        {
-            await this.photoStorage.DeleteAsync(name, CancellationToken.None);
-        }
+        var droppedPhotoNames = NewsBodyAssets.ExtractPhotoNames(previousBody)
+            .Except(NewsBodyAssets.ExtractPhotoNames(item.Body), StringComparer.OrdinalIgnoreCase);
+        await NewsAssetCleanup.DeletePhotosAsync(
+            this.dbContext, this.photoStorage, droppedPhotoNames, item.Id, CancellationToken.None);
 
-        foreach (var name in NewsBodyAssets.ExtractEmbedNames(previousBody).Except(NewsBodyAssets.ExtractEmbedNames(item.Body)))
-        {
-            await this.embedStorage.DeleteAsync(name, CancellationToken.None);
-        }
+        var droppedEmbedNames = NewsBodyAssets.ExtractEmbedNames(previousBody)
+            .Except(NewsBodyAssets.ExtractEmbedNames(item.Body), StringComparer.OrdinalIgnoreCase);
+        await NewsAssetCleanup.DeleteEmbedsAsync(
+            this.dbContext, this.embedStorage, droppedEmbedNames, item.Id, CancellationToken.None);
 
         return new NewsItemDto(item.Id, item.Title, item.Body, item.CreatedTs.ToBritishDate());
     }
