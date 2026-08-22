@@ -40,12 +40,13 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         this.Factory.EmbedStorage.Reset();
         this.Factory.Geocoder.Reset();
 
-        // /statistics opts into a 10-minute output cache (see StatisticsEndpoints) — without
-        // evicting it, one test's response would leak into the next test's assertions on data
-        // this reset just wiped out.
+        // /statistics and /news both opt into a 10-minute output cache (see StatisticsEndpoints,
+        // NewsEndpoints) — without evicting them, one test's response would leak into the next
+        // test's assertions on data this reset just wiped out.
         using var scope = this.Factory.Services.CreateScope();
         var outputCache = scope.ServiceProvider.GetRequiredService<IOutputCacheStore>();
         await outputCache.EvictByTagAsync(StatisticsEndpoints.StatisticsOutputCacheTag, CancellationToken.None);
+        await outputCache.EvictByTagAsync(NewsEndpoints.NewsOutputCacheTag, CancellationToken.None);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

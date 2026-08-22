@@ -4,7 +4,7 @@ using Application.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-public sealed class FileSystemEmbedStorage : IEmbedStorage
+public sealed partial class FileSystemEmbedStorage : IEmbedStorage
 {
     private readonly string rootPath;
     private readonly ILogger<FileSystemEmbedStorage> logger;
@@ -24,7 +24,8 @@ public sealed class FileSystemEmbedStorage : IEmbedStorage
 
     public async Task<string> SaveAsync(EmbedContent embed, CancellationToken cancellationToken)
     {
-        var fileName = $"{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}.html";
+        var timestamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var fileName = $"{timestamp}_{Guid.NewGuid():N}.html";
         var fullPath = Path.Combine(this.rootPath, fileName);
 
         await File.WriteAllBytesAsync(fullPath, embed.Content, cancellationToken);
@@ -36,6 +37,16 @@ public sealed class FileSystemEmbedStorage : IEmbedStorage
     public Task<StoredEmbed?> OpenAsync(string fileName, CancellationToken cancellationToken)
     {
         var safeName = Path.GetFileName(fileName);
+
+        // Every name this storage itself hands out matches this shape exactly (see SaveAsync) —
+        // anything else can only be a client-supplied name that was never uploaded, so it's
+        // rejected as a 404 before ever touching the filesystem. Also bounds the path length,
+        // which is what made the IOException/PathTooLongException below reachable at all.
+        if (!EmbedFileName().IsMatch(safeName))
+        {
+            return Task.FromResult<StoredEmbed?>(null);
+        }
+
         var fullPath = Path.Combine(this.rootPath, safeName);
 
         try
@@ -50,5 +61,19 @@ public sealed class FileSystemEmbedStorage : IEmbedStorage
         {
             return Task.FromResult<StoredEmbed?>(null);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The name-shape check above should make this branch redundant in practice — it's
+            // cheap insurance against whatever platform-specific case (an OS-reserved name, a
+            // permissions/disk fault) it might have missed. Logged, unlike the plain-missing case
+            // above: a systemic failure here (e.g. the embeds directory losing its permissions)
+            // would otherwise 404 every embed on the site with nothing to distinguish it from an
+            // ordinary miss.
+            this.logger.LogWarning(ex, "Failed to open embed {FileName}", safeName);
+            return Task.FromResult<StoredEmbed?>(null);
+        }
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[0-9]{14}_[0-9a-f]{32}\.html$")]
+    private static partial System.Text.RegularExpressions.Regex EmbedFileName();
 }

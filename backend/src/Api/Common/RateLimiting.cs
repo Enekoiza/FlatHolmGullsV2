@@ -12,6 +12,7 @@ public static class RateLimiting
     public const string SubscriptionsPolicy = "subscriptions";
     public const string StatisticsPolicy = "statistics";
     public const string NewsPolicy = "news";
+    public const string EmbedsPolicy = "embeds";
     public const string PhotosPolicy = "photos";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
@@ -25,6 +26,15 @@ public static class RateLimiting
         var loginPermitLimit = loginSection.GetValue("PermitLimit", 10);
         var loginWindowSeconds = loginSection.GetValue("WindowSeconds", 900);
         var loginQueueLimit = loginSection.GetValue("QueueLimit", 0);
+
+        // Given its own, much higher default limit rather than sharing NewsPolicy's bucket: a
+        // single visit to /news can render several embedded maps/documents on top of the one
+        // GET /news call itself, and sharing one bucket meant a handful of embeds could burn
+        // through the same 10/60s budget the listing itself needs.
+        var embedsSection = section.GetSection("Embeds");
+        var embedsPermitLimit = embedsSection.GetValue("PermitLimit", 200);
+        var embedsWindowSeconds = embedsSection.GetValue("WindowSeconds", 60);
+        var embedsQueueLimit = embedsSection.GetValue("QueueLimit", 0);
 
         // Given its own, much higher default limit rather than sharing the generic 10/60s
         // default: a single admin gallery page requests up to 100 thumbnails at once, and the
@@ -136,6 +146,20 @@ public static class RateLimiting
                     PermitLimit = permitLimit,
                     Window = TimeSpan.FromSeconds(windowSeconds),
                     QueueLimit = queueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            // /embeds/{name} is anonymous — see embedsPermitLimit above for why it gets its own,
+            // higher-limit bucket instead of sharing NewsPolicy's.
+            options.AddPolicy(EmbedsPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = embedsPermitLimit,
+                    Window = TimeSpan.FromSeconds(embedsWindowSeconds),
+                    QueueLimit = embedsQueueLimit,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 });
             });
