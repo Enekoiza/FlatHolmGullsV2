@@ -350,7 +350,12 @@ public sealed class SubmitSightingCommandHandler
             .Where(t => recipients.Contains(t.Email))
             .ToDictionaryAsync(t => t.Email, t => t.Token, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
-        var ring = DisplayRing(bird);
+        // Unlike DisplayRing(bird) (used for the admin-only notification below, and safe there),
+        // this is sent to public subscribers — a bird with no colour ring must never have its
+        // full metal ring appear in that email, in the subject line or the body.
+        var ring = bird.ColourRingCode is null
+            ? ColourRingCode.MaskMetalRing(bird.MetalRing)
+            : DisplayRing(bird);
         var subject = $"New sighting logged for gull {ring}";
 
         foreach (var email in recipients)

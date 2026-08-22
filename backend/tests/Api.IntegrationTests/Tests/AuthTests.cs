@@ -42,4 +42,18 @@ public sealed class AuthTests : IntegrationTestBase
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
         problem!["code"].ToString().ShouldBe("invalid_credentials");
     }
+
+    [Fact]
+    public async Task Login_with_a_username_that_does_not_exist_returns_401_with_invalid_credentials_code()
+    {
+        var client = this.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/auth/login",
+            new LoginRequest("no-such-admin-account", "whatever"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("invalid_credentials");
+    }
 }

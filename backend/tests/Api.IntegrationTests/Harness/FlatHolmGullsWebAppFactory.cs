@@ -60,6 +60,13 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         Environment.SetEnvironmentVariable("RateLimiting__Login__PermitLimit", "200");
         Environment.SetEnvironmentVariable("RateLimiting__Login__WindowSeconds", "900");
         Environment.SetEnvironmentVariable("RateLimiting__Login__QueueLimit", "0");
+        // The seeded admin user is excluded from Respawn's per-test reset (see DatabaseFixture),
+        // so Identity's own lockout state on it persists across the whole test run —
+        // LoginRateLimitTests alone sends 200 wrong-password attempts against it. Left at
+        // Identity's own default in production, but raised here so that test (and any other
+        // legitimately-failed-login test) can never lock the one shared admin account out for
+        // the rest of the suite.
+        Environment.SetEnvironmentVariable("Identity__Lockout__MaxFailedAccessAttempts", "10000");
         Environment.SetEnvironmentVariable("ForwardedHeaders__ForwardLimit", "2");
         // Deliberately small (but still above what SubmitSightingTests/BirdStatusTests upload)
         // so UploadLimitTests can trip the request-too-large path without sending megabytes of

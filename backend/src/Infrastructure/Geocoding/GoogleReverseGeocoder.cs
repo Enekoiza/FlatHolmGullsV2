@@ -72,11 +72,29 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
         }
     }
 
+    // A null return means "we don't yet know, worth asking again" (a transient failure, a quota
+    // issue, missing config) — LookupBirdQueryHandler's caller retries a null result on every
+    // future request for that bird's page. An empty string means "we asked Google properly and
+    // it gave a definitive answer: there is nothing nameable here" (ZERO_RESULTS, or a
+    // successful response with no usable location component) — that answer isn't going to
+    // change on retry, so the caller's sentinel logic stores it once and stops asking. Collapsing
+    // both into null (as this used to do for every failure path) meant a coordinate Google
+    // genuinely has no name for — open water, a remote stretch of coastline — got re-geocoded on
+    // every single future public page view for that bird, forever, burning a billed API call
+    // each time for an answer that could never change.
     private string? ReadPlaceName(JsonElement root)
     {
         var status = root.TryGetProperty("status", out var statusElement) ? statusElement.GetString() : null;
+        if (string.Equals(status, "ZERO_RESULTS", StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
         if (!string.Equals(status, "OK", StringComparison.Ordinal))
         {
+            // Anything else (OVER_QUERY_LIMIT, REQUEST_DENIED, INVALID_REQUEST, UNKNOWN_ERROR) is
+            // a quota/config/transport-level problem, not Google's answer about this coordinate —
+            // worth asking again once whatever's wrong is fixed.
             this.logger.LogWarning("Google geocoding returned status {Status}.", status);
             return null;
         }
@@ -85,7 +103,7 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
             || results.ValueKind != JsonValueKind.Array
             || results.GetArrayLength() == 0)
         {
-            return null;
+            return string.Empty;
         }
 
         // Prefer the most precise human-readable address, skipping grid "Plus Code" results.
@@ -104,7 +122,7 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
         }
 
         // Fallback: build a readable "Locality, Country" from the first result's components.
-        return BuildLocality(results[0]);
+        return BuildLocality(results[0]) ?? string.Empty;
     }
 
     private static bool IsPlusCode(JsonElement result)
