@@ -114,6 +114,53 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                 g => g.Key,
                 g => g.OrderByDescending(b => b.Ts).ThenByDescending(b => b.MetalRing).First());
 
+        // A cheap, purely in-memory first pass over the same columns the main loop below reads,
+        // just to resolve which birds this file could possibly touch — so the query right after
+        // it can fetch existing (MetalRing, Ts) pairs scoped to only those rings, the same way
+        // SpotlogAliveReconciler scopes its own queries to a touched-rings set, rather than
+        // loading every sighting ever recorded for the whole scheme.
+        var possiblyTouchedRings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in data.Rows)
+        {
+            var code = Value(row.Values, colourRingCodeIndex).Trim();
+            var colour = Value(row.Values, ringColourIndex).Trim();
+            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(colour))
+            {
+                continue;
+            }
+
+            var resolved = ResolveBird(birdsByCodeAndColour, code, colour);
+            if (resolved is not null)
+            {
+                possiblyTouchedRings.Add(resolved.MetalRing);
+            }
+        }
+
+        // (MetalRing, Ts, Latitude, Longitude) is what a re-sighting means for import-duplicate
+        // purposes: the same bird reported at the same place on the same date. Coordinates are
+        // included (not just ring+date) so two genuinely distinct same-day re-sightings of one
+        // bird at different locations — routine for an active colour-ringing scheme — aren't
+        // flagged as duplicates of each other. Without this check at all, an admin re-running an
+        // import after a partial failure, or a source file that itself contains the same
+        // historical sighting twice (a common copy-paste artifact in hand-maintained ringing
+        // spreadsheets), would silently double that sighting rather than being told about it.
+        //
+        // MetalRing is upper-invariant on both sides of the comparison: this query runs under
+        // MySQL's case-insensitive (_ci) collation and can return a legacy spotlog row whose
+        // stored casing differs from birdbto's (see RingCasingTests) — comparing that against
+        // `bird.MetalRing` (the birdbto casing) with plain ordinal equality would silently fail
+        // to recognize it as the same ring and let the duplicate back in.
+        var existingSightingKeys = possiblyTouchedRings.Count == 0
+            ? []
+            : (await this.dbContext.Spotlogs.AsNoTracking()
+                    .Where(s => possiblyTouchedRings.Contains(s.MetalRing!))
+                    .Select(s => new { s.MetalRing, s.Ts, s.Latitude, s.Longitude })
+                    .ToListAsync(cancellationToken))
+                .Select(s => (s.MetalRing!.ToUpperInvariant(), s.Ts, s.Latitude, s.Longitude))
+                .ToHashSet();
+
+        var seenInFile = new HashSet<(string MetalRing, DateTime Ts, decimal Latitude, decimal Longitude)>();
+
         var errors = new List<ImportRowError>();
         var toAdd = new List<Spotlog>();
         var observerNames = new List<(string Email, string Name)>();
@@ -179,6 +226,18 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
             if (isAlive is null)
             {
                 errors.Add(new ImportRowError(rowNumber, $"Could not parse status '{rawIsAlive}' as alive/dead."));
+                continue;
+            }
+
+            // Checked only once every other field on the row has already validated — a row that's
+            // also invalid for some other reason should be reported for that, not masked behind a
+            // duplicate message. See the comment above existingSightingKeys for what this key means.
+            var sightingKey = (bird.MetalRing.ToUpperInvariant(), ts.Value, latitude.Value, longitude.Value);
+            if (existingSightingKeys.Contains(sightingKey) || !seenInFile.Add(sightingKey))
+            {
+                errors.Add(new ImportRowError(
+                    rowNumber,
+                    $"A sighting for '{ringColour} {colourRingCode}' on {ts.Value:yyyy-MM-dd} already exists or is duplicated in this file."));
                 continue;
             }
 
