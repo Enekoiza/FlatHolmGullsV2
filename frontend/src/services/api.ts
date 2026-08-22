@@ -76,11 +76,18 @@ export function clearToken(): void {
   setToken(null);
 }
 
+// A visitor's clock can run ahead of the server's — comparing a server-issued expiry against
+// Date.now() with zero tolerance would then treat a token the server still considers valid as
+// already expired, purely because of local clock drift. This never makes an actually-expired
+// token look valid for longer (the server rejects it with its own 401 regardless of what the
+// client believes) — it only avoids a premature client-side logout that the server disagrees with.
+const CLOCK_SKEW_TOLERANCE_MS = 60_000;
+
 export function isAuthenticated(): boolean {
   if (!token) return false;
   if (expiryUtc) {
     const expiresAt = Date.parse(expiryUtc);
-    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now()) {
+    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now() - CLOCK_SKEW_TOLERANCE_MS) {
       clearToken();
       return false;
     }
@@ -111,10 +118,18 @@ if (typeof window !== 'undefined') {
   });
 }
 
-async function authedError(res: Response): Promise<ApiError> {
+// `silent` skips the global onUnauthorized redirect (still clears the now-invalid token) — for
+// background calls like NotificationBell's poll, where forcing a full-page navigation to /login
+// could unmount an admin's in-progress, unsaved edit in AdminPage with no warning. The next
+// call the admin actually initiates (e.g. clicking Save) will 401 again with no token attached
+// and correctly trigger the loud redirect at a moment that's a direct consequence of their own
+// action, instead of an unrelated background tick silently discarding their work.
+async function authedError(res: Response, options: { silent?: boolean } = {}): Promise<ApiError> {
   if (res.status === 401) {
     clearToken();
-    onUnauthorized?.();
+    if (!options.silent) {
+      onUnauthorized?.();
+    }
   }
   return await toApiError(res);
 }
@@ -323,9 +338,9 @@ export interface NotificationsResponse {
   total: number;
 }
 
-export async function getNotifications(): Promise<NotificationsResponse> {
+export async function getNotifications(options: { silent?: boolean } = {}): Promise<NotificationsResponse> {
   const res = await fetch(`${API_BASE}/admin/notifications`, { headers: authHeaders() });
-  if (!res.ok) throw await authedError(res);
+  if (!res.ok) throw await authedError(res, options);
   return await res.json();
 }
 

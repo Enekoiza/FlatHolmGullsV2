@@ -19,9 +19,14 @@ export function NotificationBell() {
   // Track ids we've locally marked read so any poll response is filtered against them too.
   const pendingReadIdsRef = useRef<Set<number>>(new Set());
 
-  const load = useCallback(async () => {
+  // Background ticks (the interval and the visibilitychange refresh) use silent:true — an
+  // expired/invalid token discovered by an unattended poll must not force-navigate the admin
+  // away from whatever they're doing (e.g. an in-progress, unsaved edit in AdminPage), since
+  // that would silently discard it. The mount-time load is a real (if implicit) user action —
+  // the admin just opened or reloaded the page — so it's allowed to trigger the normal redirect.
+  const load = useCallback(async (silent = false) => {
     try {
-      const res = await api.getNotifications();
+      const res = await api.getNotifications({ silent });
       const pending = pendingReadIdsRef.current;
       const visible = pending.size === 0 ? res.notifications : res.notifications.filter((n) => !pending.has(n.id));
       setItems(visible);
@@ -36,10 +41,10 @@ export function NotificationBell() {
     // A background tab has no reason to poll every 60s indefinitely — skip ticks while hidden,
     // and refresh immediately on return so the badge isn't stale after switching back.
     const id = setInterval(() => {
-      if (!document.hidden) load();
+      if (!document.hidden) load(true);
     }, POLL_MS);
     const onVisible = () => {
-      if (!document.hidden) load();
+      if (!document.hidden) load(true);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
