@@ -36,6 +36,11 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
         return Task.FromResult<StoredPhoto?>(new StoredPhoto(stream, photo.ContentType, photo.OriginalFileName));
     }
 
+    // No real resizing here — actual thumbnail generation is exercised against the real
+    // FileSystemPhotoStorage in FileSystemPhotoStorageTests, not through this in-memory fake.
+    public Task<StoredPhoto?> OpenThumbnailAsync(string fileName, CancellationToken cancellationToken) =>
+        this.OpenAsync(fileName, cancellationToken);
+
     public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
     {
         this.photos.TryRemove(fileName, out _);

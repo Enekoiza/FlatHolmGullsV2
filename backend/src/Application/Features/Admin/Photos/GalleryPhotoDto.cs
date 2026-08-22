@@ -4,6 +4,7 @@ public sealed record GalleryPhotoDto(
     int Id,
     string PhotoName,
     string Url,
+    string ThumbnailUrl,
     string? MetalRing,
     string? DisplayRing,
     int? SpotId,

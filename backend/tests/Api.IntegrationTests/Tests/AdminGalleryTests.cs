@@ -50,6 +50,7 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         var photo = result.Photos.ShouldHaveSingleItem();
         photo.PhotoName.ShouldBe("one.jpg");
         photo.Url.ShouldBe("/photos/one.jpg");
+        photo.ThumbnailUrl.ShouldBe("/photos/thumb/one.jpg");
         photo.MetalRing.ShouldBe("GJS001");
         photo.DisplayRing.ShouldBe("Blue J64");
         photo.SightedDate.ShouldBe(sightedAt);

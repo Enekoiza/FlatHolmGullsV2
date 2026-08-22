@@ -219,6 +219,11 @@ export function photoUrl(photo: PhotoDto): string {
   return `${API_BASE}${photo.url}`;
 }
 
+/** Prefixes a gallery photo's relative /photos/thumb/... URL with the API origin. */
+export function photoThumbnailUrl(photo: { thumbnailUrl: string }): string {
+  return `${API_BASE}${photo.thumbnailUrl}`;
+}
+
 /** Rewrites a news body's embedded img/iframe src="/photos/..." or "/embeds/..." to the API origin. */
 export function resolveNewsBodyAssets(body: string): string {
   return body
@@ -365,6 +370,7 @@ export interface GalleryPhoto {
   id: number;
   photoName: string;
   url: string;
+  thumbnailUrl: string;
   metalRing: string | null;
   displayRing: string | null;
   spotId: number | null;

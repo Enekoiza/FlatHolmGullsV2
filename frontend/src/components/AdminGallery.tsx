@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as api from '../services/api';
 import type { GalleryPhoto } from '../services/api';
-import { photoUrl } from '../services/api';
+import { photoThumbnailUrl } from '../services/api';
 import { PhotoModal } from './PhotoModal';
 
 const GALLERY_PAGE_SIZE = 100;
@@ -84,7 +84,7 @@ export function AdminGallery() {
             >
               <div className="aspect-square w-full overflow-hidden bg-cream-3">
                 <img
-                  src={photoUrl(photo)}
+                  src={photoThumbnailUrl(photo)}
                   alt={photo.displayRing ?? 'Unattributed sighting photo'}
                   loading="lazy"
                   decoding="async"

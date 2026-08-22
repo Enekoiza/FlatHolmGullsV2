@@ -40,6 +40,33 @@ public static class PhotoEndpoints
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
+        app.MapGet("/photos/thumb/{name}", async (string name, HttpContext http, IPhotoStorage storage, CancellationToken ct) =>
+            {
+                var photo = await storage.OpenThumbnailAsync(name, ct);
+                if (photo is null)
+                {
+                    return Results.NotFound();
+                }
+
+                http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                var entityTag = new EntityTagHeaderValue(
+                    $"\"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"thumb:{photo.FileName}")))}\"");
+
+                return Results.File(
+                    photo.Content,
+                    photo.ContentType,
+                    photo.FileName,
+                    lastModified: null,
+                    entityTag: entityTag,
+                    enableRangeProcessing: true);
+            })
+            .AllowAnonymous()
+            .WithTags("Photos")
+            .WithName("GetPhotoThumbnail")
+            .WithSummary("Download a resized thumbnail of a stored sighting photo, generated on first request.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
         return app;
     }
 }
