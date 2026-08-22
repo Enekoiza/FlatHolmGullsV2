@@ -91,4 +91,41 @@ public sealed class ImportTests : IntegrationTestBase
         bird.ColourRingCode.ShouldBe("J64");
         bird.ColourRingColour.ShouldBe("White");
     }
+
+    [Fact]
+    public async Task A_colour_ring_value_that_does_not_match_a_recognized_shape_is_left_blank_with_a_warning()
+    {
+        const string csv = """
+            RingNo,Date,LeftLeg
+            GJ201,01/01/2026,W:not-a-ring
+            """;
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(Encoding.UTF8.GetBytes(csv));
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        form.Add(fileContent, "file", "birds.csv");
+
+        var mapping = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [ImportFields.MetalRing] = "RingNo",
+            [ImportFields.Date] = "Date",
+            [ImportFields.LeftColourRing] = "LeftLeg",
+        });
+        form.Add(new StringContent(mapping), "mapping");
+
+        var response = await client.PostAsync("/admin/import/commit", form);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<ImportBirdsResponse>();
+        result!.Inserted.ShouldBe(1);
+        result.Errors.ShouldContain(e => e.Row == 2 && e.Message.Contains("recognized", StringComparison.OrdinalIgnoreCase));
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var bird = await dbContext.Birds.AsNoTracking().SingleAsync(b => b.MetalRing == "GJ201");
+        bird.ColourRingCode.ShouldBeNull();
+        bird.ColourRingColour.ShouldBeNull();
+    }
 }

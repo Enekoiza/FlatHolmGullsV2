@@ -114,6 +114,44 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
                 g => g.Key,
                 g => g.OrderByDescending(b => b.Ts).ThenByDescending(b => b.MetalRing).First());
 
+        // A cheap, purely in-memory first pass over the same columns the main loop below reads,
+        // just to resolve which birds this file could possibly touch — so the query right after
+        // it can fetch existing (MetalRing, Ts) pairs scoped to only those rings, the same way
+        // SpotlogAliveReconciler scopes its own queries to a touched-rings set, rather than
+        // loading every sighting ever recorded for the whole scheme.
+        var possiblyTouchedRings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in data.Rows)
+        {
+            var code = Value(row.Values, colourRingCodeIndex).Trim();
+            var colour = Value(row.Values, ringColourIndex).Trim();
+            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(colour))
+            {
+                continue;
+            }
+
+            var resolved = ResolveBird(birdsByCodeAndColour, code, colour);
+            if (resolved is not null)
+            {
+                possiblyTouchedRings.Add(resolved.MetalRing);
+            }
+        }
+
+        // (MetalRing, Ts) is what a re-sighting means for import-duplicate purposes: the same
+        // bird reported on the same date. Without this, an admin re-running an import after a
+        // partial failure, or a source file that itself contains the same historical sighting
+        // twice (a common copy-paste artifact in hand-maintained ringing spreadsheets), silently
+        // doubles that sighting in the database rather than being told about it.
+        var existingSightingKeys = possiblyTouchedRings.Count == 0
+            ? []
+            : (await this.dbContext.Spotlogs.AsNoTracking()
+                    .Where(s => possiblyTouchedRings.Contains(s.MetalRing!))
+                    .Select(s => new { s.MetalRing, s.Ts })
+                    .ToListAsync(cancellationToken))
+                .Select(s => (s.MetalRing!, s.Ts))
+                .ToHashSet();
+
+        var seenInFile = new HashSet<(string MetalRing, DateTime Ts)>();
+
         var errors = new List<ImportRowError>();
         var toAdd = new List<Spotlog>();
         var observerNames = new List<(string Email, string Name)>();
@@ -179,6 +217,23 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
             if (isAlive is null)
             {
                 errors.Add(new ImportRowError(rowNumber, $"Could not parse status '{rawIsAlive}' as alive/dead."));
+                continue;
+            }
+
+            // Checked only once every other field on the row has already validated — a row that's
+            // also invalid for some other reason should be reported for that, not masked behind a
+            // duplicate message. (MetalRing, Ts) is what a re-sighting means for import-duplicate
+            // purposes: the same bird reported on the same date. Without this, an admin re-running
+            // an import after a partial failure, or a source file that itself contains the same
+            // historical sighting twice (a common copy-paste artifact in hand-maintained ringing
+            // spreadsheets), silently doubles that sighting in the database rather than being told
+            // about it.
+            var sightingKey = (bird.MetalRing, ts.Value);
+            if (existingSightingKeys.Contains(sightingKey) || !seenInFile.Add(sightingKey))
+            {
+                errors.Add(new ImportRowError(
+                    rowNumber,
+                    $"A sighting for '{ringColour} {colourRingCode}' on {ts.Value:yyyy-MM-dd} already exists or is duplicated in this file."));
                 continue;
             }
 

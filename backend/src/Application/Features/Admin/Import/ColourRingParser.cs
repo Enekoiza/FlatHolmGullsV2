@@ -1,7 +1,18 @@
 namespace Application.Features.Admin.Import;
 
-public static class ColourRingParser
+using System.Text.RegularExpressions;
+
+public static partial class ColourRingParser
 {
+    // Mirrors SubmitSightingCommandValidator's ColourRingCode rule (minus the optional
+    // "<scheme letter>:" prefix, which this parser strips into `colour` separately, never
+    // leaving it in `code`): letter+2 digits (J64), 3 digits (654), or digit+2 letters (6JK).
+    // Without this, a malformed cell (a stray note, a mis-split value) would import as-is and
+    // silently never match a future public sighting/lookup for that ring — the exact class of
+    // "quietly orphaned data" bug this validation exists to catch at import time instead.
+    [GeneratedRegex("^([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$")]
+    private static partial Regex CodeShape();
+
     private static readonly Dictionary<char, string> ColourByLetter = new()
     {
         ['W'] = "White",
@@ -45,6 +56,6 @@ public static class ColourRingParser
         // this is the only path that creates a bird's ColourRingCode from raw spreadsheet input.
         code = Shared.Formatting.ColourRingCode.Normalize(code)!;
 
-        return !string.IsNullOrWhiteSpace(code);
+        return CodeShape().IsMatch(code);
     }
 }

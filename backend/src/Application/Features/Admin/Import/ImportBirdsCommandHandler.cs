@@ -143,7 +143,22 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
                 Specie = specie,
             };
 
-            ApplyColourRing(bird, Value(values, leftIndex), Value(values, rightIndex));
+            var leftValue = Value(values, leftIndex);
+            var rightValue = Value(values, rightIndex);
+            ApplyColourRing(bird, leftValue, rightValue);
+
+            if (bird.ColourRingCode is null
+                && (!string.IsNullOrWhiteSpace(leftValue) || !string.IsNullOrWhiteSpace(rightValue)))
+            {
+                // A value was entered but didn't match a recognized colour-ring shape (a stray
+                // note, a mis-split cell) — without this the bird imports silently with no colour
+                // ring at all, and nothing tells the admin why a value they can see in the
+                // spreadsheet didn't make it in.
+                errors.Add(new ImportRowError(
+                    rowNumber,
+                    $"Colour ring value '{(string.IsNullOrWhiteSpace(leftValue) ? rightValue : leftValue)}' " +
+                        "isn't a recognized ring format; it was left blank."));
+            }
 
             if (bird.ColourRingCode?.Length > ColourRingCodeMaxLength || bird.ColourRingColour?.Length > ColourRingColourMaxLength)
             {
