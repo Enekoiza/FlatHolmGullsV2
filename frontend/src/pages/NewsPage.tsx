@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import * as api from '../services/api';
 import type { NewsItem } from '../services/api';
@@ -93,10 +93,16 @@ export function NewsPage({ signedIn }: NewsPageProps) {
   // cursor inside a figcaption rather than after the whole inserted block.
   const insertAtCursor = (snippet: string, cursorOffset: number = snippet.length) => {
     const textarea = textareaRef.current;
-    const start = textarea?.selectionStart ?? formBody.length;
-    const end = textarea?.selectionEnd ?? formBody.length;
-    pendingCursorRef.current = start + cursorOffset;
-    setFormBody(formBody.slice(0, start) + snippet + formBody.slice(end));
+    // A functional update — start/end are read from the live DOM already, but the body itself
+    // must come from the latest state, not whatever formBody this closure captured when the
+    // (possibly slow) upload that led here was kicked off. Otherwise anything typed while that
+    // upload was in flight is silently dropped from the result.
+    setFormBody((prev) => {
+      const start = textarea?.selectionStart ?? prev.length;
+      const end = textarea?.selectionEnd ?? prev.length;
+      pendingCursorRef.current = start + cursorOffset;
+      return prev.slice(0, start) + snippet + prev.slice(end);
+    });
   };
 
   const handlePhotoSelected = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -176,13 +182,18 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     try {
       if (editingId !== null) {
         const updated = await api.updateNews(editingId, title, body);
-        setState({
-          status: 'ready',
-          items: state.items.map((n) => (n.id === updated.id ? updated : n)),
-        });
+        // Functional update — a slower in-flight request (e.g. this edit racing a delete of a
+        // different item) must apply on top of whatever state actually exists when it resolves,
+        // not the snapshot captured when submitForm started, which could otherwise resurrect an
+        // item removed in the meantime.
+        setState((prev) =>
+          prev.status === 'ready'
+            ? { status: 'ready', items: prev.items.map((n) => (n.id === updated.id ? updated : n)) }
+            : prev,
+        );
       } else {
         const created = await api.createNews(title, body);
-        setState({ status: 'ready', items: [created, ...state.items] });
+        setState((prev) => (prev.status === 'ready' ? { status: 'ready', items: [created, ...prev.items] } : prev));
       }
       setCreating(false);
       setEditingId(null);
@@ -200,7 +211,9 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     setActionError('');
     try {
       await api.deleteNews(item.id);
-      setState({ status: 'ready', items: state.items.filter((n) => n.id !== item.id) });
+      setState((prev) =>
+        prev.status === 'ready' ? { status: 'ready', items: prev.items.filter((n) => n.id !== item.id) } : prev,
+      );
       if (editingId === item.id) {
         setEditingId(null);
       }
@@ -212,6 +225,18 @@ export function NewsPage({ signedIn }: NewsPageProps) {
   };
 
   const formOpen = creating || editingId !== null;
+
+  // Recomputed only when the loaded items actually change — not on every keystroke while the
+  // create/edit form above is open, which is when this component otherwise re-renders most often.
+  const resolvedBodies = useMemo(() => {
+    const resolved = new Map<number, string>();
+    if (state.status === 'ready') {
+      for (const item of state.items) {
+        resolved.set(item.id, api.resolveNewsBodyAssets(item.body));
+      }
+    }
+    return resolved;
+  }, [state]);
 
   return (
     <div>
@@ -377,7 +402,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                 </div>
                 <div
                   className={`mt-3 text-[14.5px] text-ink-2 ${BODY_CONTENT}`}
-                  dangerouslySetInnerHTML={{ __html: api.resolveNewsBodyAssets(item.body) }}
+                  dangerouslySetInnerHTML={{ __html: resolvedBodies.get(item.id) ?? '' }}
                 />
                 <p className="m-0 mt-5 border-t border-line-3 pt-3 text-[12.5px] text-sand">
                   Aurora Gonzalo Tarodo - {item.createdDisplay}
