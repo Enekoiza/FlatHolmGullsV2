@@ -53,10 +53,17 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new();
-if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey))
+
+// HS256 needs a >=256-bit (32-byte) key. The old check only rejected an empty value, so a
+// shorter-than-32-character key started the app cleanly (and /health reported healthy) but made
+// every POST /auth/login throw IDX10653 from CreateToken — a 500 that locked out every admin with
+// no diagnostic pointing at the actual cause. Checking the byte count (not character count)
+// matters because a signing key containing multi-byte UTF-8 characters could pass a naive
+// length check on characters alone while still encoding to fewer than 32 bytes.
+if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey) || Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < 32)
 {
     throw new InvalidOperationException(
-        "Missing 'Jwt:SigningKey'. Set the Jwt__SigningKey environment variable to a 32+ character secret.");
+        "Missing or too short 'Jwt:SigningKey'. Set the Jwt__SigningKey environment variable to a 32+ character secret.");
 }
 
 builder.Services
@@ -85,6 +92,18 @@ builder.Services.AddAuthorization(options =>
 
 const string corsPolicy = "spa";
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+
+// A missing or malformed Cors:AllowedOrigins previously started the app cleanly and failed only
+// once a real browser request hit it, as an opaque CORS error with no server-side log line
+// pointing at the cause. appsettings.json ships a placeholder ("https://<spa-host>") specifically
+// so a deployment that forgot to override it fails loudly here instead.
+if (allowedOrigins.Length == 0 || allowedOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out _)))
+{
+    throw new InvalidOperationException(
+        "Missing or invalid 'Cors:AllowedOrigins'. Set the Cors__AllowedOrigins__0 (and __1, ...) " +
+        "environment variables to one or more absolute origin URIs.");
+}
+
 builder.Services.AddCors(options => options.AddPolicy(corsPolicy, policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()
         .WithExposedHeaders("Content-Disposition")));

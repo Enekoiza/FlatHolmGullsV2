@@ -18,5 +18,6 @@ public sealed class RingSubscriberConfiguration : IEntityTypeConfiguration<RingS
         builder.Property(r => r.CreatedTs).HasColumnName("CreatedTs").HasColumnType("datetime(6)");
 
         builder.HasIndex(r => new { r.MetalRing, r.Email }).IsUnique();
+        builder.HasIndex(r => r.Email).HasDatabaseName("IX_RingSubscriber_Email");
     }
 }

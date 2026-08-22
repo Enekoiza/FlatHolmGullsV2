@@ -23,5 +23,6 @@ public sealed class VisitorConfiguration : IEntityTypeConfiguration<Visitor>
 
         builder.HasIndex(v => v.Ts).HasDatabaseName("IX_Visitor_Ts");
         builder.HasIndex(v => new { v.Ip, v.Ts }).HasDatabaseName("IX_Visitor_Ip_Ts");
+        builder.HasIndex(v => new { v.IsDataSubmitted, v.Country }).HasDatabaseName("IX_Visitor_IsDataSubmitted_Country");
     }
 }

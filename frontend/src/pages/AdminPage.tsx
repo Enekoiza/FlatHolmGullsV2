@@ -274,7 +274,9 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
         <div>
           <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Sightings</h1>
           <p className="m-0 mt-0.5 text-[14px] text-slate">
-            {rows.length} of {totalCount} records shown — page {page} of {totalPages}
+            {search.trim()
+              ? `${rows.length} matching on this page — page ${page} of ${totalPages} (${totalCount} total)`
+              : `${rows.length} of ${totalCount} records shown — page ${page} of ${totalPages}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -422,7 +424,16 @@ function Observers() {
 
   async function handleDelete(email: string | null) {
     if (!email) return;
-    if (!window.confirm(`Remove ${email} from the observers list?`)) return;
+    const observer = (rows ?? []).find((o) => o.email === email);
+    const sightingCount = observer?.sightings ?? 0;
+    // Spells out what this actually does — it isn't just a list entry. It also cancels every
+    // ring-sighting subscription for this address and strips it from every one of this
+    // observer's past sightings, permanently detaching their contact details from the record.
+    const confirmed = window.confirm(
+      `Remove ${email}? This also cancels their notification subscriptions and removes their ` +
+        `email from ${sightingCount} past sighting${sightingCount === 1 ? '' : 's'}. This can't be undone.`,
+    );
+    if (!confirmed) return;
     setDeleting(email);
     setActionError('');
     try {
@@ -482,7 +493,10 @@ function Observers() {
             </thead>
             <tbody>
               {filtered.map((o, i) => (
-                <tr key={`${o.email ?? o.name ?? i}`} className="border-t border-line-3">
+                // Delete is keyed on email (the only identity DeleteObserverCommand accepts), so
+                // rows with one keep a stable identity across re-filtering; a null-email row has
+                // no such identity, so it falls back to its position.
+                <tr key={o.email ?? `no-email-${i}`} className="border-t border-line-3">
                   <td className="px-[18px] py-[13px] font-medium text-ink">{o.name ?? '—'}</td>
                   <td className="px-[18px] py-[13px] font-mono text-[12.5px] text-[#6b7a7d]">{o.email ?? '—'}</td>
                   <td className="px-[18px] py-[13px] text-right font-mono text-ink">{o.sightings}</td>
@@ -659,7 +673,7 @@ function Subscribers() {
                 {filtered.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-4 py-6 text-center text-[13px] text-sand">
-                      No subscribers yet.
+                      {search.trim() ? 'No subscribers match that search.' : 'No subscribers yet.'}
                     </td>
                   </tr>
                 )}
@@ -813,15 +827,19 @@ function Visitors() {
                   {VISITOR_COLUMNS.map((c) => (
                     <th
                       key={c.key}
-                      onClick={() => toggleSort(c.key)}
-                      className={`${TH} cursor-pointer select-none hover:text-cream-2`}
+                      aria-sort={sort.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      className="p-0 text-left text-[11.5px] font-semibold"
                     >
-                      <span className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(c.key)}
+                        className={`${TH} inline-flex w-full cursor-pointer items-center gap-1 hover:text-cream-2`}
+                      >
                         {c.label}
-                        <span className="text-[9px] text-rust">
+                        <span aria-hidden="true" className="text-[9px] text-rust">
                           {sort.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
                         </span>
-                      </span>
+                      </button>
                     </th>
                   ))}
                 </tr>
@@ -936,6 +954,12 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
   const [templateFormat, setTemplateFormat] = useState<'csv' | 'xlsx'>('xlsx');
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
+  // Bumped on every file pick — guards runAnalyse the same way selectBird's requestId guards
+  // DataManipulation's spotlogs fetch: without it, picking a second (smaller/wrong) file while
+  // the first is still analysing could let the first file's stale response populate the preview
+  // and mapping under the second file's name, right before "Import N rows" commits it.
+  const fileRequestId = useRef(0);
+
   function reset() {
     setPreview(null);
     setMapping({});
@@ -946,17 +970,24 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
   function onFile(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null;
     e.target.value = ''; // lets the same file be picked again later (e.g. after fixing it on disk)
+    fileRequestId.current += 1;
     setFile(f);
     reset();
+    // Picking a new file invalidates any analyse still in flight for the old one — its own
+    // finally block will see the mismatched request id and skip clearing this itself, so the
+    // button would otherwise stay stuck on "Analysing…" until the admin re-clicked it.
+    setAnalysing(false);
   }
 
   async function runAnalyse() {
     if (!file) return;
+    const requestId = fileRequestId.current;
     setAnalysing(true);
     setError('');
     setResult(null);
     try {
       const p = await analyse(file);
+      if (fileRequestId.current !== requestId) return;
       setPreview(p);
       const initial: Record<string, string> = {};
       p.fields.forEach((f) => {
@@ -964,9 +995,12 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
       });
       setMapping(initial);
     } catch (e) {
+      if (fileRequestId.current !== requestId) return;
       setError(e instanceof Error ? e.message : 'Could not read the file.');
     } finally {
-      setAnalysing(false);
+      if (fileRequestId.current === requestId) {
+        setAnalysing(false);
+      }
     }
   }
 
@@ -977,6 +1011,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
 
   async function runImport() {
     if (!file || requiredMissing) return;
+    const requestId = fileRequestId.current;
     setImporting(true);
     setError('');
     try {
@@ -985,6 +1020,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
         if (v) cleaned[k] = v;
       });
       const r = await commit(file, cleaned);
+      if (fileRequestId.current !== requestId) return;
       setResult(r);
       // Clear the preview/mapping/file so the "Import N rows" button and its now-stale preview
       // disappear once the import has actually happened — otherwise a second click re-submits
@@ -993,9 +1029,29 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
       setMapping({});
       setFile(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The import failed.');
+      if (fileRequestId.current !== requestId) return;
+      // A 4xx ApiError means the request reached the server and was cleanly rejected (e.g. a
+      // validation error) before anything was committed — the preview stays and the admin can
+      // fix the mapping and retry with the same "Import N rows" click. Everything else (a
+      // network drop, a proxy timeout, or a 5xx from a crash mid-import) means the outcome is
+      // unknown — the import may well have gone through server-side before the response was
+      // lost. Clearing the file here removes the one-click re-submit that would otherwise
+      // duplicate every row if it had.
+      if (e instanceof api.ApiError && e.status < 500) {
+        setError(e.message);
+      } else {
+        setError(
+          (e instanceof Error ? e.message : 'The import failed.') +
+            ' The import may have already gone through — check the data before trying again.',
+        );
+        setPreview(null);
+        setMapping({});
+        setFile(null);
+      }
     } finally {
-      setImporting(false);
+      if (fileRequestId.current === requestId) {
+        setImporting(false);
+      }
     }
   }
 
@@ -1041,10 +1097,20 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
 
       <div className="mb-5 rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="flex cursor-pointer items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d]">
+          <label
+            className={`flex items-center gap-[11px] rounded-[10px] border border-dashed border-[#cbbb99] bg-cream-3 px-3.5 py-3 text-[13.5px] text-[#6b7a7d] ${
+              analysing || importing ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+            }`}
+          >
             <FileDownIcon />
             <span>{file ? file.name : fileHint}</span>
-            <input type="file" accept=".xlsx,.xlsm,.csv" onChange={onFile} className="hidden" />
+            <input
+              type="file"
+              accept=".xlsx,.xlsm,.csv"
+              onChange={onFile}
+              disabled={analysing || importing}
+              className="hidden"
+            />
           </label>
           <button
             onClick={runAnalyse}
@@ -1390,26 +1456,48 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     }
   };
 
+  // Every bird-field and sighting-field change routes through one of these two, both of which
+  // clear `saved` — without it, "Saved." stayed on screen through subsequent unsaved edits, and
+  // an admin could navigate away (which unmounts this component, discarding the draft) believing
+  // a change had persisted when it hadn't.
+  const updateForm = (patch: Partial<BirdEditForm>) => {
+    setForm((current) => (current ? { ...current, ...patch } : current));
+    setSaved(false);
+  };
+
   const setSpotlogField = (spotId: number, patch: Partial<SpotlogEditForm>) => {
     setSpotlogForms((current) => ({ ...current, [spotId]: { ...current[spotId], ...patch } }));
+    setSaved(false);
   };
 
   const deleteSpotlog = async (spotId: number) => {
+    // Same selection-generation guard as performSave — without it, picking a different bird
+    // while a row delete is still in flight could apply its outcome to the newly-selected
+    // bird's panel instead of the one it actually belongs to.
+    const selectionId = spotlogsRequestId.current;
+    const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
+
     setRowDeleting(spotId);
     setSpotlogsError('');
     try {
       await api.deleteAdminSpotlog(spotId);
-      setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
-      setSpotlogForms((current) => {
-        const next = { ...current };
-        delete next[spotId];
-        return next;
-      });
+      if (isCurrentSelection()) {
+        setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
+        setSpotlogForms((current) => {
+          const next = { ...current };
+          delete next[spotId];
+          return next;
+        });
+      }
     } catch (err) {
-      setSpotlogsError(err instanceof Error ? err.message : 'Could not delete that sighting.');
+      if (isCurrentSelection()) {
+        setSpotlogsError(err instanceof Error ? err.message : 'Could not delete that sighting.');
+      }
     } finally {
       setRowDeleting(null);
-      setDeleteConfirmId(null);
+      if (isCurrentSelection()) {
+        setDeleteConfirmId(null);
+      }
     }
   };
 
@@ -1457,6 +1545,15 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const performSave = async () => {
     if (!selected || !form) return;
+    // Bumped by selectBird every time the admin picks a different bird — captured here so every
+    // state write below can check whether the panel is still showing the bird this save is for.
+    // The results list, search form and every field are also disabled while saving (see the JSX
+    // below), so in normal use this can't actually change mid-save; it's a second line of defence
+    // against any path that could still change the selection (e.g. a search that resolves to a
+    // single match while a previous save is still in flight).
+    const selectionId = spotlogsRequestId.current;
+    const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
+
     setSaveError('');
     setSpotlogsError('');
     setSaved(false);
@@ -1498,14 +1595,22 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         placeName: blankOrNull(form.placeName),
         ringedDateUtc: form.ringedDate.trim() === '' ? null : preserveTimeOfDay(selected.ringedDateUtc, form.ringedDate),
       });
-      setSelected(updated);
-      setForm(toEditForm(updated));
-      // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show
-      // stale values for the row just saved.
-      setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
 
+      if (isCurrentSelection()) {
+        setSelected(updated);
+        setForm(toEditForm(updated));
+        // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show
+        // stale values for the row just saved.
+        setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
+      }
+
+      let anySpotlogFailed = false;
       if (dirtyRows.length > 0) {
-        const savedRows = await Promise.all(
+        // allSettled rather than all: the bird itself has already saved by this point, so a
+        // rejected sighting update must not be reported as if nothing saved, and the sightings
+        // that did succeed must be reflected rather than left showing pre-save values next to a
+        // "Saved." that then never appears because the whole batch looks failed.
+        const settled = await Promise.allSettled(
           dirtyRows.map((row) => {
             const coords = dirtyCoordinates.get(row.spotId)!;
             return api.updateAdminSpotlog(
@@ -1514,18 +1619,46 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             );
           }),
         );
-        setSpotlogs((current) =>
-          (current ?? []).map((s) => savedRows.find((r) => r.spotId === s.spotId) ?? s));
-        setSpotlogForms((current) => {
-          const next = { ...current };
-          for (const row of savedRows) next[row.spotId] = toSpotlogEditForm(row);
-          return next;
-        });
+        const savedRows = settled
+          .filter((r): r is PromiseFulfilledResult<AdminSpotlog> => r.status === 'fulfilled')
+          .map((r) => r.value);
+        const failedDates = dirtyRows
+          .filter((_, i) => settled[i].status === 'rejected')
+          .map((row) => row.sightedDateDisplay);
+        const firstFailureReason = settled.find(
+          (r): r is PromiseRejectedResult => r.status === 'rejected',
+        )?.reason;
+        anySpotlogFailed = failedDates.length > 0;
+
+        if (isCurrentSelection()) {
+          setSpotlogs((current) =>
+            (current ?? []).map((s) => savedRows.find((r) => r.spotId === s.spotId) ?? s));
+          setSpotlogForms((current) => {
+            const next = { ...current };
+            for (const row of savedRows) next[row.spotId] = toSpotlogEditForm(row);
+            return next;
+          });
+
+          if (failedDates.length > 0) {
+            const reasonText = firstFailureReason instanceof Error ? firstFailureReason.message : null;
+            setSpotlogsError(
+              `The bird record saved, but the sighting${failedDates.length === 1 ? '' : 's'} dated ` +
+                `${failedDates.join(', ')} could not be — please try saving again.` +
+                (reasonText ? ` (${reasonText})` : ''),
+            );
+          }
+        }
       }
 
-      setSaved(true);
+      // A partial sighting failure already shows its own message above — showing "Saved." next
+      // to it would read as a contradiction.
+      if (isCurrentSelection() && !anySpotlogFailed) {
+        setSaved(true);
+      }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save the changes.');
+      if (isCurrentSelection()) {
+        setSaveError(err instanceof Error ? err.message : 'Could not save the changes.');
+      }
     } finally {
       setSaving(false);
     }
@@ -1559,7 +1692,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         </div>
         <button
           type="submit"
-          disabled={searching}
+          disabled={searching || saving}
           className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {searching ? 'Searching…' : 'Search'}
@@ -1579,7 +1712,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                 <button
                   type="button"
                   onClick={() => selectBird(bird)}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-[18px] py-3 text-left hover:bg-[#eae0c8] ${
+                  disabled={saving || rowDeleting !== null}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-[18px] py-3 text-left hover:bg-[#eae0c8] disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected?.metalRing === bird.metalRing ? 'bg-[#fff6f2]' : ''
                   }`}
                 >
@@ -1620,7 +1754,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Species</label>
               <select
                 value={form.specie}
-                onChange={(e) => setForm({ ...form, specie: e.target.value })}
+                onChange={(e) => updateForm({ specie: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               >
                 <option value="">—</option>
@@ -1636,7 +1771,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Status</label>
               <select
                 value={form.alive ? 'alive' : 'dead'}
-                onChange={(e) => setForm({ ...form, alive: e.target.value === 'alive' })}
+                onChange={(e) => updateForm({ alive: e.target.value === 'alive' })}
+                disabled={saving}
                 className={DM_INPUT}
               >
                 <option value="alive">Alive</option>
@@ -1670,7 +1806,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Sex</label>
               <input
                 value={form.sex}
-                onChange={(e) => setForm({ ...form, sex: e.target.value })}
+                onChange={(e) => updateForm({ sex: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               />
             </div>
@@ -1678,7 +1815,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Age</label>
               <input
                 value={form.age}
-                onChange={(e) => setForm({ ...form, age: e.target.value })}
+                onChange={(e) => updateForm({ age: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               />
             </div>
@@ -1686,7 +1824,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Ring position</label>
               <input
                 value={form.colourRingPosition}
-                onChange={(e) => setForm({ ...form, colourRingPosition: e.target.value })}
+                onChange={(e) => updateForm({ colourRingPosition: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               />
             </div>
@@ -1694,7 +1833,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Colour ring code</label>
               <input
                 value={form.colourRingCode}
-                onChange={(e) => setForm({ ...form, colourRingCode: e.target.value.toUpperCase() })}
+                onChange={(e) => updateForm({ colourRingCode: e.target.value.toUpperCase() })}
+                disabled={saving}
                 placeholder="e.g. F:J64, F:654 or 6JK"
                 className={`${DM_INPUT} font-mono`}
               />
@@ -1703,7 +1843,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Colour ring colour</label>
               <select
                 value={form.colourRingColour}
-                onChange={(e) => setForm({ ...form, colourRingColour: e.target.value })}
+                onChange={(e) => updateForm({ colourRingColour: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               >
                 <option value="">—</option>
@@ -1720,7 +1861,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <input
                 type="date"
                 value={form.ringedDate}
-                onChange={(e) => setForm({ ...form, ringedDate: e.target.value })}
+                onChange={(e) => updateForm({ ringedDate: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               />
             </div>
@@ -1728,7 +1870,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Latitude</label>
               <input
                 value={form.latitude}
-                onChange={(e) => setForm({ ...form, latitude: e.target.value })}
+                onChange={(e) => updateForm({ latitude: e.target.value })}
+                disabled={saving}
                 placeholder="e.g. 51.377602"
                 className={`${DM_INPUT} font-mono`}
               />
@@ -1737,7 +1880,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Longitude</label>
               <input
                 value={form.longitude}
-                onChange={(e) => setForm({ ...form, longitude: e.target.value })}
+                onChange={(e) => updateForm({ longitude: e.target.value })}
+                disabled={saving}
                 placeholder="e.g. -3.120979"
                 className={`${DM_INPUT} font-mono`}
               />
@@ -1746,7 +1890,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Grid reference</label>
               <input
                 value={form.gridRef}
-                onChange={(e) => setForm({ ...form, gridRef: e.target.value })}
+                onChange={(e) => updateForm({ gridRef: e.target.value })}
+                disabled={saving}
                 className={`${DM_INPUT} font-mono`}
               />
             </div>
@@ -1754,7 +1899,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Place name</label>
               <input
                 value={form.placeName}
-                onChange={(e) => setForm({ ...form, placeName: e.target.value })}
+                onChange={(e) => updateForm({ placeName: e.target.value })}
+                disabled={saving}
                 className={DM_INPUT}
               />
             </div>
@@ -1873,8 +2019,9 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmId(s.spotId)}
+                              disabled={saving}
                               aria-label="Delete sighting"
-                              className="cursor-pointer rounded-[8px] p-1.5 text-[#9c3a24] hover:bg-[#fbeae5]"
+                              className="cursor-pointer rounded-[8px] p-1.5 text-[#9c3a24] hover:bg-[#fbeae5] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <TrashIcon />
                             </button>
@@ -1889,7 +2036,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                                 <button
                                   type="button"
                                   onClick={() => deleteSpotlog(s.spotId)}
-                                  disabled={busy}
+                                  disabled={busy || saving}
                                   className="cursor-pointer rounded-[8px] border border-rust bg-rust px-3 py-1 text-[12.5px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                   {busy ? 'Deleting…' : 'Confirm'}
@@ -1897,7 +2044,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                                 <button
                                   type="button"
                                   onClick={() => setDeleteConfirmId(null)}
-                                  disabled={busy}
+                                  disabled={busy || saving}
                                   className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1 text-[12.5px] font-medium text-ink"
                                 >
                                   Cancel
@@ -1911,6 +2058,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                             type="date"
                             value={rowForm.ts}
                             onChange={(e) => setSpotlogField(s.spotId, { ts: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[135px]`}
                           />
                         </td>
@@ -1918,6 +2066,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <select
                             value={rowForm.isAlive ? 'alive' : 'dead'}
                             onChange={(e) => setSpotlogField(s.spotId, { isAlive: e.target.value === 'alive' })}
+                            disabled={saving}
                             className={DM_INPUT}
                           >
                             <option value="alive">Alive</option>
@@ -1928,6 +2077,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <input
                             value={rowForm.latitude}
                             onChange={(e) => setSpotlogField(s.spotId, { latitude: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[100px] font-mono`}
                           />
                         </td>
@@ -1935,6 +2085,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <input
                             value={rowForm.longitude}
                             onChange={(e) => setSpotlogField(s.spotId, { longitude: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[100px] font-mono`}
                           />
                         </td>
@@ -1942,6 +2093,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <input
                             value={rowForm.placeName}
                             onChange={(e) => setSpotlogField(s.spotId, { placeName: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[140px]`}
                           />
                         </td>
@@ -1949,6 +2101,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <input
                             value={rowForm.gridRef}
                             onChange={(e) => setSpotlogField(s.spotId, { gridRef: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[100px] font-mono`}
                           />
                         </td>
@@ -1956,6 +2109,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <input
                             value={rowForm.email}
                             onChange={(e) => setSpotlogField(s.spotId, { email: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[160px]`}
                           />
                         </td>
@@ -1963,6 +2117,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <input
                             value={rowForm.age}
                             onChange={(e) => setSpotlogField(s.spotId, { age: e.target.value })}
+                            disabled={saving}
                             className={`${DM_INPUT} min-w-[90px]`}
                           />
                         </td>
@@ -1970,6 +2125,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                           <textarea
                             value={rowForm.notes}
                             onChange={(e) => setSpotlogField(s.spotId, { notes: e.target.value })}
+                            disabled={saving}
                             rows={1}
                             className={`${DM_INPUT} min-w-[160px] resize-y`}
                           />
