@@ -71,7 +71,7 @@ public sealed class ExportTests : IntegrationTestBase
     {
         // One bird's own "N" row plus one "S" row per sighting since the cutoff — two birds each
         // with a sighting is 4 rows total, over a cap of 1.
-        this.Factory.ExportOptions.MaxCsvRows = 1;
+        this.Factory.ExportOptions.MaxBirdsCsvRows = 1;
         var now = this.Factory.Clock.UtcNow;
 
         await this.SeedAsync(async db =>

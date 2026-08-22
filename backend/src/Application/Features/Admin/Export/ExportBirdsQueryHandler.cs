@@ -39,6 +39,17 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
             .Select(s => s.MetalRing!)
             .Distinct();
 
+        // spotlog.MetalRing has no foreign key to birdbto (a legacy table predating this app) —
+        // a sighting can reference a ring with no matching bird row. Only rings that actually
+        // resolve to a bird are exported (the row-emission loop below iterates `birds`, never
+        // spotlogs directly), so the qualifying-ring set for both the row count and the
+        // materialization below is narrowed to that intersection up front — otherwise the count
+        // includes orphaned spotlogs the export was never going to write, and the cap can reject
+        // an export smaller than it claims.
+        var qualifyingRings = this.dbContext.Birds.AsNoTracking()
+            .Where(b => relevantMetalRings.Contains(b.MetalRing))
+            .Select(b => b.MetalRing);
+
         // This export is otherwise unbounded — however many birds/sightings the scheme has
         // logged — so, like ExportVisitorsQueryHandler, the row count (one row per bird plus one
         // per historical sighting of a qualifying bird) is checked before materializing anything.
@@ -46,10 +57,10 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
             .Where(b => relevantMetalRings.Contains(b.MetalRing))
             .CountAsync(cancellationToken);
         var spotCount = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => s.MetalRing != null && relevantMetalRings.Contains(s.MetalRing))
+            .Where(s => s.MetalRing != null && qualifyingRings.Contains(s.MetalRing))
             .CountAsync(cancellationToken);
 
-        var maxRows = request.Format == ExportFormat.Xlsx ? this.options.MaxXlsxRows : this.options.MaxCsvRows;
+        var maxRows = request.Format == ExportFormat.Xlsx ? this.options.MaxBirdsXlsxRows : this.options.MaxBirdsCsvRows;
         var totalCount = birdCount + spotCount;
         if (totalCount > maxRows)
         {
@@ -76,7 +87,7 @@ public sealed class ExportBirdsQueryHandler : IRequestHandler<ExportBirdsQuery, 
         // among them) rather than materializing full Spotlog entities, which at tens of
         // thousands of rows otherwise pulls several unused columns over the wire for nothing.
         var spotlogs = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => s.MetalRing != null && relevantMetalRings.Contains(s.MetalRing))
+            .Where(s => s.MetalRing != null && qualifyingRings.Contains(s.MetalRing))
             .Select(s => new
             {
                 MetalRing = s.MetalRing!,

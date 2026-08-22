@@ -39,4 +39,39 @@ public sealed class BritishCultureTests
         sentinel.ToBritishDate().ShouldBe("—");
         sentinel.ToBritishDateTime().ShouldBe("—");
     }
+
+    [Fact]
+    public void UkMidnightToUtc_during_bst_is_one_hour_before_utc_midnight()
+    {
+        // UK midnight on 1 July (BST, UTC+1) is 23:00 UTC on 30 June — an export filter using
+        // this must include that hour, not just >= UTC midnight of the requested date.
+        BritishCulture.UkMidnightToUtc(new DateOnly(2026, 7, 1))
+            .ShouldBe(new DateTime(2026, 6, 30, 23, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public void UkMidnightToUtc_outside_bst_matches_utc_midnight()
+    {
+        BritishCulture.UkMidnightToUtc(new DateOnly(2026, 1, 15))
+            .ShouldBe(new DateTime(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public void UkMidnightToUtc_on_the_spring_forward_date_does_not_throw()
+    {
+        // UK clocks skip 01:00-01:59 on this date, but the transition itself happens at 01:00 —
+        // midnight is never inside the skipped hour, so this must resolve cleanly to UTC midnight
+        // (still GMT until the 1am transition).
+        BritishCulture.UkMidnightToUtc(new DateOnly(2026, 3, 29))
+            .ShouldBe(new DateTime(2026, 3, 29, 0, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public void UkMidnightToUtc_on_the_fall_back_date_does_not_throw()
+    {
+        // UK clocks repeat 01:00-01:59 on this date, but again the transition is at 01:00, not
+        // midnight — the previous day is still BST until then.
+        BritishCulture.UkMidnightToUtc(new DateOnly(2026, 10, 25))
+            .ShouldBe(new DateTime(2026, 10, 24, 23, 0, 0, DateTimeKind.Utc));
+    }
 }

@@ -7,6 +7,14 @@ using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
 using Shared.Formatting;
 
+/// <summary>
+/// Visitor has no retention policy — every page view is recorded and never pruned, so unlike
+/// ExportBirdsQueryHandler (which is naturally bounded by however many birds and sightings the
+/// scheme has actually logged), this table's size only ever grows. The row-count check below
+/// against ExportOptions is a blunt safety limit, not a product feature: it fails loudly and
+/// cheaply (a row count, before building any row content) rather than letting the process OOM on
+/// a request that was always going to fail once the table grew large enough.
+/// </summary>
 public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQuery, ExportData>
 {
     private static readonly string[] Headers =
@@ -14,15 +22,6 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
         "IP", "Country", "City", "When", "Mobile", "Data submitted", "Photo submitted", "Email submitted",
     ];
 
-    // Visitor has no retention policy — every page view is recorded and never pruned, so unlike
-    // ExportBirdsQueryHandler (which is naturally bounded by however many birds and sightings the
-    // scheme has actually logged), this table's size only ever grows. A single unbounded export
-    // request materializing the whole thing risks a multi-hundred-MB in-memory list (and the
-    // XLSX writer needs it all in memory regardless — there's no streaming spreadsheet format).
-    // This is a blunt safety limit, not a product feature: it fails loudly and cheaply (a row
-    // count, before building any row content) rather than letting the process OOM on a request
-    // that was always going to fail once the table grew large enough. See ExportOptions for why
-    // the cap differs by format.
     private readonly IApplicationDbContext dbContext;
     private readonly ExportOptions options;
 

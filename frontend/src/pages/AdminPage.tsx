@@ -2336,6 +2336,12 @@ function Export() {
           {visitorDownloading ? 'Preparing…' : `Download ${visitorFormat === 'xlsx' ? 'Excel' : 'CSV'}`}
         </button>
 
+        {/* A date input reports an empty value until fully typed — this makes that state visible
+            rather than silently exporting everything when only part of a date was entered. */}
+        <p className="m-0 mt-2.5 text-[12px] text-sand">
+          {visitorSince ? `Exporting visitors seen since ${visitorSince}.` : 'Exporting all visitors.'}
+        </p>
+
         {visitorError && (
           <div className="mt-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
             {visitorError}
