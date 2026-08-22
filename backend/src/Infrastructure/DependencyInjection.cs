@@ -16,6 +16,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Memory;
 
 public static class DependencyInjection
 {
@@ -23,6 +25,15 @@ public static class DependencyInjection
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        // Backstop behind FileSystemPhotoStorage's own pixel-count check (which rejects an
+        // oversized image before this would ever be hit): caps the single largest contiguous
+        // buffer any ImageSharp decode in this process may allocate, so a decode that somehow
+        // gets past the pixel-count guard still can't run the small production VPS out of memory.
+        Configuration.Default.MemoryAllocator = MemoryAllocator.Create(new MemoryAllocatorOptions
+        {
+            AllocationLimitMegabytes = 512,
+        });
+
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<AdminSeedOptions>(configuration.GetSection(AdminSeedOptions.SectionName));
         services.Configure<PhotoStorageOptions>(configuration.GetSection(PhotoStorageOptions.SectionName));

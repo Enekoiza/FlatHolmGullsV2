@@ -88,6 +88,78 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsync_eagerly_generates_the_thumbnail_so_the_first_request_never_has_to()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1200, height: 800)),
+            CancellationToken.None);
+
+        // No OpenThumbnailAsync call at all — the thumbnail must already be sitting on disk from
+        // SaveAsync itself, generated from the bytes already in memory rather than re-reading them
+        // back off disk on first request.
+        var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        using var image = await Image.LoadAsync(thumbPath, CancellationToken.None);
+        image.Width.ShouldBe(500);
+        image.Height.ShouldBe(333);
+    }
+
+    [Fact]
+    public async Task OpenThumbnailAsync_falls_back_to_the_original_and_marks_a_photo_whose_pixel_count_exceeds_the_decodable_budget()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        // Just over the pixel budget — small and highly compressible (solid colour), but decodes
+        // into a large enough buffer to prove the identify-before-decode guard actually runs
+        // before any such buffer is allocated, without needing a multi-gigabyte fixture to do it.
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("huge.jpg", "image/jpeg", CreateJpegBytes(width: 7100, height: 7050)),
+            CancellationToken.None);
+
+        var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.FileName.ShouldBe(storedName);
+        result.Content.Dispose();
+
+        // Marked the same way as an undecodable file — dimensions never change, so this is just
+        // as permanent a property of the photo, and a repeat request shouldn't re-run Identify.
+        var markerPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetExtension(markerPath).ShouldBe(".nothumb");
+    }
+
+    [Fact]
+    public async Task OpenThumbnailAsync_for_a_photo_deleted_directly_from_disk_returns_null_without_creating_a_thumbnail()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 400, height: 300)),
+            CancellationToken.None);
+
+        // Bypasses storage.DeleteAsync entirely — simulates the original vanishing (e.g. a
+        // concurrent admin delete) between requests, with no cached thumbnail surviving the loss.
+        foreach (var cached in Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")))
+        {
+            File.Delete(cached);
+        }
+
+        File.Delete(Path.Combine(this.rootPath, storedName));
+
+        var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+
+        result.ShouldBeNull();
+        Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task OpenThumbnailAsync_reuses_the_cached_file_instead_of_regenerating_it()
     {
         var storage = new FileSystemPhotoStorage(
@@ -193,6 +265,14 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         var storedName = await storage.SaveAsync(
             new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1000, height: 1000)),
             CancellationToken.None);
+
+        // SaveAsync itself already generated a thumbnail eagerly — reset to a cold cache so the
+        // 20 concurrent requests below actually exercise the on-demand generation/dedup path
+        // rather than all just opening the pre-warmed file.
+        foreach (var cached in Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")))
+        {
+            File.Delete(cached);
+        }
 
         // Doesn't directly count decodes (that would need an injectable hook), but pins the
         // externally-observable contract: every concurrent caller gets a valid, complete
