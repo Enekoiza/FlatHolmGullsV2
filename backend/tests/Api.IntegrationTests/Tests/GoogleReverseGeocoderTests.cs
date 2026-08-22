@@ -55,6 +55,18 @@ public sealed class GoogleReverseGeocoderTests
     }
 
     [Fact]
+    public async Task A_status_OK_response_with_a_malformed_results_field_returns_null_not_a_sentinel()
+    {
+        // A schema anomaly (an API change, a truncated body) — not Google's actual answer about
+        // this coordinate — must stay retryable, not get permanently cached as "no place here".
+        var geocoder = CreateGeocoder("""{"status":"OK","results":"not-an-array"}""");
+
+        var placeName = await geocoder.GetPlaceNameAsync(0, 0, CancellationToken.None);
+
+        placeName.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_real_transport_failure_returns_null()
     {
         var geocoder = CreateGeocoder("not json", HttpStatusCode.InternalServerError);

@@ -85,19 +85,6 @@ public static class DependencyInjection
         services.AddIdentityCore<IdentityUser>(options =>
             {
                 options.User.RequireUniqueEmail = false;
-                // Enforced explicitly by IdentityService (UserManager.CheckPasswordAsync alone
-                // never touches the lockout store) — a somewhat longer window than the framework
-                // default (5 min) given this app has effectively one admin account, so the
-                // meaningful defence for it is slowing down a credential-stuffing attempt, not
-                // recovery speed for a legitimate lockout. Configuration-driven (not a literal)
-                // for the same reason RateLimiting's own limits are: the integration test suite's
-                // seeded admin user is deliberately excluded from Respawn's per-test reset (see
-                // DatabaseFixture), so its lockout state persists across the whole test run —
-                // LoginRateLimitTests alone sends 200 wrong-password attempts against it, which
-                // would otherwise lock the one shared admin account out for the rest of the suite.
-                options.Lockout.MaxFailedAccessAttempts = configuration.GetValue("Identity:Lockout:MaxFailedAccessAttempts", 5);
-                options.Lockout.DefaultLockoutTimeSpan =
-                    TimeSpan.FromMinutes(configuration.GetValue("Identity:Lockout:DefaultLockoutMinutes", 15));
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<FlatHolmGullsDbContext>();

@@ -13,6 +13,15 @@ public sealed class IdentityService : IIdentityService
     // lookups fail, while a real-username-wrong-password attempt additionally pays for
     // CheckPasswordAsync's deliberately expensive PBKDF2 comparison — a timing side-channel an
     // attacker could use to enumerate which usernames exist on an anonymous /auth/login endpoint.
+    //
+    // Deliberately does NOT also enforce Identity's account lockout: this app has effectively one
+    // admin account, and /auth/login is already rate-limited per IP (RateLimiting.LoginPolicy).
+    // Layering a low-threshold account lockout on top would let anyone who merely knows the admin
+    // username — not even a valid password — lock out the one real admin indefinitely, from a
+    // single IP, well within the rate limiter's own budget (a handful of wrong passwords every
+    // few minutes, forever). That trade — turning "slow down credential stuffing" into "trivial
+    // permanent admin denial of service" — is a net loss for a single-admin deployment; the IP
+    // rate limiter is the actual brute-force defence here.
     private static readonly string DummyPasswordHash =
         new PasswordHasher<IdentityUser>().HashPassword(new IdentityUser(), Guid.NewGuid().ToString());
 
@@ -37,25 +46,9 @@ public sealed class IdentityService : IIdentityService
             return null;
         }
 
-        // UserManager.CheckPasswordAsync only verifies the hash — unlike SignInManager (not used
-        // here, since this app issues its own JWTs rather than cookie sign-in), it never touches
-        // the lockout store or failure counter. Without doing that ourselves, IdentityOptions'
-        // lockout settings (below) are configured but never actually enforced, leaving only the
-        // rate limiter on /auth/login as a brute-force defence.
-        if (await this.userManager.IsLockedOutAsync(user))
-        {
-            return null;
-        }
-
         if (!await this.userManager.CheckPasswordAsync(user, password))
         {
-            await this.userManager.AccessFailedAsync(user);
             return null;
-        }
-
-        if (await this.userManager.GetAccessFailedCountAsync(user) > 0)
-        {
-            await this.userManager.ResetAccessFailedCountAsync(user);
         }
 
         var roles = await this.userManager.GetRolesAsync(user);

@@ -99,10 +99,19 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
             return null;
         }
 
-        if (!root.TryGetProperty("results", out var results)
-            || results.ValueKind != JsonValueKind.Array
-            || results.GetArrayLength() == 0)
+        if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
         {
+            // A 200 with status "OK" but a missing/malformed `results` field is a schema anomaly
+            // (an API change, a truncated/corrupted body), not Google's actual answer about this
+            // coordinate — worth asking again, not sentinelling.
+            this.logger.LogWarning("Google geocoding returned OK with an unexpected response shape.");
+            return null;
+        }
+
+        if (results.GetArrayLength() == 0)
+        {
+            // A well-formed OK response that simply has nothing in it — as final an answer as
+            // ZERO_RESULTS, just via a different (still legitimate) response shape.
             return string.Empty;
         }
 
@@ -121,8 +130,11 @@ public sealed class GoogleReverseGeocoder : IReverseGeocoder
             }
         }
 
-        // Fallback: build a readable "Locality, Country" from the first result's components.
-        return BuildLocality(results[0]) ?? string.Empty;
+        // Fallback: build a readable "Locality, Country" from the first result's components. Its
+        // own null (a malformed/missing address_components shape, same reasoning as above) is
+        // left as null here rather than forced into the "" sentinel — worth asking again rather
+        // than permanently caching "Unknown location" for a response that just didn't parse.
+        return BuildLocality(results[0]);
     }
 
     private static bool IsPlusCode(JsonElement result)
