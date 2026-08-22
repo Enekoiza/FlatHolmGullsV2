@@ -123,7 +123,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         // into a large enough buffer to prove the identify-before-decode guard actually runs
         // before any such buffer is allocated, without needing a multi-gigabyte fixture to do it.
         var storedName = await storage.SaveAsync(
-            new PhotoContent("huge.jpg", "image/jpeg", CreateJpegBytes(width: 7100, height: 7050)),
+            new PhotoContent("huge.jpg", "image/jpeg", CreateJpegBytes(width: 10100, height: 10050)),
             CancellationToken.None);
 
         // SaveAsync's own eager attempt already hit the budget and wrote the marker — reset so
