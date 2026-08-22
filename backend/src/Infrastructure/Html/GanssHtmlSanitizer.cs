@@ -58,7 +58,14 @@ public sealed partial class GanssHtmlSanitizer : Application.Abstractions.IHtmlS
                 if (src is null || !AllowedPhotoSrc().IsMatch(src))
                 {
                     element.Remove();
+                    return;
                 }
+
+                // A news post can carry several of these, and unlike the iframe branch (which
+                // already forced this) nothing was making the browser defer offscreen photos —
+                // every image loaded eagerly, full-resolution, on every anonymous page view.
+                element.SetAttribute("loading", "lazy");
+                element.SetAttribute("decoding", "async");
             }
             // "iframe" is allowed so an admin can embed a standalone HTML document (e.g. a map)
             // they've uploaded — the same "restrict src, drop otherwise" rule as img, plus a

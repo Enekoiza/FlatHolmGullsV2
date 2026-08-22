@@ -10,7 +10,12 @@ public sealed class InMemoryEmbedStorage : IEmbedStorage
 
     public Task<string> SaveAsync(EmbedContent embed, CancellationToken cancellationToken)
     {
-        var storedName = $"{Guid.NewGuid():N}.html";
+        // Matches FileSystemEmbedStorage's real name shape (timestamp + guid) rather than just a
+        // bare guid — tests exercising GET /embeds/{name} through this fake should see the same
+        // shape production traffic does, since FileSystemEmbedStorage.OpenAsync now rejects
+        // anything that doesn't match it before ever touching the filesystem.
+        var timestamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var storedName = $"{timestamp}_{Guid.NewGuid():N}.html";
         this.embeds[storedName] = embed.Content;
         return Task.FromResult(storedName);
     }
