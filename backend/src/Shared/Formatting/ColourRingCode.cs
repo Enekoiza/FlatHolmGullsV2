@@ -35,4 +35,38 @@ public static class ColourRingCode
         var ring = string.Join(" ", new[] { colourRingColour, colourRingCode }.Where(part => !string.IsNullOrWhiteSpace(part)));
         return string.IsNullOrWhiteSpace(ring) ? fallback : ring;
     }
+
+    /// <summary>
+    /// Masks a metal ring by hiding its 3 middle digits with '*', mirroring the frontend's own
+    /// maskMetalRing (frontend/src/utils.ts) — kept in sync with it by algorithm, not by sharing
+    /// code across the two runtimes. For any public-facing content that only has a metal ring to
+    /// fall back on (no colour ring recorded) and must never show it in full — e.g. a subscriber
+    /// notification email, as opposed to admin-only content, which can show it unmasked.
+    /// </summary>
+    public static string MaskMetalRing(string ring)
+    {
+        var digitIndexes = new List<int>();
+        for (var i = 0; i < ring.Length; i++)
+        {
+            if (ring[i] is >= '0' and <= '9')
+            {
+                digitIndexes.Add(i);
+            }
+        }
+
+        var start = (digitIndexes.Count - 3) / 2;
+        var middle = digitIndexes.Count <= 3 ? digitIndexes : digitIndexes.GetRange(Math.Max(start, 0), 3);
+        var hide = new HashSet<int>(middle);
+
+        var chars = ring.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (hide.Contains(i))
+            {
+                chars[i] = '*';
+            }
+        }
+
+        return new string(chars);
+    }
 }
