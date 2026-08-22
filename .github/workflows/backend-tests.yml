@@ -38,3 +38,12 @@ jobs:
 
       - name: Run backend tests
         run: dotnet test backend/FlatHolmGulls.slnx --configuration Release
+
+      # Diagnostic for an intermittent teardown failure (see FlatHolmGullsWebAppFactory.
+      # DisposeAsync) — `dotnet test` doesn't forward the test host's own console output, so the
+      # exception it would otherwise log is written to a file instead. Runs whether the test step
+      # above passed or failed, since a passing run confirms the file wasn't written.
+      - name: Print teardown diagnostic, if any
+        if: always()
+        run: |
+          find backend -name teardown-failure.log -exec echo "=== {} ===" \; -exec cat {} \;

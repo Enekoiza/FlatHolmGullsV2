@@ -125,31 +125,39 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
             // AggregateException, which xUnit then reports only by type ("threw in Dispose"),
             // with no message or stack trace. This has been intermittently failing CI (all tests
             // passing, the run still exiting non-zero) with no way to tell which resource is
-            // actually throwing — logging the full exception tree before rethrowing is the only
-            // way to diagnose it from a CI log.
-            Console.Error.WriteLine("=== FlatHolmGullsWebAppFactory.DisposeAsync failed ===");
-            LogExceptionTree(exception, 0);
+            // actually throwing.
+            //
+            // Written to a file, not Console.Error: `dotnet test` (the VSTest pipeline CI uses)
+            // does not forward the test host's console output to its own output at all — verified
+            // by the total absence of this app's own Serilog console lines (which appear
+            // abundantly running the same suite directly via the xunit console runner) anywhere
+            // in a CI log, passing or failing. A file survives regardless, and the CI workflow
+            // step below prints it (only if it exists) after the test step, whether that step
+            // passed or failed.
+            var path = Path.Combine(AppContext.BaseDirectory, "teardown-failure.log");
+            await File.WriteAllTextAsync(path, FormatExceptionTree(exception, 0));
             throw;
         }
     }
 
-    private static void LogExceptionTree(Exception exception, int depth)
+    private static string FormatExceptionTree(Exception exception, int depth)
     {
         var indent = new string(' ', depth * 2);
-        Console.Error.WriteLine($"{indent}{exception.GetType().FullName}: {exception.Message}");
-        Console.Error.WriteLine($"{indent}{exception.StackTrace}");
+        var text = $"{indent}{exception.GetType().FullName}: {exception.Message}\n{indent}{exception.StackTrace}\n";
 
         if (exception is AggregateException aggregate)
         {
             foreach (var inner in aggregate.InnerExceptions)
             {
-                LogExceptionTree(inner, depth + 1);
+                text += FormatExceptionTree(inner, depth + 1);
             }
         }
         else if (exception.InnerException is not null)
         {
-            LogExceptionTree(exception.InnerException, depth + 1);
+            text += FormatExceptionTree(exception.InnerException, depth + 1);
         }
+
+        return text;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
