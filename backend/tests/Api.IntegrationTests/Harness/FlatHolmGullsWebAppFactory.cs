@@ -60,12 +60,35 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         Environment.SetEnvironmentVariable("RateLimiting__Login__PermitLimit", "200");
         Environment.SetEnvironmentVariable("RateLimiting__Login__WindowSeconds", "900");
         Environment.SetEnvironmentVariable("RateLimiting__Login__QueueLimit", "0");
+        // GlobalLimiter applies to every request regardless of which named policy (if any) also
+        // applies — without raising it here the same way PermitLimit is raised above, the full
+        // suite's combined request volume across 200+ tests sharing one (unforwarded) IP
+        // partition would trip it well before any individual test's own policy.
+        Environment.SetEnvironmentVariable("RateLimiting__Global__PermitLimit", "100000");
+        Environment.SetEnvironmentVariable("RateLimiting__Global__WindowSeconds", "1");
+        // HealthRateLimitTests relies on Health's own small default (30/60s, see RateLimiting.cs)
+        // being small enough to reach without thousands of requests, so it's left unraised here.
+        // Reference's window must be set explicitly to something bigger than 1s: RateLimiting.cs
+        // falls back to the generic RateLimiting:WindowSeconds (set to "1" above) when
+        // Reference:WindowSeconds isn't present, not to Reference's own 60s appsettings default —
+        // a 1s window made ReferenceRateLimitTests flaky, since 50 sequential MediatR+MySQL
+        // round-trips can cross a window boundary on a loaded runner and silently reset the
+        // counter. Reference's own isolated (X-Forwarded-For) partition keeps this safe from the
+        // rest of the suite even with the now-shared 60s window.
+        Environment.SetEnvironmentVariable("RateLimiting__Reference__PermitLimit", "50");
+        Environment.SetEnvironmentVariable("RateLimiting__Reference__WindowSeconds", "60");
         Environment.SetEnvironmentVariable("ForwardedHeaders__ForwardLimit", "2");
         // Deliberately small (but still above what SubmitSightingTests/BirdStatusTests upload)
         // so UploadLimitTests can trip the request-too-large path without sending megabytes of
         // test data.
         Environment.SetEnvironmentVariable("Upload__MaxFileCount", "3");
         Environment.SetEnvironmentVariable("Upload__MaxFileSizeBytes", "2000");
+        // appsettings.json ships a placeholder ("https://<spa-host>") that doesn't parse as a
+        // real URI — fine as long as nothing validates it, but Program.cs now fails startup if
+        // Cors:AllowedOrigins is empty or contains anything that isn't a well-formed absolute
+        // URI, and this process runs as "Production" (no ASPNETCORE_ENVIRONMENT override), so it
+        // never picks up appsettings.Development.json's real localhost origins either.
+        Environment.SetEnvironmentVariable("Cors__AllowedOrigins__0", "https://tests.invalid");
         Environment.SetEnvironmentVariable("Eniflare__Url", string.Empty);
         Environment.SetEnvironmentVariable("Eniflare__ApiKey", string.Empty);
         Environment.SetEnvironmentVariable("GoogleGeoLocApiKey", string.Empty);

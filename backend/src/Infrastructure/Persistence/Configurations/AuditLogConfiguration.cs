@@ -17,5 +17,7 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(a => a.Type).HasColumnName("Type").HasColumnType("varchar(255)");
         builder.Property(a => a.Class).HasColumnName("Class").HasColumnType("varchar(255)");
         builder.Property(a => a.Method).HasColumnName("Method").HasColumnType("varchar(255)");
+
+        builder.HasIndex(a => a.Ts).HasDatabaseName("IX_AuditLogs_Ts");
     }
 }

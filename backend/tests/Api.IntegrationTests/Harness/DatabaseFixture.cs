@@ -20,12 +20,19 @@ public sealed class DatabaseFixture : IAsyncLifetime
     {
         GuardAgainstNonTestDatabase(this.ConnectionString);
 
+        // The idempotent-index scripts use @-prefixed MySQL user variables (@exists, @sql) —
+        // MySqlConnector treats @name as a query parameter placeholder unless user variables are
+        // explicitly allowed, so without this every migration run throws
+        // "Parameter '@exists' must be defined".
+        var migrationConnectionString =
+            new MySqlConnectionStringBuilder(this.ConnectionString) { AllowUserVariables = true }.ConnectionString;
+
         // Unlike DbMigrator's own Program.cs, this deliberately skips EnsureDatabase: creating
         // a database needs broader privileges than a schema-scoped test user should be granted.
         // The database must already exist — CI provisions it via the mysql service container's
         // MYSQL_DATABASE setting; locally the user creates it once up front.
         var upgrader = DeployChanges.To
-            .MySqlDatabase(this.ConnectionString)
+            .MySqlDatabase(migrationConnectionString)
             .WithScriptsEmbeddedInAssembly(typeof(DbMigrator.MigrationScripts).Assembly)
             .LogToNowhere()
             .Build();
