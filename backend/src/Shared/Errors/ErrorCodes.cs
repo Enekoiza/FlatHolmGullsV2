@@ -34,5 +34,7 @@ public static class ErrorCodes
 
     public const string NewsNotFound = "news_not_found";
 
+    public const string ExportTooLarge = "export_too_large";
+
     public const string Unexpected = "unexpected_error";
 }

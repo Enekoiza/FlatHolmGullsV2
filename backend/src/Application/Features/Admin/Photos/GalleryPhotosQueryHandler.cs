@@ -1,6 +1,7 @@
 namespace Application.Features.Admin.Photos;
 
 using Application.Abstractions;
+using Application.Common;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Formatting;
@@ -18,10 +19,18 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
 
     public async Task<GalleryPhotosResponse> Handle(GalleryPhotosQuery request, CancellationToken cancellationToken)
     {
-        var page = Math.Max(1, request.Page);
-        var pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
+        var (page, pageSize, boundedSkip) = Pagination.Clamp(request.Page, request.PageSize, MaxPageSize);
 
         var totalCount = await this.dbContext.Photos.CountAsync(cancellationToken);
+
+        // An out-of-range page (boundedSkip at or past the last row) always yields an empty
+        // page — skip straight to that rather than paying for the join/order/skip/take below.
+        // The echoed page is the caller's own (clamped only to >= 1) — see SightingsQueryHandler
+        // for why it isn't adjusted to the real last page instead.
+        if (boundedSkip >= totalCount)
+        {
+            return new GalleryPhotosResponse([], totalCount, page, pageSize);
+        }
 
         // A single server-side left join, ordered and paged in SQL — see SightingsQueryHandler
         // for why this replaces loading the whole `photo` table into memory and following up
@@ -30,7 +39,9 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
         // either. photo.MetalRing is a denormalised copy that can be set even when SpotId isn't
         // (or disagree with the sighting it's linked to) — it takes priority, falling back to
         // the linked sighting's ring, matching LookupBirdQueryHandler's treatment of the same
-        // table.
+        // table. Like SightingsQueryHandler's short-circuit above, this assumes the join is
+        // many-to-one throughout (Spotlog.SpotId and Bird.MetalRing are both primary keys) so
+        // totalCount (a plain Photos.Count) still matches the joined result's row count.
         var rows = await (
             from p in this.dbContext.Photos.AsNoTracking()
             join s in this.dbContext.Spotlogs.AsNoTracking() on p.SpotId equals (int?)s.SpotId into spotlogs
@@ -56,7 +67,7 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
                 BirdColour = b != null ? b.ColourRingColour : null,
                 BirdCode = b != null ? b.ColourRingCode : null,
             })
-            .Skip((page - 1) * pageSize)
+            .Skip(boundedSkip)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

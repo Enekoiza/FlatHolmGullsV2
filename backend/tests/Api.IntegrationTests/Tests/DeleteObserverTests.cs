@@ -51,6 +51,32 @@ public sealed class DeleteObserverTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_an_observer_also_removes_their_unsubscribe_preference_token()
+    {
+        const string email = "tokenholder@example.test";
+
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJDEL2", "DEL2", "Orange"));
+            await db.SaveChangesAsync();
+
+            db.EmailContacts.Add(new EmailContact { Address = email, Name = "Token Holder" });
+            db.RingSubscribers.Add(new RingSubscriber { MetalRing = "GJDEL2", Email = email, IsActive = true, CreatedTs = this.Factory.Clock.UtcNow });
+            db.EmailPreferenceTokens.Add(new EmailPreferenceToken { Email = email, Token = "some-token", CreatedTs = this.Factory.Clock.UtcNow });
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.DeleteAsync($"/admin/observers/{Uri.EscapeDataString(email)}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await dbContext.EmailPreferenceTokens.AnyAsync(t => t.Email == email)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Deleting_an_observer_that_does_not_exist_returns_404()
     {
         var client = await this.CreateAuthenticatedClientAsync();

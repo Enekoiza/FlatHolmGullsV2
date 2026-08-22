@@ -1,8 +1,10 @@
 namespace Application.Features.Admin.Export;
 
 using Application.Abstractions;
+using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Shared.Errors;
 using Shared.Formatting;
 
 public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQuery, ExportData>
@@ -11,6 +13,16 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
     [
         "IP", "Country", "City", "When", "Mobile", "Data submitted", "Photo submitted", "Email submitted",
     ];
+
+    // Visitor has no retention policy — every page view is recorded and never pruned, so unlike
+    // ExportBirdsQueryHandler (which is naturally bounded by however many birds and sightings the
+    // scheme has actually logged), this table's size only ever grows. A single unbounded export
+    // request materializing the whole thing risks a multi-hundred-MB in-memory list (and the
+    // XLSX writer needs it all in memory regardless — there's no streaming spreadsheet format).
+    // This is a blunt safety limit, not a product feature: it fails loudly and cheaply (a row
+    // count, before building any row content) rather than letting the process OOM on a request
+    // that was always going to fail once the table grew large enough.
+    private const int MaxExportRows = 200_000;
 
     private readonly IApplicationDbContext dbContext;
 
@@ -21,11 +33,31 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
 
     public async Task<ExportData> Handle(ExportVisitorsQuery request, CancellationToken cancellationToken)
     {
-        // Project only the columns the export needs instead of materializing full Visitor
-        // entities — on a table with no retention policy this avoids holding the whole row
-        // width (and EF's entity-tracking overhead) for a field set that ends up a third
-        // the size once reduced to these eight values.
-        var visitors = await this.dbContext.Visitors.AsNoTracking()
+        var baseQuery = this.dbContext.Visitors.AsNoTracking();
+        if (request.Since is { } since)
+        {
+            var cutoff = DateTime.SpecifyKind(since.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            baseQuery = baseQuery.Where(v => v.Ts >= cutoff);
+        }
+
+        var totalCount = await baseQuery.CountAsync(cancellationToken);
+        if (totalCount > MaxExportRows)
+        {
+            var suggestion = request.Since is null
+                ? " Pass a 'since' date to narrow the export, or export directly from the database instead."
+                : " Export directly from the database instead.";
+            throw new BadRequestException(
+                ErrorCodes.ExportTooLarge,
+                $"There are {totalCount:N0} visitor records — too many to export in one request " +
+                    $"(limit {MaxExportRows:N0}).{suggestion}");
+        }
+
+        // Streamed row-by-row (AsAsyncEnumerable, not ToListAsync) and converted to its final
+        // string[] shape as each row arrives, rather than materializing the whole projected
+        // result set as one intermediate list and only then transforming it — each source row
+        // becomes garbage-collectible immediately after conversion instead of every one of them
+        // staying alive for the full duration of a second pass over the entire table.
+        var query = baseQuery
             .OrderByDescending(v => v.Ts)
             .Select(v => new
             {
@@ -37,11 +69,12 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
                 v.IsDataSubmitted,
                 v.IsPhotoSubmitted,
                 v.IsEmailSubmitted,
-            })
-            .ToListAsync(cancellationToken);
+            });
 
-        var rows = visitors
-            .Select(v => (IReadOnlyList<string>)new[]
+        var rows = new List<IReadOnlyList<string>>(totalCount);
+        await foreach (var v in query.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            rows.Add(new[]
             {
                 v.Ip ?? string.Empty,
                 v.Country ?? string.Empty,
@@ -51,8 +84,8 @@ public sealed class ExportVisitorsQueryHandler : IRequestHandler<ExportVisitorsQ
                 YesNo(v.IsDataSubmitted),
                 YesNo(v.IsPhotoSubmitted),
                 YesNo(v.IsEmailSubmitted),
-            })
-            .ToList();
+            });
+        }
 
         return new(Headers, rows);
     }
