@@ -69,8 +69,9 @@ public sealed class BritishCultureTests
     [Fact]
     public void UkMidnightToUtc_on_the_fall_back_date_does_not_throw()
     {
-        // UK clocks repeat 01:00-01:59 on this date, but again the transition is at 01:00, not
-        // midnight — the previous day is still BST until then.
+        // UK clocks go back from 02:00 BST to 01:00 GMT on this date, repeating the 01:00-01:59
+        // hour — but that's well after midnight, which is still unambiguously BST (the previous
+        // day's clocks haven't gone back yet).
         BritishCulture.UkMidnightToUtc(new DateOnly(2026, 10, 25))
             .ShouldBe(new DateTime(2026, 10, 24, 23, 0, 0, DateTimeKind.Utc));
     }

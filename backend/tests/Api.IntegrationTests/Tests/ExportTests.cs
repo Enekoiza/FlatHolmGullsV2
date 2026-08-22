@@ -92,4 +92,34 @@ public sealed class ExportTests : IntegrationTestBase
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
         problem!["code"].ToString().ShouldBe("export_too_large");
     }
+
+    [Fact]
+    public async Task Export_within_the_csv_cap_but_over_the_lower_xlsx_cap_fails_only_as_xlsx()
+    {
+        // Pins MaxBirdsCsvRows/MaxBirdsXlsxRows to the right fields — nothing else would catch
+        // the two caps being swapped, since both are exercised by the same handler.
+        this.Factory.ExportOptions.MaxBirdsCsvRows = 4;
+        this.Factory.ExportOptions.MaxBirdsXlsxRows = 1;
+        var now = this.Factory.Clock.UtcNow;
+
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJCAP03", "F:CAP3", "Orange", ts: now.AddDays(-10)));
+            db.Birds.Add(SeedData.Bird("GJCAP04", "F:CAP4", "Orange", ts: now.AddDays(-10)));
+            await db.SaveChangesAsync();
+            db.Spotlogs.Add(SeedData.Sighting("GJCAP03", ts: now.AddDays(-5)));
+            db.Spotlogs.Add(SeedData.Sighting("GJCAP04", ts: now.AddDays(-5)));
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var since = now.AddDays(-30).ToString("yyyy-MM-dd");
+
+        var csvResponse = await client.GetAsync($"/admin/export?since={since}&format=csv");
+        csvResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var xlsxResponse = await client.GetAsync($"/admin/export?since={since}&format=xlsx");
+        xlsxResponse.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await xlsxResponse.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("export_too_large");
+    }
 }
