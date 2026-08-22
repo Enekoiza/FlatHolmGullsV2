@@ -24,6 +24,7 @@ public sealed class BirdBtoConfiguration : IEntityTypeConfiguration<BirdBto>
         builder.Property(b => b.GridRef).HasColumnName("GridRef").HasColumnType("varchar(20)");
         builder.Property(b => b.PlaceName).HasColumnName("PlaceName").HasColumnType("varchar(255)");
         builder.Property(b => b.Ts).HasColumnName("Ts").HasColumnType("datetime");
+        builder.Property(b => b.PublicId).HasColumnName("PublicId").HasColumnType("varchar(16)");
         builder.Property(b => b.AliveManualOverride).HasColumnName("AliveManualOverride").HasColumnType("tinyint(1)");
         builder.Property(b => b.AliveOverrideSetUtc).HasColumnName("AliveOverrideSetTs").HasColumnType("datetime(6)");
 
@@ -31,5 +32,7 @@ public sealed class BirdBtoConfiguration : IEntityTypeConfiguration<BirdBto>
         // filters on these columns. Without an index this was a full table scan of birdbto.
         builder.HasIndex(b => new { b.ColourRingCode, b.ColourRingColour, b.Ts })
             .HasDatabaseName("IX_BirdBto_ColourRingCode_Colour_Ts");
+
+        builder.HasIndex(b => b.PublicId).IsUnique().HasDatabaseName("UX_BirdBto_PublicId");
     }
 }

@@ -3,6 +3,21 @@ import type { Species, Status } from './types';
 /** Home colony coordinates. */
 export const FH = { lat: 51.3783, lon: -3.1206 };
 
+/**
+ * The colour ring shown to the public: "{colour} {code}" when the bird has a colour ring code,
+ * its PublicId otherwise — never the metal ring. A colour alone (no code) isn't a usable
+ * identifier on its own, so it doesn't count as "having a colour ring" here.
+ */
+export function displayRing(bird: {
+  colourRingColour: string | null;
+  colourRingCode: string | null;
+  publicId: string;
+}): string {
+  return bird.colourRingCode
+    ? [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ')
+    : bird.publicId;
+}
+
 /** Format an ISO date (yyyy-mm-dd) as dd/mm/yyyy. */
 export function fmtDate(iso: string): string {
   if (!iso) return '—';
@@ -164,21 +179,4 @@ export async function compressImage(file: File, maxDimension = 1600, quality = 0
   } catch {
     return file;
   }
-}
-
-/**
- * Masks a metal ring by hiding the 3 middle digits with `*` and showing the rest,
- * giving the user most of the code without exposing it fully.
- */
-export function maskMetalRing(ring: string): string {
-  const digitIndexes: number[] = [];
-  for (let i = 0; i < ring.length; i++) {
-    if (ring[i] >= '0' && ring[i] <= '9') digitIndexes.push(i);
-  }
-
-  const start = Math.floor((digitIndexes.length - 3) / 2);
-  const middle = digitIndexes.length <= 3 ? digitIndexes : digitIndexes.slice(start, start + 3);
-  const hide = new Set(middle);
-
-  return [...ring].map((ch, i) => (hide.has(i) ? '*' : ch)).join('');
 }

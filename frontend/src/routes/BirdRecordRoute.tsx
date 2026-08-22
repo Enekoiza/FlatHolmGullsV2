@@ -1,9 +1,31 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import * as api from '../services/api';
 import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { BirdRecordPage } from '../pages/BirdRecordPage';
+import { displayRing } from '../utils';
+
+const PUBLIC_ID_SHAPE = /^[0-9a-f]{16}$/i;
+
+// Colour ring codes are stored/matched prefix-insensitively (see backend ColourRingCode.Variants)
+// — "F:J64" and "J64" are the same code. Normalizing this way lets a URL segment be compared
+// directly against a resolved bird's stored ColourRingCode.
+function normalizeColourCode(code: string): string {
+  const trimmed = code.trim().toUpperCase();
+  return trimmed.startsWith('F:') ? trimmed.slice(2) : trimmed;
+}
+
+// True when `ring` is already a public-safe way to reach this bird — either its own PublicId, or
+// its own colour ring code. A colour-ring URL can still be ambiguous (the same code can be reused
+// by another bird — LookupBirdQueryHandler's colour-ring match can return more than one row, and
+// this component takes the first), but rewriting it can't make it any *less* ambiguous, only trade
+// a "prettier" URL for a wrong one — so it's left alone rather than "fixed". Anything else means
+// `ring` was the metal ring itself, which must always be rewritten.
+function isAlreadyPublicSafe(ring: string, bird: BirdRecordDto['bird']): boolean {
+  if (PUBLIC_ID_SHAPE.test(ring)) return true;
+  return bird.colourRingCode != null && normalizeColourCode(ring) === normalizeColourCode(bird.colourRingCode);
+}
 
 type LoadState =
   | { status: 'loading' }
@@ -13,40 +35,55 @@ type LoadState =
 interface BirdNavState {
   newSpotId?: number;
   selectedSpotId?: number;
-  // Set by TrackingPage's reused-colour-ring candidate picker — (colourRingCode, colour) alone
-  // can still match more than one bird (that's the scenario the picker exists to disambiguate),
-  // so this pins the exact one the visitor picked without putting its metal ring in the URL.
-  // Absent on a fresh/shared link, which falls back to "most recently ringed" below.
-  metalRing?: string;
 }
 
 export function BirdRecordRoute() {
   const { ring = '' } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const colour = searchParams.get('colour') ?? undefined;
   const [state, setState] = useState<LoadState>({ status: 'loading' });
-  const navMetalRing = (location.state as BirdNavState | null)?.metalRing;
 
   useEffect(() => {
     let active = true;
     setState({ status: 'loading' });
 
-    // The backend falls back to a colour-ring-code match when a metalRing lookup finds
-    // nothing, so the frontend no longer needs to guess which kind of ring this is. `colour`
-    // disambiguates a colour ring code reused across birds of different colours — without it,
-    // the lookup falls back to "most recently ringed", which isn't necessarily the intended bird.
+    // A colourless bird's page URL is its PublicId — 16 lowercase hex characters, a shape a
+    // real metal ring or colour ring code never takes — so that form is routed as publicId.
+    // Anything else falls back to metalRing (the backend also retries that as a colour-ring-code
+    // match when nothing matches the metal ring, so the frontend doesn't need to guess which kind
+    // of ring this is). `colour` disambiguates a colour ring code reused across birds of
+    // different colours — without it, the lookup falls back to "most recently ringed", which
+    // isn't necessarily the intended bird.
+    const isPublicId = PUBLIC_ID_SHAPE.test(ring);
     api
-      .lookupBird({ metalRing: ring, colourRingColour: colour })
+      .lookupBird(
+        isPublicId ? { publicId: ring.toLowerCase() } : { metalRing: ring, colourRingColour: colour },
+      )
       .then((response) => {
         if (!active) return;
-        const bird = (navMetalRing && response.birds.find((r) => r.bird.metalRing === navMetalRing))
-          ?? response.birds[0];
-        if (!bird) {
+        const record = response.birds[0];
+        if (!record) {
           setState({ status: 'error', message: 'No bird record found for this ring.' });
           return;
         }
-        setState({ status: 'ready', record: bird });
+        setState({ status: 'ready', record });
+
+        // Only a URL that actually held the metal ring gets rewritten — never a URL that's
+        // already public-safe (its own PublicId, or its own colour ring code, both unique to
+        // this exact bird). Rewriting a colour-ring URL to a "prettier" canonical form would
+        // have to pick between the colour-ring form and PublicId ourselves, and picking colour
+        // ring is wrong whenever that code is reused by another bird — this lookup already
+        // proved this one request's (code, colour) pair resolved uniquely, but a *different*,
+        // less specific URL built from the same code might not. PublicId is always unique, so
+        // it's the only safe rewrite target for an actual metal-ring link.
+        if (!isAlreadyPublicSafe(ring, record.bird)) {
+          const safePath = `/bird/${encodeURIComponent(record.bird.publicId)}`;
+          if (`${location.pathname}${location.search}` !== safePath) {
+            navigate(safePath, { replace: true, state: location.state });
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -59,7 +96,8 @@ export function BirdRecordRoute() {
     return () => {
       active = false;
     };
-  }, [ring, colour, navMetalRing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ring, colour]);
 
   const canonicalPath = colour
     ? `/bird/${encodeURIComponent(ring)}?colour=${encodeURIComponent(colour)}`
@@ -85,14 +123,20 @@ export function BirdRecordRoute() {
 
   const navState = (location.state as BirdNavState | null) ?? null;
   const { bird } = state.record;
-  const displayRing = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing;
+  const ringText = displayRing(bird);
 
   return (
     <>
       <PageMeta
-        title={`${displayRing} · ${bird.species ?? 'Gull'} sighting history`}
-        description={`Ringing and sighting history for ${displayRing}, a ${bird.species ?? 'gull'} ringed on Flat Holm Island in the Bristol Channel.`}
-        path={canonicalPath}
+        title={`${ringText} · ${bird.species ?? 'Gull'} sighting history`}
+        description={`Ringing and sighting history for ${ringText}, a ${bird.species ?? 'gull'} ringed on Flat Holm Island in the Bristol Channel.`}
+        // Always the PublicId form, regardless of which safe URL the visitor is actually on
+        // (the address bar is deliberately never rewritten away from an already-safe colour-ring
+        // URL — see isAlreadyPublicSafe above). A colour ring code can be reused across birds, so
+        // it isn't a stable canonical target; PublicId is unique by construction and is the one
+        // form every path to this bird should agree is *the* canonical URL, so a crawler doesn't
+        // index the same page under several different, non-equivalent addresses.
+        path={`/bird/${encodeURIComponent(bird.publicId)}`}
       />
       <BirdRecordPage
         record={state.record}

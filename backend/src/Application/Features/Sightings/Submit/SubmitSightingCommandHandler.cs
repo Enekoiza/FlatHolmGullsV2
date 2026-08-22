@@ -236,7 +236,7 @@ public sealed class SubmitSightingCommandHandler
             await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
         }
 
-        return new(savedSpotlog.SpotId, metalRing, storedPhotoNames);
+        return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
     }
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
@@ -359,15 +359,9 @@ public sealed class SubmitSightingCommandHandler
 
         // Unlike DisplayRing(bird) (used for the admin-only notification below, and safe there),
         // this is sent to public subscribers — a bird with no colour ring must never have its
-        // full metal ring appear in that email, in the subject line or the body. Matches
-        // DisplayRing's own fallback condition (both parts blank, not just one null) — this
-        // branch is unreachable today (ResolveBirdAsync's own query requires a non-blank
-        // ColourRingCode and ColourRingColour to find this bird at all), but it exists as
-        // insurance against that invariant ever changing, so it needs to actually cover the same
-        // condition DisplayRing falls back on, not a narrower one.
-        var ring = string.IsNullOrWhiteSpace(bird.ColourRingCode) || string.IsNullOrWhiteSpace(bird.ColourRingColour)
-            ? ColourRingCode.MaskMetalRing(bird.MetalRing)
-            : DisplayRing(bird);
+        // full metal ring appear in that email, in the subject line or the body. DisplayRingPublic
+        // falls back to the bird's PublicId, never a masked-but-still-mostly-visible metal ring.
+        var ring = DisplayRingPublic(bird);
         var subject = $"New sighting logged for gull {ring}";
 
         foreach (var email in recipients)
@@ -554,28 +548,37 @@ public sealed class SubmitSightingCommandHandler
             "This gull was marked as dead and cannot be reported as alive.");
     }
 
-    /// <summary>The colour ring if the bird has one, otherwise the metal ring.</summary>
+    /// <summary>
+    /// The colour ring if the bird has one, otherwise the metal ring. Only for admin-facing
+    /// surfaces (the admin notification email/table) — admins may see the metal ring in full.
+    /// </summary>
     private static string DisplayRing(BirdBto bird) =>
         ColourRingCode.DisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.MetalRing);
 
     /// <summary>
-    /// Builds a link to the bird's public record page. Uses the colour ring code (with the
-    /// colour as a disambiguating query param, matching how the frontend resolves a reused
-    /// colour ring — see LookupBirdQueryHandler) rather than DisplayRing's combined
-    /// "colour code" label, which isn't a valid search value on its own. Falls back to the
-    /// metal ring when the bird has no colour ring code.
+    /// The colour ring if the bird has one, otherwise its PublicId — never the metal ring. For
+    /// the subscriber-notification email, sent to members of the public.
+    /// </summary>
+    private static string DisplayRingPublic(BirdBto bird) =>
+        ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId);
+
+    /// <summary>
+    /// Builds a link to the bird's public record page. Uses the colour ring code with the colour
+    /// as a disambiguating query param, matching how the frontend resolves a reused colour ring
+    /// (see LookupBirdQueryHandler) — rather than DisplayRing's combined "colour code" label,
+    /// which isn't a valid search value on its own. Falls back to the bird's PublicId — never the
+    /// metal ring — when it has no colour ring code, OR no recorded colour: a code with no colour
+    /// isn't searchable by colour ring at all (FindByColourRingAsync excludes it), so a link built
+    /// from the code alone would 404.
     /// </summary>
     private static string BuildBirdLink(BirdBto bird, string trimmedPublicUrl)
     {
-        if (string.IsNullOrWhiteSpace(bird.ColourRingCode))
+        if (string.IsNullOrWhiteSpace(bird.ColourRingCode) || string.IsNullOrWhiteSpace(bird.ColourRingColour))
         {
-            return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.MetalRing)}";
+            return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.PublicId)}";
         }
 
-        var link = $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.ColourRingCode)}";
-        return string.IsNullOrWhiteSpace(bird.ColourRingColour)
-            ? link
-            : $"{link}?colour={Uri.EscapeDataString(bird.ColourRingColour)}";
+        return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.ColourRingCode)}?colour={Uri.EscapeDataString(bird.ColourRingColour)}";
     }
 
     private static void VerifySpecies(BirdBto bird, GullSpecies selected)

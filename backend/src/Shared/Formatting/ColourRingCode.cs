@@ -37,36 +37,14 @@ public static class ColourRingCode
     }
 
     /// <summary>
-    /// Masks a metal ring by hiding its 3 middle digits with '*', mirroring the frontend's own
-    /// maskMetalRing (frontend/src/utils.ts) — kept in sync with it by algorithm, not by sharing
-    /// code across the two runtimes. For any public-facing content that only has a metal ring to
-    /// fall back on (no colour ring recorded) and must never show it in full — e.g. a subscriber
-    /// notification email, as opposed to admin-only content, which can show it unmasked.
+    /// The colour ring shown to the public: "{colour} {code}" when the bird has a colour ring
+    /// code, falling back to <paramref name="publicId"/> otherwise — never the metal ring, not
+    /// even masked (a masked metal ring still reveals most of it, which isn't good enough here).
+    /// Unlike <see cref="DisplayRing"/>, a colour alone (no code) also falls back: it isn't a
+    /// usable, distinguishing identifier on its own, and every bird has a PublicId to use instead.
     /// </summary>
-    public static string MaskMetalRing(string ring)
-    {
-        var digitIndexes = new List<int>();
-        for (var i = 0; i < ring.Length; i++)
-        {
-            if (ring[i] is >= '0' and <= '9')
-            {
-                digitIndexes.Add(i);
-            }
-        }
-
-        var start = (digitIndexes.Count - 3) / 2;
-        var middle = digitIndexes.Count <= 3 ? digitIndexes : digitIndexes.GetRange(Math.Max(start, 0), 3);
-        var hide = new HashSet<int>(middle);
-
-        var chars = ring.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
-        {
-            if (hide.Contains(i))
-            {
-                chars[i] = '*';
-            }
-        }
-
-        return new string(chars);
-    }
+    public static string PublicDisplayRing(string? colourRingColour, string? colourRingCode, string publicId) =>
+        string.IsNullOrWhiteSpace(colourRingCode)
+            ? publicId
+            : DisplayRing(colourRingColour, colourRingCode, publicId);
 }

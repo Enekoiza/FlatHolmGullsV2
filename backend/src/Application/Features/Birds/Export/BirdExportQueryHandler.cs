@@ -19,11 +19,11 @@ public sealed class BirdExportQueryHandler : IRequestHandler<BirdExportQuery, Bi
     public async Task<BirdExportModel> Handle(BirdExportQuery request, CancellationToken cancellationToken)
     {
         var bird = await this.dbContext.Birds.AsNoTracking()
-            .FirstOrDefaultAsync(b => b.MetalRing == request.MetalRing, cancellationToken)
+            .FirstOrDefaultAsync(b => b.PublicId == request.PublicId, cancellationToken)
             ?? throw new NotFoundException(ErrorCodes.BirdNotFound, "We couldn't find a bird matching that search.");
 
         var sightings = await this.dbContext.Spotlogs.AsNoTracking()
-            .Where(s => s.MetalRing == request.MetalRing)
+            .Where(s => s.MetalRing == bird.MetalRing)
             .OrderBy(s => s.Ts)
             .Select(s => new BirdExportSighting(
                 s.Ts.ToBritishDate(),
@@ -35,7 +35,7 @@ public sealed class BirdExportQueryHandler : IRequestHandler<BirdExportQuery, Bi
             .ToListAsync(cancellationToken);
 
         return new BirdExportModel(
-            bird.MetalRing,
+            ColourRingCode.PublicDisplayRing(bird.ColourRingColour, bird.ColourRingCode, bird.PublicId),
             bird.Specie,
             bird.Sex,
             bird.Ts?.ToBritishDate(),

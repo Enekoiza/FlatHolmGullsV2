@@ -13,30 +13,29 @@ public static class BirdEndpoints
         var group = app.MapGroup("/birds").WithTags("Birds");
 
         group.MapGet("/lookup", async (
-                string? metalRing, string? colourRingCode, string? colourRingColour, ISender sender, CancellationToken ct) =>
+                string? metalRing, string? colourRingCode, string? colourRingColour, string? publicId, ISender sender, CancellationToken ct) =>
             {
-                var response = await sender.Send(new LookupBirdQuery(metalRing, colourRingCode, colourRingColour), ct);
+                var response = await sender.Send(new LookupBirdQuery(metalRing, colourRingCode, colourRingColour, publicId), ct);
                 return Results.Ok(response);
             })
             .AllowAnonymous()
             .RequireRateLimiting(RateLimiting.LookupPolicy)
             .WithName("LookupBird")
-            .WithSummary("Look up a bird by metal ring or colour ring code, with sighting history and photos.")
+            .WithSummary("Look up a bird by its public id, colour ring code, or (legacy links only) metal ring.")
             .Produces<BirdLookupResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        group.MapGet("/{metalRing}/document", async (
-                string metalRing,
+        group.MapGet("/{publicId}/document", async (
+                string publicId,
                 string? format,
                 ISender sender,
                 ISpreadsheetWriter writer,
                 IBirdPdfGenerator pdf,
                 CancellationToken ct) =>
             {
-                var model = await sender.Send(new BirdExportQuery(metalRing), ct);
-                var code = (model.ColourRingCode ?? model.MetalRing).Replace(":", string.Empty);
-                var fileBase = $"{code}-Data";
+                var model = await sender.Send(new BirdExportQuery(publicId), ct);
+                var fileBase = $"{model.DisplayRing.Replace(":", string.Empty)}-Data";
 
                 if (string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase))
                 {

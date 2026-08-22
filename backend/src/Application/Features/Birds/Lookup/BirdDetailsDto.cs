@@ -1,7 +1,7 @@
 namespace Application.Features.Birds.Lookup;
 
 public sealed record BirdDetailsDto(
-    string MetalRing,
+    string PublicId,
     string? Species,
     string? Sex,
     bool Alive,

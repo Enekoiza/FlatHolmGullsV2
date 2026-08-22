@@ -35,7 +35,10 @@ export function RecordRoute({ colours }: { colours: string[] }) {
       photos,
     });
 
-    navigate(`/bird/${encodeURIComponent(result.metalRing)}`, {
+    // Routed by PublicId — unique to this exact bird — rather than colour ring code, which a
+    // reused ring could share with another bird. BirdRecordRoute stays on this URL (it never
+    // rewrites an already-safe one), so this is also the sighting's final address.
+    navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
       state: { newSpotId: result.spotId },
     });
   };

@@ -30,7 +30,7 @@ public sealed class BirdPdfGenerator : IBirdPdfGenerator
                 {
                     col.Spacing(24);
 
-                    col.Item().Text($"Data of {model.MetalRing}")
+                    col.Item().Text($"Data of {model.DisplayRing}")
                         .FontSize(26).Bold().FontColor("#6366f1");
 
                     col.Item().Table(table =>
@@ -48,14 +48,14 @@ public sealed class BirdPdfGenerator : IBirdPdfGenerator
                         {
                             HeaderCell(h.Cell(), "Ringed Date");
                             HeaderCell(h.Cell(), "Specie");
-                            HeaderCell(h.Cell(), "Metal Ring");
+                            HeaderCell(h.Cell(), "Ring");
                             HeaderCell(h.Cell(), "Colour Ring");
                             HeaderCell(h.Cell(), "Ringed as");
                         });
 
                         DataCell(table.Cell(), model.RingedDateDisplay);
                         DataCell(table.Cell(), model.Specie);
-                        DataCell(table.Cell(), model.MetalRing);
+                        DataCell(table.Cell(), model.DisplayRing);
                         table.Cell().PaddingVertical(6).AlignCenter().AlignMiddle()
                             .Element(e => e.Background(badgeBg).PaddingVertical(4).PaddingHorizontal(10))
                             .Text(model.ColourRingCode ?? "—").FontColor(badgeText).SemiBold();

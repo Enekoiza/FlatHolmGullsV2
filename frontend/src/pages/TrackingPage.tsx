@@ -2,13 +2,33 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
-import type { BirdDetailsDto, BirdRecordDto } from '../services/api';
+import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RingCodeHint } from '../components/RingCodeHint';
 import { ringColourHex } from '../data/ringColours';
-import { maskMetalRing } from '../utils';
+import { displayRing } from '../utils';
 
 type Mode = 'colour' | 'metal';
+
+// The bird's own PublicId/colour-ring code — never the metal ring the visitor may have typed in
+// 'metal' mode — so a shared/bookmarked link never carries it, regardless of which search mode
+// found the bird. A colour ring code with no recorded colour isn't searchable by colour ring at
+// all (LookupBirdQueryHandler's FindByColourRingAsync excludes it — see BirdLookupTests' "code
+// with no colour" case), so that combination falls back to PublicId too, or the link 404s.
+function birdPath({ bird }: BirdRecordDto): string {
+  if (bird.colourRingCode && bird.colourRingColour) {
+    return `/bird/${encodeURIComponent(bird.colourRingCode)}?colour=${encodeURIComponent(bird.colourRingColour)}`;
+  }
+  return `/bird/${encodeURIComponent(bird.publicId)}`;
+}
+
+// A colour ring code is reused by seeding a new bird once the earlier one is retired/dead, so
+// the candidates behind CandidatePicker can share BOTH the same code and the same colour —
+// birdPath() alone can't disambiguate them. PublicId is unique per bird, so it's the only safe
+// way to route a specific picked candidate to the exact record the visitor selected.
+function candidatePath({ bird }: BirdRecordDto): string {
+  return `/bird/${encodeURIComponent(bird.publicId)}`;
+}
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -61,7 +81,7 @@ export function TrackingPage() {
       }
       // Route to the shareable, deep-linkable record page. /bird/:ring loads the
       // bird from the URL alone, so the link can be copied and sent to anyone.
-      navigate(`/bird/${encodeURIComponent(code)}`);
+      navigate(birdPath(response.birds[0]));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed. Please try again.');
     } finally {
@@ -144,37 +164,7 @@ export function TrackingPage() {
         {error && <div className={ERROR}>{error}</div>}
       </form>
 
-      {candidates && (
-        <CandidatePicker
-          candidates={candidates}
-          onPick={(bird) => {
-            // Every candidate reaching this picker has a colour ring code (LookupBirdQueryHandler
-            // only ever returns multiple candidates from its colour-ring match branch — even a
-            // metal-ring-mode search that finds nothing retries as a colour-ring search, since a
-            // bare colour code looks just like a metal ring). Routing on that instead of the
-            // metal ring, matching the backend's own bird-link convention (see
-            // SubmitSightingCommandHandler.BuildBirdLink), keeps the full metal ring out of the
-            // URL bar/browser history/shareable link for a bird the visitor only searched for by
-            // colour.
-            //
-            // But (code, colour) alone doesn't uniquely resolve back to THIS bird: it's exactly
-            // what LookupBirdQueryHandler matches on, and it can legitimately return more than
-            // one row (that's the reused-colour-ring scenario this picker exists to disambiguate
-            // in the first place — BirdRecordRoute's own re-resolution would otherwise silently
-            // fall back to "most recently ringed", which may not be the one just picked). The
-            // metal ring is passed via router state — never the URL — so a fresh, un-ambiguous
-            // load of the exact same link (no state) still degrades to that same "most recent"
-            // fallback rather than erroring, while a same-session click lands on the right bird.
-            const path = bird.colourRingCode
-              ? `/bird/${encodeURIComponent(bird.colourRingCode)}`
-              : `/bird/${encodeURIComponent(bird.metalRing)}`;
-            const query = bird.colourRingCode && bird.colourRingColour
-              ? `?colour=${encodeURIComponent(bird.colourRingColour)}`
-              : '';
-            navigate(`${path}${query}`, { state: { metalRing: bird.metalRing } });
-          }}
-        />
-      )}
+      {candidates && <CandidatePicker candidates={candidates} onPick={(record) => navigate(candidatePath(record))} />}
     </div>
   );
 }
@@ -184,7 +174,7 @@ function CandidatePicker({
   onPick,
 }: {
   candidates: BirdRecordDto[];
-  onPick: (bird: BirdDetailsDto) => void;
+  onPick: (record: BirdRecordDto) => void;
 }) {
   return (
     <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]">
@@ -195,34 +185,34 @@ function CandidatePicker({
         This colour ring code has been used for more than one bird. Pick the one you mean.
       </p>
       <div className="flex flex-col gap-2.5">
-        {candidates.map(({ bird }) => (
-          <button
-            key={bird.metalRing}
-            type="button"
-            onClick={() => onPick(bird)}
-            className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
-          >
-            <span
-              className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
-              style={{ background: ringColourHex(bird.colourRingColour ?? '') }}
-            />
-            <span className="font-mono text-[13.5px] font-medium text-ink">
-              {[bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing}
-            </span>
-            <span
-              className={`rounded-[20px] px-2 py-[2px] text-[10.5px] font-bold uppercase tracking-[0.04em] ${
-                bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
-              }`}
+        {candidates.map((candidate) => {
+          const { bird } = candidate;
+          return (
+            <button
+              key={bird.publicId}
+              type="button"
+              onClick={() => onPick(candidate)}
+              className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
             >
-              {bird.alive ? 'Alive' : 'Dead'}
-            </span>
-            <span className="text-[13px] text-slate">{bird.species ?? 'Unknown species'}</span>
-            <span className="ml-auto flex items-center gap-3 text-[12px] text-sand">
-              <span className="font-mono">{maskMetalRing(bird.metalRing)}</span>
-              <span>Ringed {bird.ringedDateDisplay ?? '—'}</span>
-            </span>
-          </button>
-        ))}
+              <span
+                className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
+                style={{ background: ringColourHex(bird.colourRingColour ?? '') }}
+              />
+              <span className="font-mono text-[13.5px] font-medium text-ink">{displayRing(bird)}</span>
+              <span
+                className={`rounded-[20px] px-2 py-[2px] text-[10.5px] font-bold uppercase tracking-[0.04em] ${
+                  bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
+                }`}
+              >
+                {bird.alive ? 'Alive' : 'Dead'}
+              </span>
+              <span className="text-[13px] text-slate">{bird.species ?? 'Unknown species'}</span>
+              <span className="ml-auto flex items-center gap-3 text-[12px] text-sand">
+                <span>Ringed {bird.ringedDateDisplay ?? '—'}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ public static class BirdExcelLayout
 {
     public static readonly IReadOnlyList<string> Headers =
     [
-        "Record_Type", "Metal_Ring", "Specie", "Sex", "Date", "Location",
+        "Record_Type", "Ring", "Specie", "Sex", "Date", "Location",
         "Latitude", "Longitude", "Age", "Status", "Colour_Ring", "Colour_Ring_Position",
     ];
 
@@ -17,7 +17,7 @@ public static class BirdExcelLayout
             new[]
             {
                 "N",
-                model.MetalRing,
+                model.DisplayRing,
                 Text(model.Specie),
                 Text(model.Sex),
                 Text(model.RingedDateDisplay),
@@ -36,7 +36,7 @@ public static class BirdExcelLayout
             rows.Add(new[]
             {
                 "S",
-                model.MetalRing,
+                model.DisplayRing,
                 Text(model.Specie),
                 Text(model.Sex),
                 Text(s.DateDisplay),
