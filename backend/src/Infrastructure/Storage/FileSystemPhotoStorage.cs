@@ -18,10 +18,28 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     private const int ThumbnailJpegQuality = 78;
     private const string ThumbnailDirectoryName = "thumbs";
 
+    // Bumping either constant changes what a cached file on disk actually represents, so both
+    // are baked into the marker suffix and the ETag (see PhotoEndpoints) — old thumbnails/markers
+    // simply miss the new name and get regenerated rather than being served (or cached) as if
+    // they matched the new settings.
+    private const string ThumbnailVersionTag = "v1-500-78";
+
     // A source photo that fails to decode as an image writes this zero-byte marker next to
     // where its thumbnail would have gone, so the (public, anonymous) thumbnail endpoint doesn't
-    // re-attempt a full decode of the same undecodable file on every subsequent request.
+    // re-attempt a full decode of the same undecodable file on every subsequent request. Only
+    // written for a definitively-undecodable file (ImageFormatException) — never for a transient
+    // resource failure (see the catch clauses in TryGenerateThumbnailAsync), which should be
+    // retried rather than permanently written off.
     private const string NegativeMarkerSuffix = ".nothumb";
+
+    // Comfortably above real phone camera output (including 48-108MP modes — an iPhone 16 Pro's
+    // 48MP shot is already 2% under a 50M budget) while still bounding worst-case decode memory
+    // (Rgba32 = 4 bytes/px, so this caps a single decode around 400MB) — checked against
+    // MaxFileSizeBytes-capped, magic-byte-validated files already, so this exists purely to
+    // reject a small file that decompresses into a huge pixel buffer (e.g. a 1MB PNG that decodes
+    // to 25000x25000) before any decode is attempted, backstopped by the process-wide
+    // MemoryAllocator limit configured in DependencyInjection.
+    private const long MaxDecodablePixels = 100_000_000;
 
     // Thumbnail generation runs behind this endpoint via an anonymous route, and photo file
     // names are publicly discoverable through existing /photos/ links — a burst of concurrent
@@ -32,6 +50,12 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     // photos this process will decode at once.
     private static readonly ConcurrentDictionary<string, Lazy<Task<bool>>> ThumbnailGenerations = new();
     private static readonly SemaphoreSlim ThumbnailGenerationGate = new(Math.Max(1, Environment.ProcessorCount));
+
+    // This type is registered AddScoped (one instance per request), so its constructor runs far
+    // more often than "process startup" — this flag keeps the temp-file sweep to once per process
+    // regardless, rather than an extra directory enumeration on every single request.
+    private static int staleTempFilesSwept;
+
 
     private static readonly Dictionary<string, string> ContentTypeByExtension = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -65,6 +89,10 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         Directory.CreateDirectory(this.rootPath);
         this.thumbnailPath = Path.Combine(this.rootPath, ThumbnailDirectoryName);
         Directory.CreateDirectory(this.thumbnailPath);
+
+        // A process killed mid-encode (deploy, OOM) leaves its .tmp behind forever otherwise —
+        // nothing else ever revisits a thumbnail once it's been generated once.
+        this.CleanUpStaleTempFiles();
     }
 
     public async Task<string> SaveAsync(PhotoContent photo, CancellationToken cancellationToken)
@@ -75,6 +103,30 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
 
         await File.WriteAllBytesAsync(fullPath, photo.Content, cancellationToken);
         this.logger.LogInformation("Stored sighting photo {FileName}", fileName);
+
+        // Best-effort and never allowed to fail the upload: a photo that doesn't get a warm
+        // thumbnail here just falls back to the on-demand path (OpenThumbnailAsync) the first
+        // time it's requested, exactly like every photo saved before this existed. Routed through
+        // the same gate as every other generation — this decode is just as expensive as an
+        // on-demand one, and skipping the gate here would let concurrent anonymous submissions
+        // (POST /sightings, up to 5 photos each) decode unboundedly many images at once, which is
+        // exactly the memory pressure the gate exists to prevent.
+        try
+        {
+            var thumbFullPath = this.ThumbnailFullPath(fileName);
+            var negativeMarkerPath = thumbFullPath + NegativeMarkerSuffix;
+            await this.RunGatedAsync(
+                async () =>
+                {
+                    await using var source = new MemoryStream(photo.Content, writable: false);
+                    return await this.TryGenerateThumbnailFromStreamAsync(source, fileName, thumbFullPath, negativeMarkerPath);
+                },
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            this.logger.LogWarning(ex, "Failed to pre-generate a thumbnail for {FileName}; it will be generated on first request", fileName);
+        }
 
         return fileName;
     }
@@ -110,21 +162,32 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
 
         if (!File.Exists(thumbFullPath) && !File.Exists(negativeMarkerPath))
         {
+            // Checked before touching the dedup dictionary or the generation semaphore — a flood
+            // of requests for names that were never uploaded (or already deleted) would otherwise
+            // still queue up behind ThumbnailGenerationGate before discovering there's nothing to
+            // decode, starving requests for photos that actually exist.
+            if (!File.Exists(Path.Combine(this.rootPath, safeName)))
+            {
+                return null;
+            }
+
             // The generation itself deliberately ignores the caller's cancellationToken (see
             // GenerateThumbnailGatedAsync) — once multiple callers are waiting on the same Lazy,
-            // one caller's disconnect must not abort the shared work the others still need.
+            // one caller's disconnect must not abort the shared work the others still need. Using
+            // WaitAsync(cancellationToken) here only stops *this* caller from waiting any longer;
+            // it doesn't touch the shared Task, which keeps running for whoever else is awaiting it.
             var generation = ThumbnailGenerations.GetOrAdd(
                 thumbFullPath,
                 _ => new Lazy<Task<bool>>(() => this.GenerateThumbnailGatedAsync(safeName, thumbFullPath, negativeMarkerPath)));
             try
             {
-                await generation.Value;
+                await generation.Value.WaitAsync(cancellationToken);
             }
             finally
             {
                 // Only ever removes the entry this call added/observed — a Lazy<T> that's
                 // already running or completed is unaffected by another caller's removal.
-                ThumbnailGenerations.TryRemove(thumbFullPath, out _);
+                ThumbnailGenerations.TryRemove(new KeyValuePair<string, Lazy<Task<bool>>>(thumbFullPath, generation));
             }
         }
 
@@ -147,7 +210,15 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return null;
+            // No thumbnail and no negative marker on disk. If a generation just ran, this means
+            // it failed *transiently* (see the EndOfStreamException/InvalidMemoryOperationException
+            // catch below, which deliberately writes no marker so a later request can retry) —
+            // that photo is not broken, just momentarily un-thumbnailable, so the original is the
+            // right thing to serve rather than a 404 the photo itself doesn't warrant. The other
+            // way to reach this catch — the photo was deleted in the instant between the checks
+            // above and this open — is handled the same way: OpenAsync applies its own 404 if the
+            // original is gone too.
+            return await this.OpenAsync(safeName, cancellationToken);
         }
     }
 
@@ -163,14 +234,24 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     }
 
     private string ThumbnailFullPath(string safeName) =>
-        Path.Combine(this.thumbnailPath, Path.GetFileNameWithoutExtension(safeName) + ".jpg");
+        Path.Combine(this.thumbnailPath, $"{Path.GetFileNameWithoutExtension(safeName)}.{ThumbnailVersionTag}.jpg");
 
-    private async Task<bool> GenerateThumbnailGatedAsync(string safeName, string destinationPath, string negativeMarkerPath)
+    private Task<bool> GenerateThumbnailGatedAsync(string safeName, string destinationPath, string negativeMarkerPath) =>
+        // CancellationToken.None: shared work behind the dedup dictionary — no single waiter's
+        // disconnect should stop this from acquiring the gate on everyone's behalf.
+        this.RunGatedAsync(() => this.TryGenerateThumbnailAsync(safeName, destinationPath, negativeMarkerPath), CancellationToken.None);
+
+    /// <summary>
+    /// Bounds how many *different* photos this process decodes at once, regardless of which of
+    /// the two call sites (the on-demand dictionary-deduped path, or <see cref="SaveAsync"/>'s
+    /// eager one-shot generation) is asking.
+    /// </summary>
+    private async Task<bool> RunGatedAsync(Func<Task<bool>> generate, CancellationToken cancellationToken)
     {
-        await ThumbnailGenerationGate.WaitAsync();
+        await ThumbnailGenerationGate.WaitAsync(cancellationToken);
         try
         {
-            return await this.TryGenerateThumbnailAsync(safeName, destinationPath, negativeMarkerPath);
+            return await generate();
         }
         finally
         {
@@ -189,13 +270,50 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
             return false;
         }
 
+        await using (original.Content)
+        {
+            return await this.TryGenerateThumbnailFromStreamAsync(original.Content, safeName, destinationPath, negativeMarkerPath);
+        }
+    }
+
+    /// <summary>
+    /// Shared by the on-demand path (decoding the just-opened original) and <see cref="SaveAsync"/>
+    /// (decoding the bytes already in memory, so a freshly-uploaded photo doesn't wait for its
+    /// first grid request to get a cached thumbnail). Never throws for a bad/oversized/undecodable
+    /// image — those are all reported via the return value and, where applicable, the negative
+    /// marker.
+    /// </summary>
+    private async Task<bool> TryGenerateThumbnailFromStreamAsync(
+        Stream source, string safeName, string destinationPath, string negativeMarkerPath)
+    {
         var tempPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            await using (original.Content)
+            // A cheap header-only read before committing to a full decode — rejects a small file
+            // that decompresses into a huge pixel buffer (e.g. a 1MB PNG claiming 25000x25000)
+            // without ever allocating that buffer. Anything that fails to even identify is exactly
+            // as undecodable as a full decode failing, so it's treated the same way below.
+            var info = await Image.IdentifyAsync(source, CancellationToken.None);
+            if ((long)info.Width * info.Height > MaxDecodablePixels)
             {
-                using var image = await Image.LoadAsync<Rgba32>(original.Content, CancellationToken.None);
+                // A photo's dimensions don't change, so this is exactly as permanent a property
+                // of the file as an undecodable format — marked the same way, so a legitimately
+                // huge (if unlikely) upload still falls back to serving its original on every
+                // subsequent request instead of 404ing forever.
+                this.logger.LogWarning(
+                    "Refusing to generate a thumbnail for {FileName}: {Width}x{Height} exceeds the decodable pixel budget",
+                    safeName, info.Width, info.Height);
+                await this.WriteNegativeMarkerAsync(safeName, negativeMarkerPath);
+                return false;
+            }
 
+            if (source.CanSeek)
+            {
+                source.Position = 0;
+            }
+
+            using (var image = await Image.LoadAsync<Rgba32>(source, CancellationToken.None))
+            {
                 image.Mutate(x => x
                     .AutoOrient() // Must run before Resize — phone photos routinely carry an EXIF
                                   // orientation tag ImageSharp does not apply automatically on decode.
@@ -210,6 +328,17 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
                 await image.SaveAsync(tempPath, new JpegEncoder { Quality = ThumbnailJpegQuality }, CancellationToken.None);
             }
 
+            // A fast-path bail-out for the common case — the real guarantee is the re-check right
+            // after the Move below, which is the only thing that can't be raced: DeleteAsync
+            // removes the original *before* the thumbnail/marker (see DeleteAsync), so a delete
+            // landing in the gap between this check and the Move would otherwise still resurrect
+            // a public, anonymously-served, "immutable" thumbnail for a photo that no longer
+            // exists, with nothing left to ever clean it up.
+            if (!File.Exists(Path.Combine(this.rootPath, safeName)))
+            {
+                return false;
+            }
+
             try
             {
                 File.Move(tempPath, destinationPath, overwrite: true);
@@ -222,17 +351,82 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
                 // thumbnail regardless of which generation's Move actually won.
             }
 
+            // The authoritative check: if the original vanished at any point during the
+            // decode/encode/move above — including the instant after the fast-path check just
+            // above — this thumbnail must not survive it either.
+            if (!File.Exists(Path.Combine(this.rootPath, safeName)))
+            {
+                this.TryDelete(destinationPath, "thumbnail for a photo deleted mid-generation");
+                return false;
+            }
+
             return true;
         }
-        catch (Exception ex) when (ex is ImageFormatException or EndOfStreamException or InvalidMemoryOperationException)
+        catch (ImageFormatException ex)
         {
+            // Definitively not a decodable image — this file will never succeed no matter how
+            // many times it's retried, so (and only so) it's worth permanently marking.
             this.logger.LogWarning(ex, "Could not decode {FileName} as an image; serving the original instead", safeName);
-            await File.Create(negativeMarkerPath).DisposeAsync();
+            await this.WriteNegativeMarkerAsync(safeName, negativeMarkerPath);
+            return false;
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or InvalidMemoryOperationException)
+        {
+            // Transient/resource conditions (a truncated read, the allocator refusing a large-but-
+            // legitimate allocation under load) rather than a property of the file itself — no
+            // marker, so a later request (with more headroom, or after the underlying cause is
+            // fixed) gets to try again instead of being written off forever.
+            this.logger.LogWarning(ex, "Could not generate a thumbnail for {FileName}; will retry on a later request", safeName);
             return false;
         }
         finally
         {
             this.TryDelete(tempPath, "temp thumbnail");
+        }
+    }
+
+    /// <summary>
+    /// Writes the marker, then re-checks the original for the same reason the success path
+    /// re-checks it after its own <c>File.Move</c> — a concurrent delete could otherwise leave an
+    /// orphaned marker for a photo that no longer exists, unreachable by <see cref="DeleteAsync"/>
+    /// (which already ran) and never revisited by anything else.
+    /// </summary>
+    private async Task WriteNegativeMarkerAsync(string safeName, string negativeMarkerPath)
+    {
+        await File.Create(negativeMarkerPath).DisposeAsync();
+        if (!File.Exists(Path.Combine(this.rootPath, safeName)))
+        {
+            this.TryDelete(negativeMarkerPath, "thumbnail negative marker for a photo deleted mid-generation");
+        }
+    }
+
+    private void CleanUpStaleTempFiles()
+    {
+        if (Interlocked.Exchange(ref staleTempFilesSwept, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            // Age-gated rather than sweeping every .tmp unconditionally: this runs on whichever
+            // request happens to construct the first scoped instance, which can race a completely
+            // unrelated generation that's mid-flight at that exact moment — an unconditional sweep
+            // could delete that generation's temp file out from under it. A .tmp file is only ever
+            // a few seconds old in normal operation; one old enough to matter here can only be a
+            // leftover from a process killed mid-encode, never a live one.
+            var cutoff = DateTime.UtcNow.AddHours(-1);
+            foreach (var tempFile in Directory.EnumerateFiles(this.thumbnailPath, "*.tmp"))
+            {
+                if (File.GetLastWriteTimeUtc(tempFile) < cutoff)
+                {
+                    this.TryDelete(tempFile, "stale temp thumbnail");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.logger.LogWarning(ex, "Failed to sweep stale temp thumbnails on startup");
         }
     }
 

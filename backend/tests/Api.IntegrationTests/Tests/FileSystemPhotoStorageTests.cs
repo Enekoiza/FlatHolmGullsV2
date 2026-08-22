@@ -1,5 +1,6 @@
 namespace Api.IntegrationTests.Tests;
 
+using System.Reflection;
 using Application.Abstractions;
 using Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -70,6 +71,10 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
             new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1200, height: 800)),
             CancellationToken.None);
 
+        // SaveAsync already generated a thumbnail eagerly — reset to a cold cache so this
+        // actually exercises OpenThumbnailAsync's own generation path, not just a cache hit.
+        this.ResetThumbsCache();
+
         var thumbnail = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
 
         thumbnail.ShouldNotBeNull();
@@ -88,6 +93,79 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsync_eagerly_generates_the_thumbnail_so_the_first_request_never_has_to()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1200, height: 800)),
+            CancellationToken.None);
+
+        // No OpenThumbnailAsync call at all — the thumbnail must already be sitting on disk from
+        // SaveAsync itself, generated from the bytes already in memory rather than re-reading them
+        // back off disk on first request.
+        var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        using var image = await Image.LoadAsync(thumbPath, CancellationToken.None);
+        image.Width.ShouldBe(500);
+        image.Height.ShouldBe(333);
+    }
+
+    [Fact]
+    public async Task OpenThumbnailAsync_falls_back_to_the_original_and_marks_a_photo_whose_pixel_count_exceeds_the_decodable_budget()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        // Just over the pixel budget — small and highly compressible (solid colour), but decodes
+        // into a large enough buffer to prove the identify-before-decode guard actually runs
+        // before any such buffer is allocated, without needing a multi-gigabyte fixture to do it.
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("huge.jpg", "image/jpeg", CreateJpegBytes(width: 10100, height: 10050)),
+            CancellationToken.None);
+
+        // SaveAsync's own eager attempt already hit the budget and wrote the marker — reset so
+        // this test exercises OpenThumbnailAsync's Image.IdentifyAsync call directly, not just a
+        // cache hit against SaveAsync's marker.
+        this.ResetThumbsCache();
+
+        var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.FileName.ShouldBe(storedName);
+        result.Content.Dispose();
+
+        // Marked the same way as an undecodable file — dimensions never change, so this is just
+        // as permanent a property of the photo, and a repeat request shouldn't re-run Identify.
+        var markerPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetExtension(markerPath).ShouldBe(".nothumb");
+    }
+
+    [Fact]
+    public async Task OpenThumbnailAsync_for_a_photo_deleted_directly_from_disk_returns_null_without_creating_a_thumbnail()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 400, height: 300)),
+            CancellationToken.None);
+
+        // Bypasses storage.DeleteAsync entirely — simulates the original vanishing (e.g. a
+        // concurrent admin delete) between requests, with no cached thumbnail surviving the loss.
+        this.ResetThumbsCache();
+        File.Delete(Path.Combine(this.rootPath, storedName));
+
+        var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+
+        result.ShouldBeNull();
+        Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task OpenThumbnailAsync_reuses_the_cached_file_instead_of_regenerating_it()
     {
         var storage = new FileSystemPhotoStorage(
@@ -97,6 +175,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         var storedName = await storage.SaveAsync(
             new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 800, height: 800)),
             CancellationToken.None);
+        this.ResetThumbsCache();
 
         (await storage.OpenThumbnailAsync(storedName, CancellationToken.None))!.Content.Dispose();
         var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
@@ -117,6 +196,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         var storedName = await storage.SaveAsync(
             new PhotoContent("not-really-an-image.jpg", "image/jpeg", [0x00, 0x01, 0x02, 0x03]),
             CancellationToken.None);
+        this.ResetThumbsCache();
 
         var result = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
 
@@ -194,6 +274,11 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
             new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 1000, height: 1000)),
             CancellationToken.None);
 
+        // SaveAsync itself already generated a thumbnail eagerly — reset to a cold cache so the
+        // 20 concurrent requests below actually exercise the on-demand generation/dedup path
+        // rather than all just opening the pre-warmed file.
+        this.ResetThumbsCache();
+
         // Doesn't directly count decodes (that would need an injectable hook), but pins the
         // externally-observable contract: every concurrent caller gets a valid, complete
         // thumbnail and exactly one file ends up on disk, with no corruption or thrown exception
@@ -209,6 +294,68 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         }
 
         Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task TryGenerateThumbnailFromStreamAsync_does_not_resurrect_a_thumbnail_for_a_photo_deleted_mid_generation()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(width: 400, height: 300)),
+            CancellationToken.None);
+        this.ResetThumbsCache();
+
+        // Drives the private generation method directly (via reflection) with a stream that
+        // deletes the original the moment generation starts reading it — standing in for a
+        // concurrent admin delete landing anywhere during decode/encode. Deterministically hits
+        // the fast-path existence check right before File.Move (the post-Move re-check exists for
+        // the narrower window after that point, which isn't reproducible without an injectable
+        // delay); together the two checks mean no interleaving of a concurrent delete can
+        // resurrect a thumbnail, and this proves the guard holds end-to-end for the reachable one.
+        var thumbFullPath = typeof(FileSystemPhotoStorage)
+            .GetMethod("ThumbnailFullPath", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(storage, [storedName]) as string;
+        var negativeMarkerPath = thumbFullPath + ".nothumb";
+        var originalPath = Path.Combine(this.rootPath, storedName);
+        var originalBytes = await File.ReadAllBytesAsync(originalPath);
+
+        var method = typeof(FileSystemPhotoStorage).GetMethod(
+            "TryGenerateThumbnailFromStreamAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        using var deletingStream = new DeleteOnFirstReadStream(originalBytes, originalPath);
+        var task = (Task<bool>)method.Invoke(storage, [deletingStream, storedName, thumbFullPath, negativeMarkerPath])!;
+        var generated = await task;
+
+        generated.ShouldBeFalse();
+        File.Exists(thumbFullPath).ShouldBeFalse();
+        File.Exists(negativeMarkerPath).ShouldBeFalse();
+    }
+
+    /// <summary>Deletes <paramref name="fileToDeleteOnFirstRead"/> the first time it's read from — stands in for a concurrent admin delete landing mid-decode.</summary>
+    private sealed class DeleteOnFirstReadStream(byte[] content, string fileToDeleteOnFirstRead) : MemoryStream(content)
+    {
+        private bool deleted;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (!this.deleted)
+            {
+                this.deleted = true;
+                File.Delete(fileToDeleteOnFirstRead);
+            }
+
+            return base.Read(buffer, offset, count);
+        }
+    }
+
+    private void ResetThumbsCache()
+    {
+        foreach (var cached in Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")))
+        {
+            File.Delete(cached);
+        }
     }
 
     private static byte[] CreateJpegBytes(int width, int height)
