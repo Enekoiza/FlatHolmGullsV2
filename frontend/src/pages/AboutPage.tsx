@@ -87,6 +87,7 @@ function TeamList({ names }: { names: string[] }) {
 }
 
 const REDUCED_WIDTH = 900;
+const MID_WIDTH = 1400;
 // Single-column figures are capped at both a container width and max-h-[540px]; a portrait photo
 // hits the height cap first and paints narrower than the column, so its `sizes` slot must reflect
 // that painted width — not the column width — or a retina display asks for the full original
@@ -94,29 +95,88 @@ const REDUCED_WIDTH = 900;
 const FIGURE_COLUMN_WIDTH = 750;
 const FIGURE_MAX_HEIGHT = 540;
 
-/** Points at the pre-generated `-900w` copy sitting alongside the full-resolution original. */
-function reducedSrc(src: string): string {
+// The article's content width isn't the viewport — PublicLayout adds px-[22px] (44px) and the
+// article itself adds p-6 (48px) below Tailwind's md breakpoint, md:p-8 (64px) at/above it. A
+// `sizes` of plain `100vw` overstates the real slot by exactly this much, which was pushing the
+// candidate selection on narrow/retina screens past the 900w tier for no reason.
+const LAYOUT_PADDING = 92; // 44 (PublicLayout) + 48 (article p-6)
+const LAYOUT_PADDING_MD = 108; // 44 (PublicLayout) + 64 (article md:p-8), from Tailwind's 768px breakpoint
+
+/** Points at a pre-generated `-{width}w` copy sitting alongside the full-resolution original. */
+function reducedSrc(src: string, width: number): string {
   const lastDot = src.lastIndexOf('.');
-  return `${src.slice(0, lastDot)}-900w${src.slice(lastDot)}`;
+  return `${src.slice(0, lastDot)}-${width}w${src.slice(lastDot)}`;
 }
 
 /**
  * These photos render at well under REDUCED_WIDTH CSS pixels even in a single-column layout, so
  * the full-resolution original is only worth offering to displays dense enough to need it. Photos
  * whose original is already at or under REDUCED_WIDTH have no `-900w` sidecar (not worth a second
- * lossy re-encode for a few KB) — use the original directly.
+ * lossy re-encode for a few KB) — use the original directly. Originals wider than MID_WIDTH get a
+ * third, intermediate candidate — without it, a 2x-DPR screen whose slot needs more than 900
+ * device px jumps straight past it to the full-resolution original.
  */
 function imgSizing(src: string, width?: number) {
   if (!width || width <= REDUCED_WIDTH) {
     return { src };
   }
-  return { src: reducedSrc(src), srcSet: `${reducedSrc(src)} ${REDUCED_WIDTH}w, ${src} ${width}w` };
+  if (width <= MID_WIDTH) {
+    return {
+      src: reducedSrc(src, REDUCED_WIDTH),
+      srcSet: `${reducedSrc(src, REDUCED_WIDTH)} ${REDUCED_WIDTH}w, ${src} ${width}w`,
+    };
+  }
+  return {
+    src: reducedSrc(src, REDUCED_WIDTH),
+    srcSet:
+      `${reducedSrc(src, REDUCED_WIDTH)} ${REDUCED_WIDTH}w, ` +
+      `${reducedSrc(src, MID_WIDTH)} ${MID_WIDTH}w, ${src} ${width}w`,
+  };
 }
 
-function figureSizes(width?: number, height?: number): string | undefined {
+// Expresses "the slot is capped at columnWidth, but never wider than the article's actual content
+// box" as plain media-condition breakpoints rather than CSS min() — min()/max()/clamp() inside a
+// `sizes` attribute isn't supported before Safari 26.4 (released March 2026), and an unparseable
+// entry there is dropped per spec, which silently falls back to a wildly wrong 100vw rather than
+// degrading gracefully. The crossover point — the viewport width at which the padded content box
+// first exceeds columnWidth — is just algebra, so a breakpoint expresses exactly the same value.
+function sizesFor(columnWidth: number): string {
+  const breakpointPx = columnWidth + LAYOUT_PADDING;
+  if (breakpointPx < 768) {
+    // The article's padding hasn't grown to md:p-8 yet by the point this figure's own cap binds,
+    // so there's only one crossover to express.
+    return `(min-width: ${breakpointPx}px) ${columnWidth}px, calc(100vw - ${LAYOUT_PADDING}px)`;
+  }
+
+  const breakpointMdPx = columnWidth + LAYOUT_PADDING_MD;
+  return (
+    `(min-width: ${breakpointMdPx}px) ${columnWidth}px, ` +
+    `(min-width: 768px) calc(100vw - ${LAYOUT_PADDING_MD}px), ` +
+    `calc(100vw - ${LAYOUT_PADDING}px)`
+  );
+}
+
+function figureSizes(width?: number, height?: number): string {
   const columnWidth =
     width && height ? Math.round(Math.min(FIGURE_COLUMN_WIDTH, (FIGURE_MAX_HEIGHT * width) / height)) : FIGURE_COLUMN_WIDTH;
-  return `(min-width: 640px) ${columnWidth}px, 100vw`;
+  return sizesFor(columnWidth);
+}
+
+// FigurePair's grid goes to two columns at Tailwind's sm breakpoint (640px), with a 12px gap
+// between them — below that it's a single column at the full content width; at/above it, each
+// column gets half of it (minus half the gap), capped at halfColumn once that's narrower. This
+// can't reuse sizesFor's two-tier shape as-is: unlike Figure, the point where the halfColumn cap
+// starts to bind (858px, computed below) is a *third* breakpoint layered on top of the two the
+// content width's own padding change already needs.
+function figurePairSizes(): string {
+  const halfColumn = Math.round((FIGURE_COLUMN_WIDTH - 12) / 2);
+  const cappedAtPx = halfColumn * 2 + 12 + LAYOUT_PADDING_MD; // where (100vw - LAYOUT_PADDING_MD - 12) / 2 first reaches halfColumn
+  return (
+    `(min-width: ${cappedAtPx}px) ${halfColumn}px, ` +
+    `(min-width: 768px) calc((100vw - ${LAYOUT_PADDING_MD}px - 12px) / 2), ` +
+    `(min-width: 640px) calc((100vw - ${LAYOUT_PADDING}px - 12px) / 2), ` +
+    `calc(100vw - ${LAYOUT_PADDING}px)`
+  );
 }
 
 function Figure({
@@ -173,7 +233,7 @@ function FigurePair({
               key={img.src}
               src={sizing.src}
               srcSet={sizing.srcSet}
-              sizes={sizing.srcSet ? '(min-width: 640px) 370px, 100vw' : undefined}
+              sizes={sizing.srcSet ? figurePairSizes() : undefined}
               alt={img.alt}
               width={img.width}
               height={img.height}
