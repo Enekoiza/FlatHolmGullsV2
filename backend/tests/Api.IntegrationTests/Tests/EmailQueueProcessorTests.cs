@@ -171,7 +171,7 @@ public sealed class EmailQueueProcessorTests
         var sender = new ScriptedSender((_, _) => null);
         var services = new ServiceCollection();
         services.AddSingleton<IEmailSender>(sender);
-        var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
         var queue = new EmailQueue();
         var processor = new EmailQueueProcessor(queue, provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<EmailQueueProcessor>.Instance);
 
@@ -180,8 +180,6 @@ public sealed class EmailQueueProcessorTests
 
         using var stopTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await Should.NotThrowAsync(() => processor.StopAsync(stopTimeout.Token));
-
-        await provider.DisposeAsync();
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 20_000)

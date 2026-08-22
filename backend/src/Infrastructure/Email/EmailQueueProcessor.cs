@@ -42,15 +42,23 @@ public sealed class EmailQueueProcessor : BackgroundService
         // out. StopAsync below cancels drainCts itself once ExecuteAsync has had a bounded grace
         // period to drain what's already queued, or the drain timeout elapses — whichever is
         // first — so this loop still always terminates.
+        //
+        // Read into a local once, rather than dereferencing this.drainCts.Token per iteration:
+        // the CancellationTokenSource itself gets disposed by Dispose() once StopAsync has
+        // finished with it, and re-reading .Token (or .IsCancellationRequested) on a disposed
+        // source throws ObjectDisposedException — which, mid-loop, would fault this method
+        // instead of the clean cancellation the try/catch below is written to expect. A
+        // CancellationToken struct copied out beforehand stays valid to read after that.
+        var drainToken = this.drainCts.Token;
         try
         {
-            await foreach (var message in this.queue.Reader.ReadAllAsync(this.drainCts.Token))
+            await foreach (var message in this.queue.Reader.ReadAllAsync(drainToken))
             {
                 try
                 {
-                    await this.SendWithRetriesAsync(message, this.drainCts.Token);
+                    await this.SendWithRetriesAsync(message, drainToken);
                 }
-                catch (OperationCanceledException) when (this.drainCts.IsCancellationRequested)
+                catch (OperationCanceledException) when (drainToken.IsCancellationRequested)
                 {
                     // Shutdown interrupted a retry backoff delay — SendWithRetriesAsync's own
                     // cancellation handling only covers cancellation during the send itself, not
