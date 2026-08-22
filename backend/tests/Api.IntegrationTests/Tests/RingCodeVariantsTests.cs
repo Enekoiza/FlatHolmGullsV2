@@ -117,27 +117,21 @@ public sealed class RingCodeVariantsTests : IntegrationTestBase
     [Fact]
     public async Task Lookup_by_colour_ring_code_matches_regardless_of_stored_prefix()
     {
-        await this.SeedAsync(db =>
-        {
-            db.Birds.Add(SeedData.Bird("GJRT003", "R03", "Blue"));
-            return Task.CompletedTask;
-        });
+        var bird = SeedData.Bird("GJRT003", "R03", "Blue");
+        await this.SeedAsync(db => { db.Birds.Add(bird); return Task.CompletedTask; });
 
         var client = this.CreateClient();
         var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?colourRingCode=F:R03");
 
         response!.Birds.ShouldHaveSingleItem();
-        response.Birds[0].Bird.MetalRing.ShouldBe("GJRT003");
+        response.Birds[0].Bird.PublicId.ShouldBe(bird.PublicId);
     }
 
     [Fact]
     public async Task Lookup_by_metal_ring_falls_back_to_a_colour_ring_match_when_nothing_matches_the_metal_ring()
     {
-        await this.SeedAsync(db =>
-        {
-            db.Birds.Add(SeedData.Bird("GJRT004", "R04", "Green"));
-            return Task.CompletedTask;
-        });
+        var bird = SeedData.Bird("GJRT004", "R04", "Green");
+        await this.SeedAsync(db => { db.Birds.Add(bird); return Task.CompletedTask; });
 
         // The frontend can't always tell a bare colour ring code apart from a metal ring by
         // shape alone, so it sends it as metalRing first — the backend must still find the bird.
@@ -145,6 +139,6 @@ public sealed class RingCodeVariantsTests : IntegrationTestBase
         var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?metalRing=R04");
 
         response!.Birds.ShouldHaveSingleItem();
-        response.Birds[0].Bird.MetalRing.ShouldBe("GJRT004");
+        response.Birds[0].Bird.PublicId.ShouldBe(bird.PublicId);
     }
 }

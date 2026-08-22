@@ -172,12 +172,17 @@ export interface SubmitSightingInput {
 
 export interface SubmitSightingResult {
   spotId: number;
-  metalRing: string;
+  // Never the metal ring — used to build the bird's public record page URL.
+  publicId: string;
+  colourRingCode: string | null;
+  colourRingColour: string | null;
   photoNames: string[];
 }
 
 export interface BirdDetailsDto {
-  metalRing: string;
+  // Never the metal ring — the backend deliberately never returns it here. Used for the record
+  // page URL (when the bird has no colour ring) and the document-download link.
+  publicId: string;
   species: string | null;
   sex: string | null;
   alive: boolean;
@@ -528,16 +533,16 @@ export async function exportVisitors(format: 'csv' | 'xlsx'): Promise<void> {
 }
 
 export async function downloadBirdDocument(
-  metalRing: string,
+  publicId: string,
   colourRingCode: string | null,
   format: 'pdf' | 'xlsx',
 ): Promise<void> {
   const query = new URLSearchParams({ format });
   const res = await fetch(
-    `${API_BASE}/birds/${encodeURIComponent(metalRing)}/document?${query.toString()}`,
+    `${API_BASE}/birds/${encodeURIComponent(publicId)}/document?${query.toString()}`,
   );
   if (!res.ok) throw await toApiError(res);
-  const code = (colourRingCode ?? metalRing).replace(/:/g, '');
+  const code = (colourRingCode ?? publicId).replace(/:/g, '');
   await saveResponseAsFile(res, `${code}-Data.${format}`);
 }
 
@@ -878,8 +883,10 @@ export async function lookupBird(params: {
   metalRing?: string;
   colourRingCode?: string;
   colourRingColour?: string;
+  publicId?: string;
 }): Promise<BirdLookupResponse> {
   const query = new URLSearchParams();
+  if (params.publicId) query.set('publicId', params.publicId);
   if (params.metalRing) query.set('metalRing', params.metalRing);
   if (params.colourRingCode) query.set('colourRingCode', params.colourRingCode);
   if (params.colourRingColour) query.set('colourRingColour', params.colourRingColour);

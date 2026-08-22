@@ -165,20 +165,3 @@ export async function compressImage(file: File, maxDimension = 1600, quality = 0
     return file;
   }
 }
-
-/**
- * Masks a metal ring by hiding the 3 middle digits with `*` and showing the rest,
- * giving the user most of the code without exposing it fully.
- */
-export function maskMetalRing(ring: string): string {
-  const digitIndexes: number[] = [];
-  for (let i = 0; i < ring.length; i++) {
-    if (ring[i] >= '0' && ring[i] <= '9') digitIndexes.push(i);
-  }
-
-  const start = Math.floor((digitIndexes.length - 3) / 2);
-  const middle = digitIndexes.length <= 3 ? digitIndexes : digitIndexes.slice(start, start + 3);
-  const hide = new Set(middle);
-
-  return [...ring].map((ch, i) => (hide.has(i) ? '*' : ch)).join('');
-}

@@ -35,7 +35,13 @@ export function RecordRoute({ colours }: { colours: string[] }) {
       photos,
     });
 
-    navigate(`/bird/${encodeURIComponent(result.metalRing)}`, {
+    const path = result.colourRingCode
+      ? `/bird/${encodeURIComponent(result.colourRingCode)}${
+          result.colourRingColour ? `?colour=${encodeURIComponent(result.colourRingColour)}` : ''
+        }`
+      : `/bird/${encodeURIComponent(result.publicId)}`;
+
+    navigate(path, {
       state: { newSpotId: result.spotId },
     });
   };

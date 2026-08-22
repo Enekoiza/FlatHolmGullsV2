@@ -1,6 +1,7 @@
 namespace Api.IntegrationTests.Support;
 
 using Domain.Entities;
+using Shared.Formatting;
 
 public static class SeedData
 {
@@ -13,6 +14,7 @@ public static class SeedData
         DateTime? ts = null) => new()
     {
         MetalRing = metalRing,
+        PublicId = PublicId.Generate(),
         ColourRingCode = colourRingCode,
         ColourRingColour = colourRingColour,
         Specie = specie,

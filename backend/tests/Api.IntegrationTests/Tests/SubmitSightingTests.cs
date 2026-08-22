@@ -27,8 +27,12 @@ public sealed class SubmitSightingTests : IntegrationTestBase
         var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:J64", ringColour: "Orange"));
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
-        var body = await response.Content.ReadFromJsonAsync<SubmitSightingResponse>();
-        body!.MetalRing.ShouldBe("GJ0001");
+        var raw = await response.Content.ReadAsStringAsync();
+        raw.ShouldNotContain("GJ0001");
+        var body = System.Text.Json.JsonSerializer.Deserialize<SubmitSightingResponse>(
+            raw, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        body!.ColourRingCode.ShouldBe("F:J64");
+        body.ColourRingColour.ShouldBe("Orange");
 
         using var scope = this.Factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();

@@ -133,6 +133,7 @@ public sealed class ImportBirdsCommandHandler : IRequestHandler<ImportBirdsComma
             var bird = new BirdBto
             {
                 MetalRing = metalRing,
+                PublicId = Shared.Formatting.PublicId.Generate(),
                 Sex = Sex,
                 Alive = true,
                 PlaceName = Place,

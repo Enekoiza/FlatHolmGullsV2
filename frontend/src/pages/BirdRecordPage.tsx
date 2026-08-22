@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
-import { distFromHome, maskMetalRing } from '../utils';
+import { distFromHome } from '../utils';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
 import { CheckIcon, FileDownIcon, ImageIcon } from '../components/icons';
@@ -30,7 +30,8 @@ export function BirdRecordPage({
   selectedSpotId?: number | null;
 }) {
   const bird = record.bird;
-  const ring = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing;
+  const hasColourRing = Boolean(bird.colourRingCode);
+  const ring = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.publicId;
 
   const entries = useMemo<Entry[]>(() => {
     const resightings: Entry[] = record.sightings
@@ -115,7 +116,7 @@ export function BirdRecordPage({
     setDownloading(format);
     setDownloadError('');
     try {
-      await api.downloadBirdDocument(bird.metalRing, bird.colourRingCode, format);
+      await api.downloadBirdDocument(bird.publicId, bird.colourRingCode, format);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : 'The download failed.');
     } finally {
@@ -151,7 +152,9 @@ export function BirdRecordPage({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="m-0 font-serif text-[32px] font-semibold text-ink">{ring}</h1>
-            <span className="font-mono text-[13px] text-[#6b7a7d]">{maskMetalRing(bird.metalRing)}</span>
+            {hasColourRing && (
+              <span className="font-mono text-[13px] text-[#6b7a7d]">{bird.publicId}</span>
+            )}
             <span
               className={`rounded-[20px] px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.05em] ${
                 bird.alive

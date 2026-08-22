@@ -26,12 +26,16 @@ export function BirdRecordRoute() {
     let active = true;
     setState({ status: 'loading' });
 
-    // The backend falls back to a colour-ring-code match when a metalRing lookup finds
-    // nothing, so the frontend no longer needs to guess which kind of ring this is. `colour`
-    // disambiguates a colour ring code reused across birds of different colours — without it,
-    // the lookup falls back to "most recently ringed", which isn't necessarily the intended bird.
+    // A colourless bird's page URL is its PublicId — 16 lowercase hex characters, a shape a
+    // real metal ring or colour ring code never takes — so that form is routed as publicId.
+    // Anything else falls back to metalRing (the backend also retries that as a colour-ring-code
+    // match when nothing matches the metal ring, so the frontend doesn't need to guess which kind
+    // of ring this is). `colour` disambiguates a colour ring code reused across birds of
+    // different colours — without it, the lookup falls back to "most recently ringed", which
+    // isn't necessarily the intended bird.
+    const isPublicId = /^[0-9a-f]{16}$/.test(ring);
     api
-      .lookupBird({ metalRing: ring, colourRingColour: colour })
+      .lookupBird(isPublicId ? { publicId: ring } : { metalRing: ring, colourRingColour: colour })
       .then((response) => {
         if (!active) return;
         const bird = response.birds[0];
@@ -78,7 +82,7 @@ export function BirdRecordRoute() {
 
   const navState = (location.state as BirdNavState | null) ?? null;
   const { bird } = state.record;
-  const displayRing = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing;
+  const displayRing = [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.publicId;
 
   return (
     <>

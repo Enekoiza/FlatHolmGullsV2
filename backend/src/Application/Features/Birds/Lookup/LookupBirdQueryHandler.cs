@@ -22,13 +22,28 @@ public sealed class LookupBirdQueryHandler
 
     public async Task<BirdLookupResponse> Handle(LookupBirdQuery request, CancellationToken cancellationToken)
     {
-        // A colour ring can be reused on a later bird once the earlier one is retired/dead —
-        // callers that only look at the first record (the frontend does) need the most recently
-        // ringed bird first, not an arbitrary one.
-        var birds = string.IsNullOrWhiteSpace(request.MetalRing)
-            ? await this.FindByColourRingAsync(request.ColourRingCode!, request.ColourRingColour, cancellationToken)
-            : await this.dbContext.Birds.Where(b => b.MetalRing == request.MetalRing)
+        List<BirdBto> birds;
+        if (!string.IsNullOrWhiteSpace(request.PublicId))
+        {
+            birds = await this.dbContext.Birds.Where(b => b.PublicId == request.PublicId)
                 .OrderByDescending(b => b.Ts).ToListAsync(cancellationToken);
+        }
+        else if (string.IsNullOrWhiteSpace(request.MetalRing))
+        {
+            // A colour ring can be reused on a later bird once the earlier one is retired/dead —
+            // callers that only look at the first record (the frontend does) need the most
+            // recently ringed bird first, not an arbitrary one.
+            birds = await this.FindByColourRingAsync(request.ColourRingCode!, request.ColourRingColour, cancellationToken);
+        }
+        else
+        {
+            // MetalRing stays supported so a link shared before this bird had a colour ring (or
+            // before PublicId existed at all) still resolves — the response never echoes it back
+            // (see MapBird), and BirdRecordRoute redirects the browser to the bird's current
+            // public-safe URL once it does.
+            birds = await this.dbContext.Birds.Where(b => b.MetalRing == request.MetalRing)
+                .OrderByDescending(b => b.Ts).ToListAsync(cancellationToken);
+        }
 
         // The frontend can't always tell a metal ring apart from a colour ring code by shape
         // alone (a bare colour ring code, without the "F:" prefix, looks just like a metal
@@ -186,7 +201,7 @@ public sealed class LookupBirdQueryHandler
         => string.IsNullOrWhiteSpace(placeName) || placeName.Contains('+');
 
     private static BirdDetailsDto MapBird(BirdBto bird) => new(
-        bird.MetalRing,
+        bird.PublicId,
         bird.Specie,
         bird.Sex,
         bird.Alive,

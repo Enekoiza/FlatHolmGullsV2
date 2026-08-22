@@ -229,7 +229,7 @@ public sealed class SubmitSightingCommandHandler
             await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
         }
 
-        return new(savedSpotlog.SpotId, metalRing, storedPhotoNames);
+        return new(savedSpotlog.SpotId, bird.PublicId, bird.ColourRingCode, bird.ColourRingColour, storedPhotoNames);
     }
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
@@ -546,13 +546,13 @@ public sealed class SubmitSightingCommandHandler
     /// colour as a disambiguating query param, matching how the frontend resolves a reused
     /// colour ring — see LookupBirdQueryHandler) rather than DisplayRing's combined
     /// "colour code" label, which isn't a valid search value on its own. Falls back to the
-    /// metal ring when the bird has no colour ring code.
+    /// bird's PublicId — never the metal ring — when it has no colour ring code.
     /// </summary>
     private static string BuildBirdLink(BirdBto bird, string trimmedPublicUrl)
     {
         if (string.IsNullOrWhiteSpace(bird.ColourRingCode))
         {
-            return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.MetalRing)}";
+            return $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.PublicId)}";
         }
 
         var link = $"{trimmedPublicUrl}/bird/{Uri.EscapeDataString(bird.ColourRingCode)}";

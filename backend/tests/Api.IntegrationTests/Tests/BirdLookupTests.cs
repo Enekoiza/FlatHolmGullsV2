@@ -17,11 +17,12 @@ public sealed class BirdLookupTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Lookup_by_metal_ring_returns_the_bird_with_its_sightings()
+    public async Task Lookup_by_metal_ring_returns_the_bird_with_its_sightings_but_never_echoes_the_ring_back()
     {
+        var bird = SeedData.Bird(metalRing: "GJ1111");
         await this.SeedAsync(async db =>
         {
-            db.Birds.Add(SeedData.Bird(metalRing: "GJ1111"));
+            db.Birds.Add(bird);
             await db.SaveChangesAsync();
             db.Spotlogs.Add(SeedData.Sighting("GJ1111"));
         });
@@ -31,24 +32,36 @@ public sealed class BirdLookupTests : IntegrationTestBase
         var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?metalRing=GJ1111");
 
         var record = response!.Birds.ShouldHaveSingleItem();
-        record.Bird.MetalRing.ShouldBe("GJ1111");
+        // The metal ring stays valid to search BY (a legacy shared link), but the response must
+        // never contain it — only the opaque public id.
+        record.Bird.PublicId.ShouldBe(bird.PublicId);
         record.Sightings.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Lookup_by_public_id_returns_the_bird()
+    {
+        var bird = SeedData.Bird(metalRing: "GJPUB01");
+        await this.SeedAsync(db => { db.Birds.Add(bird); return Task.CompletedTask; });
+
+        var client = this.CreateClient();
+
+        var response = await client.GetFromJsonAsync<BirdLookupResponse>($"/birds/lookup?publicId={bird.PublicId}");
+
+        response!.Birds.ShouldHaveSingleItem().Bird.PublicId.ShouldBe(bird.PublicId);
     }
 
     [Fact]
     public async Task Lookup_by_colour_ring_code_returns_the_matching_bird()
     {
-        await this.SeedAsync(db =>
-        {
-            db.Birds.Add(SeedData.Bird(metalRing: "GJ2222", colourRingCode: "Z99"));
-            return Task.CompletedTask;
-        });
+        var bird = SeedData.Bird(metalRing: "GJ2222", colourRingCode: "Z99");
+        await this.SeedAsync(db => { db.Birds.Add(bird); return Task.CompletedTask; });
 
         var client = this.CreateClient();
 
         var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?colourRingCode=Z99");
 
-        response!.Birds.ShouldHaveSingleItem().Bird.MetalRing.ShouldBe("GJ2222");
+        response!.Birds.ShouldHaveSingleItem().Bird.PublicId.ShouldBe(bird.PublicId);
     }
 
     [Fact]
@@ -57,13 +70,9 @@ public sealed class BirdLookupTests : IntegrationTestBase
         // Legacy data: a colour ring code with no ColourRingColour on record isn't identifiable
         // as a colour ring at all — it must not surface via colour ring search, only by its
         // metal ring.
-        await this.SeedAsync(db =>
-        {
-            var bird = SeedData.Bird(metalRing: "GJ3333", colourRingCode: "Z88");
-            bird.ColourRingColour = null;
-            db.Birds.Add(bird);
-            return Task.CompletedTask;
-        });
+        var bird = SeedData.Bird(metalRing: "GJ3333", colourRingCode: "Z88");
+        bird.ColourRingColour = null;
+        await this.SeedAsync(db => { db.Birds.Add(bird); return Task.CompletedTask; });
 
         var client = this.CreateClient();
 
@@ -71,33 +80,30 @@ public sealed class BirdLookupTests : IntegrationTestBase
         byColour.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         var byMetal = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?metalRing=GJ3333");
-        byMetal!.Birds.ShouldHaveSingleItem().Bird.MetalRing.ShouldBe("GJ3333");
+        byMetal!.Birds.ShouldHaveSingleItem().Bird.PublicId.ShouldBe(bird.PublicId);
     }
 
     [Fact]
     public async Task Lookup_by_a_reused_colour_ring_returns_the_most_recently_ringed_bird_first()
     {
-        await this.SeedAsync(db =>
-        {
-            db.Birds.Add(SeedData.Bird(
-                metalRing: "GJOLD",
-                colourRingCode: "R77",
-                colourRingColour: "White",
-                ts: new DateTime(2018, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
-            db.Birds.Add(SeedData.Bird(
-                metalRing: "GJNEW",
-                colourRingCode: "R77",
-                colourRingColour: "White",
-                ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
-            return Task.CompletedTask;
-        });
+        var older = SeedData.Bird(
+            metalRing: "GJOLD",
+            colourRingCode: "R77",
+            colourRingColour: "White",
+            ts: new DateTime(2018, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var newer = SeedData.Bird(
+            metalRing: "GJNEW",
+            colourRingCode: "R77",
+            colourRingColour: "White",
+            ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await this.SeedAsync(db => { db.Birds.AddRange(older, newer); return Task.CompletedTask; });
 
         var client = this.CreateClient();
 
         var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?colourRingCode=R77");
 
         response!.Birds.Count.ShouldBe(2);
-        response.Birds[0].Bird.MetalRing.ShouldBe("GJNEW");
+        response.Birds[0].Bird.PublicId.ShouldBe(newer.PublicId);
     }
 
     [Fact]
@@ -107,27 +113,24 @@ public sealed class BirdLookupTests : IntegrationTestBase
         // lookup would fall back to "most recently ringed" and return GJNEW instead of the
         // requested GJOLD (Red). This is the exact scenario reported as a bug: the statistics
         // chart's tooltip said "Red 1RF" but the link landed on the Green bird.
-        await this.SeedAsync(db =>
-        {
-            db.Birds.Add(SeedData.Bird(
-                metalRing: "GJOLD",
-                colourRingCode: "1RF",
-                colourRingColour: "Red",
-                ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
-            db.Birds.Add(SeedData.Bird(
-                metalRing: "GJNEW",
-                colourRingCode: "1RF",
-                colourRingColour: "Green",
-                ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
-            return Task.CompletedTask;
-        });
+        var oldRed = SeedData.Bird(
+            metalRing: "GJOLD",
+            colourRingCode: "1RF",
+            colourRingColour: "Red",
+            ts: new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var newGreen = SeedData.Bird(
+            metalRing: "GJNEW",
+            colourRingCode: "1RF",
+            colourRingColour: "Green",
+            ts: new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await this.SeedAsync(db => { db.Birds.AddRange(oldRed, newGreen); return Task.CompletedTask; });
 
         var client = this.CreateClient();
 
         var response = await client.GetFromJsonAsync<BirdLookupResponse>(
             "/birds/lookup?colourRingCode=1RF&colourRingColour=Red");
 
-        response!.Birds.ShouldHaveSingleItem().Bird.MetalRing.ShouldBe("GJOLD");
+        response!.Birds.ShouldHaveSingleItem().Bird.PublicId.ShouldBe(oldRed.PublicId);
     }
 
     [Fact]
@@ -138,20 +141,17 @@ public sealed class BirdLookupTests : IntegrationTestBase
         // tied rows, so the same query could non-deterministically return a different bird
         // first across calls. MetalRing descending as the tiebreaker makes this deterministic.
         var tiedTs = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        await this.SeedAsync(db =>
-        {
-            db.Birds.Add(SeedData.Bird(metalRing: "GJTIE001", colourRingCode: "R88", colourRingColour: "White", ts: tiedTs));
-            db.Birds.Add(SeedData.Bird(metalRing: "GJTIE002", colourRingCode: "R88", colourRingColour: "White", ts: tiedTs));
-            return Task.CompletedTask;
-        });
+        var tie1 = SeedData.Bird(metalRing: "GJTIE001", colourRingCode: "R88", colourRingColour: "White", ts: tiedTs);
+        var tie2 = SeedData.Bird(metalRing: "GJTIE002", colourRingCode: "R88", colourRingColour: "White", ts: tiedTs);
+        await this.SeedAsync(db => { db.Birds.AddRange(tie1, tie2); return Task.CompletedTask; });
 
         var client = this.CreateClient();
 
         var response = await client.GetFromJsonAsync<BirdLookupResponse>("/birds/lookup?colourRingCode=R88");
 
         response!.Birds.Count.ShouldBe(2);
-        response.Birds[0].Bird.MetalRing.ShouldBe("GJTIE002");
-        response.Birds[1].Bird.MetalRing.ShouldBe("GJTIE001");
+        response.Birds[0].Bird.PublicId.ShouldBe(tie2.PublicId);
+        response.Birds[1].Bird.PublicId.ShouldBe(tie1.PublicId);
     }
 
     [Fact]

@@ -6,9 +6,19 @@ import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RingCodeHint } from '../components/RingCodeHint';
 import { ringColourHex } from '../data/ringColours';
-import { maskMetalRing } from '../utils';
 
 type Mode = 'colour' | 'metal';
+
+// The bird's own PublicId/colour-ring code — never the metal ring the visitor may have typed in
+// 'metal' mode — so a shared/bookmarked link never carries it, regardless of which search mode
+// found the bird.
+function birdPath({ bird }: BirdRecordDto): string {
+  if (bird.colourRingCode) {
+    const path = `/bird/${encodeURIComponent(bird.colourRingCode)}`;
+    return bird.colourRingColour ? `${path}?colour=${encodeURIComponent(bird.colourRingColour)}` : path;
+  }
+  return `/bird/${encodeURIComponent(bird.publicId)}`;
+}
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -61,7 +71,7 @@ export function TrackingPage() {
       }
       // Route to the shareable, deep-linkable record page. /bird/:ring loads the
       // bird from the URL alone, so the link can be copied and sent to anyone.
-      navigate(`/bird/${encodeURIComponent(code)}`);
+      navigate(birdPath(response.birds[0]));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed. Please try again.');
     } finally {
@@ -144,7 +154,7 @@ export function TrackingPage() {
         {error && <div className={ERROR}>{error}</div>}
       </form>
 
-      {candidates && <CandidatePicker candidates={candidates} onPick={(metalRing) => navigate(`/bird/${encodeURIComponent(metalRing)}`)} />}
+      {candidates && <CandidatePicker candidates={candidates} onPick={(record) => navigate(birdPath(record))} />}
     </div>
   );
 }
@@ -154,7 +164,7 @@ function CandidatePicker({
   onPick,
 }: {
   candidates: BirdRecordDto[];
-  onPick: (metalRing: string) => void;
+  onPick: (record: BirdRecordDto) => void;
 }) {
   return (
     <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]">
@@ -165,34 +175,36 @@ function CandidatePicker({
         This colour ring code has been used for more than one bird. Pick the one you mean.
       </p>
       <div className="flex flex-col gap-2.5">
-        {candidates.map(({ bird }) => (
-          <button
-            key={bird.metalRing}
-            type="button"
-            onClick={() => onPick(bird.metalRing)}
-            className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
-          >
-            <span
-              className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
-              style={{ background: ringColourHex(bird.colourRingColour ?? '') }}
-            />
-            <span className="font-mono text-[13.5px] font-medium text-ink">
-              {[bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing}
-            </span>
-            <span
-              className={`rounded-[20px] px-2 py-[2px] text-[10.5px] font-bold uppercase tracking-[0.04em] ${
-                bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
-              }`}
+        {candidates.map((candidate) => {
+          const { bird } = candidate;
+          return (
+            <button
+              key={bird.publicId}
+              type="button"
+              onClick={() => onPick(candidate)}
+              className="flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border border-[#e0d3ba] bg-white px-4 py-3 text-left transition-colors hover:border-teal"
             >
-              {bird.alive ? 'Alive' : 'Dead'}
-            </span>
-            <span className="text-[13px] text-slate">{bird.species ?? 'Unknown species'}</span>
-            <span className="ml-auto flex items-center gap-3 text-[12px] text-sand">
-              <span className="font-mono">{maskMetalRing(bird.metalRing)}</span>
-              <span>Ringed {bird.ringedDateDisplay ?? '—'}</span>
-            </span>
-          </button>
-        ))}
+              <span
+                className="h-3.5 w-3.5 flex-none rounded-full border border-black/15"
+                style={{ background: ringColourHex(bird.colourRingColour ?? '') }}
+              />
+              <span className="font-mono text-[13.5px] font-medium text-ink">
+                {[bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.publicId}
+              </span>
+              <span
+                className={`rounded-[20px] px-2 py-[2px] text-[10.5px] font-bold uppercase tracking-[0.04em] ${
+                  bird.alive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
+                }`}
+              >
+                {bird.alive ? 'Alive' : 'Dead'}
+              </span>
+              <span className="text-[13px] text-slate">{bird.species ?? 'Unknown species'}</span>
+              <span className="ml-auto flex items-center gap-3 text-[12px] text-sand">
+                <span>Ringed {bird.ringedDateDisplay ?? '—'}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
