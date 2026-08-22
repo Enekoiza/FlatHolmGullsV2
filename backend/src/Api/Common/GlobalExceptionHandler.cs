@@ -21,18 +21,6 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        // Minimal APIs bind a handler's CancellationToken parameter to HttpContext.RequestAborted,
-        // so this fires on routine client behaviour — a mobile observer navigating away mid-upload,
-        // an admin cancelling a large export — not a server bug. Handled separately from Map/the
-        // generic 500 below so it's never logged as an error, and so no attempt is made to write a
-        // problem-details body to a connection the client has already closed.
-        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
-        {
-            this.logger.LogInformation("Client disconnected before the response completed: {Path}", httpContext.Request.Path);
-            httpContext.Response.StatusCode = 499;
-            return true;
-        }
-
         var (status, code, title, detail, errors) = Map(exception);
 
         if (status >= StatusCodes.Status500InternalServerError)

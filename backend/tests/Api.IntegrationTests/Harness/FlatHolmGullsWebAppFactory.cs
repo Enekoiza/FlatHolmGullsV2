@@ -66,11 +66,12 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         // partition would trip it well before any individual test's own policy.
         Environment.SetEnvironmentVariable("RateLimiting__Global__PermitLimit", "100000");
         Environment.SetEnvironmentVariable("RateLimiting__Global__WindowSeconds", "1");
-        // Left at its own small default (30/60s, see RateLimiting.cs) rather than raised like the
-        // policies above — HealthRateLimitTests relies on that default being small enough to
-        // reach without thousands of requests.
+        // HealthRateLimitTests relies on Health's own small default (30/60s, see RateLimiting.cs)
+        // being small enough to reach without thousands of requests, so it's left unraised here.
+        // Reference's window is left at its 60s default too — a 1s window made
+        // ReferenceRateLimitTests flaky, since 50 sequential MediatR+MySQL round-trips can cross
+        // a window boundary on a loaded runner and silently reset the counter.
         Environment.SetEnvironmentVariable("RateLimiting__Reference__PermitLimit", "50");
-        Environment.SetEnvironmentVariable("RateLimiting__Reference__WindowSeconds", "1");
         Environment.SetEnvironmentVariable("ForwardedHeaders__ForwardLimit", "2");
         // Deliberately small (but still above what SubmitSightingTests/BirdStatusTests upload)
         // so UploadLimitTests can trip the request-too-large path without sending megabytes of
