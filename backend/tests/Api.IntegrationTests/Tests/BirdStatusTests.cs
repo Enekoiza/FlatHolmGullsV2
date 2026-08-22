@@ -70,6 +70,29 @@ public sealed class BirdStatusTests : IntegrationTestBase
         (await this.LoadBirdAliveAsync()).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task A_manual_alive_override_survives_a_new_most_recent_public_sighting_that_would_otherwise_flip_it()
+    {
+        var now = this.Factory.Clock.UtcNow;
+        await this.SeedAsync(async db =>
+        {
+            // An admin has manually corrected this bird to Alive, overriding whatever its
+            // spotlogs would otherwise derive.
+            var bird = SeedData.Bird(MetalRing, Ring, "F", alive: true);
+            bird.AliveManualOverride = true;
+            bird.AliveOverrideSetUtc = now;
+            db.Birds.Add(bird);
+            await db.SaveChangesAsync();
+            db.Spotlogs.Add(SeedData.Sighting(MetalRing, ts: now.AddDays(-30), isAlive: true));
+        });
+
+        // The most recent sighting on file — would normally become the new current status.
+        var response = await this.PostSightingAsync(date: now, status: "Dead");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        (await this.LoadBirdAliveAsync()).ShouldBeTrue();
+    }
+
     private async Task SeedBirdWithLatestSightingAsync(bool alive, DateTime latestSightingTs, bool latestIsAlive) =>
         await this.SeedAsync(async db =>
         {

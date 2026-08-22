@@ -32,6 +32,8 @@ function bird(overrides: Partial<AdminBird> = {}): AdminBird {
     placeName: null,
     ringedDateUtc: null,
     ringedDateDisplay: null,
+    aliveManualOverride: false,
+    aliveOverrideSetUtc: null,
     ...overrides,
   };
 }

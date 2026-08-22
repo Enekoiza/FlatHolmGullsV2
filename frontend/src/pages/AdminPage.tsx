@@ -1395,6 +1395,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [spotlogsError, setSpotlogsError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [rowDeleting, setRowDeleting] = useState<number | null>(null);
+  const [clearingOverride, setClearingOverride] = useState(false);
+  const [clearOverrideError, setClearOverrideError] = useState('');
 
   // Guards against out-of-order responses: clicking a second bird before the first bird's
   // spotlogs finish loading must not let the first (now-stale) response overwrite the table
@@ -1410,6 +1412,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setSpotlogs(null);
     setSpotlogsError('');
     setDeleteConfirmId(null);
+    setClearOverrideError('');
 
     const requestId = ++spotlogsRequestId.current;
     setSpotlogsLoading(true);
@@ -1428,6 +1431,29 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         if (spotlogsRequestId.current !== requestId) return;
         setSpotlogsLoading(false);
       });
+  };
+
+  const clearAliveOverride = async () => {
+    if (!selected) return;
+    const requestId = spotlogsRequestId.current;
+    setClearingOverride(true);
+    setClearOverrideError('');
+    try {
+      const updated = await api.clearBirdAliveOverride(selected.metalRing);
+      if (spotlogsRequestId.current !== requestId) return;
+      setSelected(updated);
+      setForm((current) => (current ? { ...current, alive: updated.alive } : current));
+      setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
+    } catch (err) {
+      if (spotlogsRequestId.current !== requestId) return;
+      setClearOverrideError(err instanceof Error ? err.message : 'Could not reset this to automatic.');
+    } finally {
+      // Unconditional, unlike the data writes above: this only gates the local "Resetting…"
+      // button state for whichever bird's panel is open right now, not the request that started
+      // it — leaving it guarded would strand the button permanently disabled for a newly
+      // selected bird if the admin switched away before the original request settled.
+      setClearingOverride(false);
+    }
   };
 
   // Every bird-field and sighting-field change routes through one of these two, both of which
@@ -1752,6 +1778,29 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                 <option value="alive">Alive</option>
                 <option value="dead">Dead</option>
               </select>
+              {selected.aliveManualOverride && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-slate">
+                  <span className="rounded-full bg-[#fff0e6] px-2 py-0.5 font-semibold text-rust">
+                    Manually set{selected.aliveOverrideSetUtc ? ` on ${new Date(selected.aliveOverrideSetUtc).toLocaleDateString()}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearAliveOverride}
+                    disabled={clearingOverride || saving}
+                    className="cursor-pointer border-none bg-transparent p-0 font-semibold text-rust underline disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {clearingOverride ? 'Resetting…' : 'Reset to automatic'}
+                  </button>
+                </div>
+              )}
+              {!selected.aliveManualOverride && (
+                <p className="mt-1.5 text-[12px] text-slate">
+                  Derived automatically from this bird's most recent sighting.
+                </p>
+              )}
+              {clearOverrideError && (
+                <p className="mt-1.5 text-[12px] text-rust">{clearOverrideError}</p>
+              )}
             </div>
             <div>
               <label className={DM_LABEL}>Sex</label>
