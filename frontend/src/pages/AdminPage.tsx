@@ -1346,6 +1346,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setSpotlogs(null);
     setSpotlogsError('');
     setDeleteConfirmId(null);
+    setClearOverrideError('');
 
     const requestId = ++spotlogsRequestId.current;
     setSpotlogsLoading(true);
@@ -1381,9 +1382,11 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       if (spotlogsRequestId.current !== requestId) return;
       setClearOverrideError(err instanceof Error ? err.message : 'Could not reset this to automatic.');
     } finally {
-      if (spotlogsRequestId.current === requestId) {
-        setClearingOverride(false);
-      }
+      // Unconditional, unlike the data writes above: this only gates the local "Resetting…"
+      // button state for whichever bird's panel is open right now, not the request that started
+      // it — leaving it guarded would strand the button permanently disabled for a newly
+      // selected bird if the admin switched away before the original request settled.
+      setClearingOverride(false);
     }
   };
 

@@ -1,6 +1,7 @@
 namespace Application.Common;
 
 using Application.Abstractions;
+using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
@@ -31,11 +32,12 @@ public static class SpotlogAliveReconciler
             .OrderBy(r => r, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var birds = await dbContext.Birds
-            .Where(b => touchedRings.Contains(b.MetalRing))
-            .ToListAsync(cancellationToken);
+        var birdsByRing = (await dbContext.Birds
+                .Where(b => touchedRings.Contains(b.MetalRing))
+                .ToListAsync(cancellationToken))
+            .ToDictionary(b => b.MetalRing, StringComparer.OrdinalIgnoreCase);
 
-        if (birds.Count == 0)
+        if (birdsByRing.Count == 0)
         {
             return;
         }
@@ -44,16 +46,37 @@ public static class SpotlogAliveReconciler
         {
             await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-            var changed = false;
-            foreach (var bird in birds)
+            // Phase 1: acquire every row lock first, walking `touchedRings` (not the birds query's
+            // own row order, which MySQL is free to return in any order) so two concurrent
+            // reconciliations over an overlapping ring set always lock in the same sequence.
+            //
+            // This also closes a second hazard beyond deadlocking: under the server's default
+            // REPEATABLE READ, a transaction's consistent-read snapshot is fixed at its first
+            // *non-locking* SELECT — a SELECT ... FOR UPDATE doesn't establish it. If the plain
+            // "latest spotlog" read for bird #1 ran before bird #2's lock was acquired, that read
+            // would pin the snapshot before bird #2's concurrent writer (e.g. a public sighting
+            // submission also taking this same row lock) had a chance to either commit or block
+            // on us — so bird #2's own "latest spotlog" read, even though taken after its lock is
+            // held, could still miss a spotlog that writer just inserted. Locking every row before
+            // any plain read starts guarantees each such writer has either fully committed already
+            // or is now blocked behind us, so the snapshot established once plain reads begin
+            // below reflects every commit that could possibly still matter.
+            foreach (var ring in touchedRings)
             {
-                // A row lock serializes this against any concurrent writer of the same bird's
-                // Alive status — most importantly SubmitSightingCommandHandler, which also locks
-                // this row before writing. Without it, a reconciliation running concurrently with
-                // a public sighting submission could compute its answer from a snapshot that's
-                // already stale by the time it writes, silently clobbering the submission's
-                // already-committed value with an older one.
-                await dbContext.LockBirdForUpdateAsync(bird.MetalRing, cancellationToken);
+                if (birdsByRing.ContainsKey(ring))
+                {
+                    await dbContext.LockBirdForUpdateAsync(ring, cancellationToken);
+                }
+            }
+
+            // Phase 2: now that every relevant row is locked, derive and apply each bird's Alive
+            // value from its current latest spotlog.
+            foreach (var ring in touchedRings)
+            {
+                if (!birdsByRing.TryGetValue(ring, out var bird))
+                {
+                    continue;
+                }
 
                 if (bird.AliveManualOverride)
                 {
@@ -61,12 +84,8 @@ public static class SpotlogAliveReconciler
                     continue;
                 }
 
-                // Read only after the lock is held, not before — a "latest spotlog" read taken
-                // before the lock can itself already be stale by the time this bird's row is
-                // actually written (the same hazard SubmitSightingCommandHandler documents for
-                // its own read of the latest existing sighting).
                 var latest = await dbContext.Spotlogs.AsNoTracking()
-                    .Where(s => s.MetalRing == bird.MetalRing)
+                    .Where(s => s.MetalRing == ring)
                     .OrderByDescending(s => s.Ts)
                     .ThenByDescending(s => s.SubmissionTs)
                     .ThenByDescending(s => s.SpotId)
@@ -78,11 +97,19 @@ public static class SpotlogAliveReconciler
                 if (latest is not null && bird.Alive != latest.IsAlive)
                 {
                     bird.Alive = latest.IsAlive;
-                    changed = true;
                 }
             }
 
-            if (changed)
+            // Based on the change tracker rather than an explicit flag: LockBirdForUpdateAsync's
+            // CurrentValues.SetValues merge (see FlatHolmGullsDbContext) can itself mark a bird
+            // Modified if any of its columns changed since the pre-transaction load above, even
+            // for a bird whose Alive value this method leaves untouched. Deciding whether to save
+            // from an explicit flag could leave such an entity sitting Modified in the shared,
+            // request-scoped change tracker after this transaction commits and its locks release —
+            // so a later, unrelated SaveChangesAsync in the same request (e.g.
+            // ImportSpotlogsCommandHandler's observer-name pairing, which runs right after this
+            // call) would flush it outside this method's transaction and lock entirely.
+            if (dbContext.ChangeTracker.Entries<BirdBto>().Any(e => e.State == EntityState.Modified))
             {
                 await dbContext.SaveChangesAsync(cancellationToken);
             }

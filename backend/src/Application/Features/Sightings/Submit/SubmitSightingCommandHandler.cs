@@ -151,7 +151,14 @@ public sealed class SubmitSightingCommandHandler
                 };
                 this.dbContext.Spotlogs.Add(spotlog);
 
-                if (isMostRecent)
+                // An admin's manually-set Alive value (BirdBto.AliveManualOverride) always wins
+                // over what any spotlog implies — including this one, even though it's the most
+                // recent — the same rule SpotlogAliveReconciler enforces for every admin-side
+                // write path. Without this, a public submission could silently overturn a
+                // deliberate admin correction (e.g. marking a bird known dead when no spotlog yet
+                // reflects it) the moment a new sighting came in.
+                var updatesAlive = isMostRecent && !bird.AliveManualOverride;
+                if (updatesAlive)
                 {
                     bird.Alive = isAlive;
                 }
@@ -164,9 +171,9 @@ public sealed class SubmitSightingCommandHandler
                 await this.dbContext.SaveChangesAsync(cancellationToken);
 
                 // Only the alive -> dead transition is newsworthy; re-reporting a known dead
-                // gull, or a backdated report that doesn't move the bird's current status, is
-                // not.
-                becameDead = isMostRecent && wasAlive && !isAlive;
+                // gull, a backdated report that doesn't move the bird's current status, or one an
+                // admin override held back from actually applying, is not.
+                becameDead = updatesAlive && wasAlive && !isAlive;
                 if (becameDead)
                 {
                     this.dbContext.Notifications.Add(new Notification
