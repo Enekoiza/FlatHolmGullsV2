@@ -1,0 +1,456 @@
+<template>
+<style>
+  @font-face {
+    font-family: "Public Sans";
+    src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuFpm5ww.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: "Public Sans";
+    src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: "IBM Plex Mono";
+    src: url("capture/assets/fonts/-F63fjptAgt5VM-kVkqdyU8n5ig.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: "IBM Plex Mono";
+    src: url("capture/assets/fonts/-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+  }
+
+  #root {
+    width: 1920px;
+    height: 1080px;
+    position: relative;
+    overflow: hidden;
+    container-type: size;
+    font-family: "Public Sans", sans-serif;
+  }
+
+  #root .rec-bg {
+    position: absolute;
+    inset: 0;
+    background: #E9DFCA;
+  }
+
+  #root .rec-topbar {
+    position: absolute;
+    top: 64px;
+    left: 96px;
+    right: 210px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #root .rec-mono {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #296C7B;
+    font-size: 22px;
+  }
+  #root .rec-monogram {
+    position: absolute;
+    top: 48px;
+    right: 96px;
+    width: 90px;
+    height: 90px;
+    border: 2px solid #2F7D8F;
+    border-radius: 50%;
+    background: #0D2430;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #root .rec-monogram img {
+    width: 38px;
+    height: 38px;
+    display: block;
+  }
+
+  #root .rec-headline {
+    position: absolute;
+    left: 96px;
+    top: 168px;
+    width: 1728px;
+    font-weight: 500;
+    font-size: 88px;
+    line-height: 1.0;
+    letter-spacing: -0.02em;
+    color: #16282F;
+    white-space: nowrap;
+  }
+
+  /* Real capture — cropped to the form + map column, positioned via measured offsets. */
+  #root .rec-media {
+    position: absolute;
+    left: 96px;
+    top: 300px;
+    width: 1140px;
+    height: 580px;
+    border: 2px solid #2F7D8F;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #FBF7EE;
+    transform-origin: 50% 50%;
+  }
+  #root .rec-media img {
+    position: absolute;
+    left: -226px;
+    top: -189px;
+    width: 1609px;
+    height: 905px;
+    display: block;
+  }
+
+  #root .rec-cursor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #D8452A;
+    border: 3px solid #FBF7EE;
+    box-shadow: 0 0 0 2px #16282F;
+    transform-origin: 50% 50%;
+    z-index: 5;
+  }
+
+  #root .rec-pin {
+    position: absolute;
+    left: 936px;
+    top: 549px;
+    width: 30px;
+    height: 40px;
+    transform-origin: 50% 100%;
+    z-index: 4;
+  }
+
+  #root .rec-ripple {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    margin-top: -11px;
+    border: 3px solid #D8452A;
+    border-radius: 50%;
+    z-index: 4;
+  }
+
+  /* Checklist column — right third. */
+  #root .rec-checklist {
+    position: absolute;
+    left: 1268px;
+    top: 300px;
+    width: 556px;
+  }
+  #root .rec-kicker {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #D8452A;
+    font-size: 24px;
+    margin-bottom: 22px;
+  }
+  #root .rec-list {
+    list-style: none;
+  }
+  #root .rec-item {
+    display: flex;
+    align-items: baseline;
+    gap: 18px;
+    padding: 12px 0;
+    border-top: 2px solid #2F7D8F;
+  }
+  #root .rec-item:first-child {
+    border-top: none;
+  }
+  #root .rec-ordinal {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 500;
+    font-size: 20px;
+    color: #266A79;
+    flex: 0 0 auto;
+  }
+  #root .rec-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.34em;
+  }
+  #root .rec-word {
+    display: inline-block;
+    font-weight: 400;
+    font-size: 32px;
+    line-height: 1.15;
+    color: #16282F;
+    transform-origin: 50% 50%;
+    text-shadow: 0 0 0 rgba(216, 69, 42, 0);
+  }
+</style>
+
+<div data-hf-id="rec-root" id="root" data-composition-id="03-record" data-start="0" data-duration="9.5" data-width="1920" data-height="1080">
+  <div data-hf-id="rec-bg1" class="clip rec-bg" data-start="0" data-duration="9.5" data-track-index="0"></div>
+
+  <div data-hf-id="rec-tb1" class="clip rec-topbar" data-start="0" data-duration="9.5" data-track-index="1">
+    <span data-hf-id="rec-tb2" class="rec-mono">FLAT HOLM GULLS</span>
+    <span data-hf-id="rec-tb3" class="rec-mono">03 / 07</span>
+  </div>
+  <div data-hf-id="rec-mg1" class="clip rec-monogram" data-start="0" data-duration="9.5" data-track-index="8">
+    <img data-hf-id="rec-mg2" src="assets/logo-52d87d6e.svg" alt="">
+  </div>
+
+  <div data-hf-id="rec-hl1" id="rec-headline" class="clip rec-headline" data-start="0" data-duration="9.5" data-track-index="2">
+    Report a sighting in seconds
+  </div>
+
+  <div data-hf-id="rec-md1" id="rec-media" class="clip rec-media" data-start="0" data-duration="9.5" data-track-index="3">
+    <img data-hf-id="rec-md2" src="assets/full-page.png" alt="Record a sighting form and map">
+  </div>
+
+  <div data-hf-id="rec-cl1" class="clip rec-checklist" data-start="0" data-duration="9.5" data-track-index="4">
+    <div data-hf-id="rec-ck1" class="rec-kicker">No account needed</div>
+    <ul data-hf-id="rec-ul1" class="rec-list">
+      <li data-hf-id="rec-li1" class="rec-item">
+        <span data-hf-id="rec-or1" class="rec-ordinal">01</span>
+        <span data-hf-id="rec-ln1" class="rec-line" data-word="ring-code">
+          <span data-hf-id="rec-w1a" class="rec-word">Colour</span><span data-hf-id="rec-w1b" class="rec-word">ring</span><span data-hf-id="rec-w1c" class="rec-word">code</span>
+        </span>
+      </li>
+      <li data-hf-id="rec-li2" class="rec-item">
+        <span data-hf-id="rec-or2" class="rec-ordinal">02</span>
+        <span data-hf-id="rec-ln2" class="rec-line" data-word="species-date">
+          <span data-hf-id="rec-w2a" class="rec-word">Species</span><span data-hf-id="rec-w2b" class="rec-word">&amp;</span><span data-hf-id="rec-w2c" class="rec-word">date</span><span data-hf-id="rec-w2d" class="rec-word">seen</span>
+        </span>
+      </li>
+      <li data-hf-id="rec-li3" class="rec-item">
+        <span data-hf-id="rec-or3" class="rec-ordinal">03</span>
+        <span data-hf-id="rec-ln3" class="rec-line" data-word="ring-colour">
+          <span data-hf-id="rec-w3a" class="rec-word">Ring</span><span data-hf-id="rec-w3b" class="rec-word">colour</span>
+        </span>
+      </li>
+      <li data-hf-id="rec-li4" class="rec-item">
+        <span data-hf-id="rec-or4" class="rec-ordinal">04</span>
+        <span data-hf-id="rec-ln4" class="rec-line" data-word="observer-email">
+          <span data-hf-id="rec-w4a" class="rec-word">Observer</span><span data-hf-id="rec-w4b" class="rec-word">name</span><span data-hf-id="rec-w4c" class="rec-word">&amp;</span><span data-hf-id="rec-w4d" class="rec-word">email</span>
+        </span>
+      </li>
+      <li data-hf-id="rec-li5" class="rec-item">
+        <span data-hf-id="rec-or5" class="rec-ordinal">05</span>
+        <span data-hf-id="rec-ln5" class="rec-line" data-word="condition-notes">
+          <span data-hf-id="rec-w5a" class="rec-word">Bird</span><span data-hf-id="rec-w5b" class="rec-word">condition</span><span data-hf-id="rec-w5c" class="rec-word">&amp;</span><span data-hf-id="rec-w5d" class="rec-word">notes</span>
+        </span>
+      </li>
+      <li data-hf-id="rec-li6" class="rec-item">
+        <span data-hf-id="rec-or6" class="rec-ordinal">06</span>
+        <span data-hf-id="rec-ln6" class="rec-line" data-word="map-pin">
+          <span data-hf-id="rec-w6a" class="rec-word">Pin</span><span data-hf-id="rec-w6b" class="rec-word">dropped</span><span data-hf-id="rec-w6c" class="rec-word">on</span><span data-hf-id="rec-w6d" class="rec-word">the</span><span data-hf-id="rec-w6e" class="rec-word">map</span>
+        </span>
+      </li>
+    </ul>
+  </div>
+
+  <div data-hf-id="rec-rp1" id="rec-ripple-pin" class="clip rec-ripple" style="left:951px; top:589px;" data-start="7.3" data-duration="0.6" data-track-index="6"></div>
+  <div data-hf-id="rec-rp2" id="rec-ripple-save" class="clip rec-ripple" style="left:221px; top:823px;" data-start="8.3" data-duration="0.6" data-track-index="6"></div>
+
+  <svg data-hf-id="rec-pin1" id="rec-pin" class="clip rec-pin" data-start="7.3" data-duration="2.2" data-track-index="5" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg">
+    <path data-hf-id="rec-pin2" d="M15 0C6.7 0 0 6.7 0 15c0 11 15 25 15 25s15-14 15-25C30 6.7 23.3 0 15 0z" fill="#D8452A"></path>
+    <circle data-hf-id="rec-pin3" cx="15" cy="15" r="6" fill="#FBF7EE"></circle>
+  </svg>
+
+  <div data-hf-id="rec-cur1" id="rec-cursor" class="clip rec-cursor" data-start="0" data-duration="9.5" data-track-index="7"></div>
+</div>
+
+<script>
+  (function () {
+    var tl = gsap.timeline({ paused: true });
+
+    // Chrome + headline + media crop-in — Scene 1 (0.0-1.0s).
+    tl.fromTo("#root .rec-topbar", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0);
+    tl.fromTo("#root .rec-monogram", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.35, ease: "power3.out" }, 0.05);
+    tl.fromTo("#rec-headline", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.1);
+    tl.fromTo("#rec-media", { opacity: 0, scale: 1.04 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, 0.05);
+
+    // Cursor waypoints — field centers measured against the media-block crop
+    // (crop origin 270,225 in the source capture, scale 0.8382; see build notes).
+    var WP = {
+      ringCode: [277.9, 374.6],
+      species: [526.0, 373.8],
+      dateSeen: [277.9, 445.0],
+      ringColour: [526.0, 444.2],
+      observer: [277.9, 514.6],
+      email: [526.0, 514.6],
+      condition: [225.1, 585.0],
+      notes: [401.1, 673.0],
+      map: [951.0, 589.2],
+      save: [220.9, 823.0]
+    };
+    function cx(p) { return p[0] - 13; }
+    function cy(p) { return p[1] - 13; }
+
+    // Cursor appears already on the first field.
+    tl.fromTo(
+      "#rec-cursor",
+      { opacity: 0, scale: 0.6, x: cx(WP.ringCode), y: cy(WP.ringCode) },
+      { opacity: 1, scale: 1, duration: 0.3, ease: "power2.out" },
+      0.5
+    );
+    // Small landing pulse on the very first touch.
+    tl.to("#rec-cursor", { scale: 1.18, duration: 0.12, ease: "power2.out" }, 1.0);
+    tl.to("#rec-cursor", { scale: 1, duration: 0.12, ease: "power2.in" }, 1.12);
+
+    // Scene 2 (1.0-7.0s) — cursor hops field to field as the checklist reveals.
+    tl.to("#rec-cursor", { x: cx(WP.species), y: cy(WP.species), duration: 0.4, ease: "power2.inOut" }, 1.7);
+    tl.to("#rec-cursor", { x: cx(WP.dateSeen), y: cy(WP.dateSeen), duration: 0.3, ease: "power2.inOut" }, 2.6);
+    tl.to("#rec-cursor", { x: cx(WP.ringColour), y: cy(WP.ringColour), duration: 0.2, ease: "power2.inOut" }, 3.1);
+    tl.to("#rec-cursor", { x: cx(WP.observer), y: cy(WP.observer), duration: 0.5, ease: "power2.inOut" }, 4.0);
+    tl.to("#rec-cursor", { x: cx(WP.email), y: cy(WP.email), duration: 0.1, ease: "power2.inOut" }, 4.9);
+    tl.to("#rec-cursor", { x: cx(WP.condition), y: cy(WP.condition), duration: 0.2, ease: "power2.inOut" }, 5.5);
+    tl.to("#rec-cursor", { x: cx(WP.notes), y: cy(WP.notes), duration: 0.1, ease: "power2.inOut" }, 6.0);
+    tl.to("#rec-cursor", { x: cx(WP.map), y: cy(WP.map), duration: 0.4, ease: "power2.inOut" }, 6.6);
+
+    // Scene 3 (7.0-9.0s) — pin drops on the map, cursor taps Save, then holds.
+    tl.to("#rec-cursor", { scale: 1.2, duration: 0.12, ease: "power2.out" }, 7.0);
+    tl.to("#rec-cursor", { scale: 1, duration: 0.12, ease: "power2.in" }, 7.12);
+    tl.fromTo(
+      "#rec-pin",
+      { opacity: 0, scale: 0.2, y: -14 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.45, ease: "back.out(2.4)" },
+      7.3
+    );
+    tl.fromTo(
+      "#rec-ripple-pin",
+      { opacity: 0.7, scale: 0.3 },
+      { opacity: 0, scale: 2.3, duration: 0.55, ease: "power2.out" },
+      7.3
+    );
+
+    tl.to("#rec-cursor", { x: cx(WP.save), y: cy(WP.save), duration: 0.35, ease: "power2.inOut" }, 7.8);
+    tl.to("#rec-cursor", { scale: 0.82, duration: 0.1, ease: "power2.in" }, 8.3);
+    tl.to("#rec-cursor", { scale: 1, duration: 0.14, ease: "power2.out" }, 8.4);
+    tl.fromTo(
+      "#rec-ripple-save",
+      { opacity: 0.7, scale: 0.3 },
+      { opacity: 0, scale: 2.3, duration: 0.55, ease: "power2.out" },
+      8.3
+    );
+
+    // Deliberate hold — a completed form, subtle jitter only (no exit; non-final frame).
+    tl.to("#rec-cursor", { y: "+=3", duration: 0.2, ease: "sine.inOut" }, 8.55);
+    tl.to("#rec-cursor", { y: "-=3", duration: 0.25, ease: "sine.inOut" }, 8.75);
+
+    // Checklist — per-word staggered reveal per line, timed just ahead of the
+    // cursor reaching each field group.
+    var LINES = [
+      { sel: "#rec-ln1 .rec-word", start: 0.7 },
+      { sel: "#rec-ln2 .rec-word", start: 1.8 },
+      { sel: "#rec-ln3 .rec-word", start: 3.0 },
+      { sel: "#rec-ln4 .rec-word", start: 4.2 },
+      { sel: "#rec-ln5 .rec-word", start: 5.4 },
+      { sel: "#rec-ln6 .rec-word", start: 6.7 }
+    ];
+    var wordStagger = 0.05;
+    LINES.forEach(function (line) {
+      var words = document.querySelectorAll(line.sel);
+      words.forEach(function (el, i) {
+        // Opacity-only entrance — the keyword-glow driver below owns this
+        // element's `transform` (scale) for the rest of the shot, so GSAP
+        // never touches transform here (avoids a transform-write conflict).
+        tl.fromTo(
+          el,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.32, ease: "power3.out" },
+          line.start + i * wordStagger
+        );
+      });
+    });
+    tl.fromTo(
+      "#root .rec-kicker",
+      { opacity: 0, x: 14 },
+      { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" },
+      0.4
+    );
+
+    // Keyword glow — asr-keyword-glow recipe, karaoke variant: one linear
+    // driver sweeps scene time; each checklist line lights up while the
+    // cursor is on its field, decaying to a dim rest level after.
+    var SCENE_DURATION = 9;
+    var ATTACK_DUR = 0.15;
+    var RELEASE = 0.35;
+    var REST_LEVEL = 0.1;
+    var MAX_BLUR = 32;
+    var MAX_SCALE_BOOST = 0.16;
+    var REST_RGB = { r: 22, g: 40, b: 47 };
+    var ACTIVE_RGB = { r: 203, g: 63, b: 37 };
+    var TIMINGS = {
+      "ring-code": { start: 1.0, end: 1.7 },
+      "species-date": { start: 2.1, end: 3.1 },
+      "ring-colour": { start: 3.3, end: 4.0 },
+      "observer-email": { start: 4.5, end: 5.5 },
+      "condition-notes": { start: 5.7, end: 6.6 },
+      "map-pin": { start: 7.0, end: 7.8 }
+    };
+
+    function envelope(time, start, end) {
+      if (time < start) return 0;
+      if (time < end) return Math.min((time - start) / ATTACK_DUR, 1);
+      var releaseEnd = end + RELEASE;
+      if (time < releaseEnd) return 1 - ((time - end) / RELEASE) * (1 - REST_LEVEL);
+      return REST_LEVEL;
+    }
+    function lerpChannel(a, b, t) {
+      return Math.round(a + (b - a) * t);
+    }
+    function colorAt(env) {
+      return (
+        "rgb(" +
+        lerpChannel(REST_RGB.r, ACTIVE_RGB.r, env) +
+        "," +
+        lerpChannel(REST_RGB.g, ACTIVE_RGB.g, env) +
+        "," +
+        lerpChannel(REST_RGB.b, ACTIVE_RGB.b, env) +
+        ")"
+      );
+    }
+
+    var lineEls = document.querySelectorAll("#root .rec-line[data-word]");
+    var driver = { t: 0 };
+    tl.to(
+      driver,
+      {
+        t: SCENE_DURATION,
+        duration: SCENE_DURATION,
+        ease: "none",
+        onUpdate: function () {
+          lineEls.forEach(function (el) {
+            var timing = TIMINGS[el.dataset.word];
+            if (!timing) return;
+            var env = envelope(driver.t, timing.start, timing.end);
+            var color = colorAt(env);
+            el.style.color = color;
+            var words = el.querySelectorAll(".rec-word");
+            words.forEach(function (w) {
+              w.style.textShadow = "0 0 " + (MAX_BLUR * env).toFixed(1) + "px rgba(203,63,37," + (env * 0.85).toFixed(2) + ")";
+              w.style.transform = "scale(" + (1 + MAX_SCALE_BOOST * env).toFixed(3) + ")";
+              w.style.color = color;
+            });
+          });
+        }
+      },
+      0
+    );
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["03-record"] = tl;
+  })();
+</script>
+</template>

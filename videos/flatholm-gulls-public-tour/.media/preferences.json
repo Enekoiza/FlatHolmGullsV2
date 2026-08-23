@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "preferences": {
+    "destination": {
+      "value": "youtube",
+      "confirmed_in": [
+        "flatholm-gulls-public-tour"
+      ],
+      "updated_at": "2026-08-22T22:26:34.116Z"
+    },
+    "aspect": {
+      "value": "1920x1080",
+      "confirmed_in": [
+        "flatholm-gulls-public-tour"
+      ],
+      "updated_at": "2026-08-22T22:26:34.184Z"
+    },
+    "language": {
+      "value": "en-GB",
+      "confirmed_in": [
+        "flatholm-gulls-public-tour"
+      ],
+      "updated_at": "2026-08-22T22:42:56.559Z"
+    },
+    "flow": {
+      "value": "automation",
+      "confirmed_in": [
+        "flatholm-gulls-public-tour"
+      ],
+      "updated_at": "2026-08-22T22:26:34.340Z"
+    },
+    "storyboard": {
+      "value": "yes",
+      "confirmed_in": [
+        "flatholm-gulls-public-tour"
+      ],
+      "updated_at": "2026-08-22T22:26:34.408Z"
+    },
+    "style_preset.product-launch-video": {
+      "value": "editorial-forest",
+      "confirmed_in": [
+        "flatholm-gulls-public-tour"
+      ],
+      "updated_at": "2026-08-22T22:32:20.667Z"
+    }
+  },
+  "sightings": {}
+}

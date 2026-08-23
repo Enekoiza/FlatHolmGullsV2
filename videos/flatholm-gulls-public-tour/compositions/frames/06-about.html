@@ -1,0 +1,235 @@
+<template>
+  <style>
+    #root {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+      container-type: size;
+      font-family: "Public Sans", sans-serif;
+    }
+
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 400;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuFpm5ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 500;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 600;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuyJ65ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 700;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymu8Z65ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      font-weight: 400;
+      src: url("capture/assets/fonts/-F63fjptAgt5VM-kVkqdyU8n5ig.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      font-weight: 500;
+      src: url("capture/assets/fonts/-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf") format("truetype");
+    }
+
+    #about06-scene {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0D2430;
+    }
+
+    #about06-camera {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      transform-origin: 50% 50%;
+      will-change: transform;
+    }
+
+    .about06-world {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+    }
+
+    .about06-photo {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .about06-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(13,36,48,0.55) 0%, rgba(13,36,48,0.05) 32%, rgba(13,36,48,0.05) 55%, rgba(13,36,48,0.72) 100%);
+    }
+
+    #about06-topbar {
+      position: absolute;
+      top: 64px;
+      left: 96px;
+      right: 210px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 500;
+      font-size: 22px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #FBF7EE;
+      z-index: 5;
+    }
+
+    #about06-monogram {
+      position: absolute;
+      top: 48px;
+      right: 96px;
+      width: 90px;
+      height: 90px;
+      border: 2px solid #2F7D8F;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #FBF7EE;
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 500;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      z-index: 5;
+      background: rgba(13,36,48,0.35);
+    }
+
+    #about06-support-1 {
+      position: absolute;
+      top: 200px;
+      right: 96px;
+      width: 260px;
+      height: 170px;
+      border-radius: 8px;
+      border: 2px solid #2F7D8F;
+      object-fit: cover;
+      display: block;
+      z-index: 4;
+    }
+
+    #about06-headline {
+      position: absolute;
+      left: 96px;
+      bottom: 340px;
+      width: 1100px;
+      z-index: 6;
+      font-family: "Public Sans", sans-serif;
+      font-weight: 500;
+      font-size: 68px;
+      line-height: 1.06;
+      letter-spacing: -0.02em;
+      color: #FBF7EE;
+    }
+
+    #about06-headline .about06-word {
+      display: inline-block;
+      opacity: 0;
+      margin-right: 0.28em;
+    }
+
+    #about06-headline .about06-accent {
+      color: #D8452A;
+    }
+
+    #about06-rule {
+      position: absolute;
+      left: 96px;
+      bottom: 300px;
+      width: 220px;
+      height: 2px;
+      background: #2F7D8F;
+      transform-origin: left center;
+      z-index: 6;
+    }
+  </style>
+
+  <div data-hf-id="hf-y3ee" id="root" data-composition-id="06-about" data-start="0" data-duration="5.5" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-ldud" id="about06-scene" class="clip" data-start="0" data-duration="5.5" data-track-index="0">
+      <div data-hf-id="hf-apnf" id="about06-camera" data-layout-allow-overflow="">
+        <div data-hf-id="hf-kogy" class="about06-world">
+          <img data-hf-id="hf-7i3e" class="about06-photo" src="assets/colour-ring-re-sightings-logged-in-2025.png" alt="">
+          <div data-hf-id="hf-ge3c" class="about06-scrim"></div>
+        </div>
+      </div>
+    </div>
+
+    <div data-hf-id="hf-ekxq" id="about06-topbar" class="clip" data-start="0" data-duration="5.5" data-track-index="1">
+      <span data-hf-id="hf-y97t">FLAT HOLM GULLS</span>
+      <span data-hf-id="hf-aj77">06 / 07</span>
+    </div>
+    <div data-hf-id="hf-yzbl" id="about06-monogram" class="clip" data-start="0" data-duration="5.5" data-track-index="2">FHG</div>
+
+    <img data-hf-id="hf-xtbu" id="about06-support-1" class="clip" data-start="0" data-duration="5.5" data-track-index="3" src="assets/image-4.png" alt="">
+
+    <div data-hf-id="hf-4z0p" id="about06-rule" class="clip" data-start="2.5" data-duration="3" data-track-index="4"></div>
+
+    <div data-hf-id="hf-5wiz" id="about06-headline" class="clip" data-start="2.5" data-duration="3" data-track-index="5">
+      <span data-hf-id="hf-yvy8" class="about06-word">Reported</span><span data-hf-id="hf-eps5" class="about06-word">across</span><span data-hf-id="hf-vfvm" class="about06-word about06-accent">Europe</span><span data-hf-id="hf-039y" class="about06-word">and</span><span data-hf-id="hf-kyob" class="about06-word about06-accent">North</span><span data-hf-id="hf-nmol" class="about06-word about06-accent">Africa</span>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script>
+    (function () {
+      var camera = document.getElementById("about06-camera");
+      var supports = [
+        document.getElementById("about06-support-1")
+      ];
+
+      var tl = gsap.timeline({ paused: true });
+
+      // Front-half slow push over the resighting-locations map (Scene 1, 0.0-2.5s).
+      // Phase 1 (initial, no tween): slightly pulled back.
+      var phase = { scale: 1.0 };
+      tl.to(phase, { scale: 1.09, duration: 2.5, ease: "power2.out" }, 0);
+      // Settle to stillness through Scene 2 (2.5-5.0s) -- no back-half re-push.
+      tl.to(phase, { scale: 1.1, duration: 2.5, ease: "power1.out" }, 2.5);
+
+      // Continuous micro-drift across the whole 5s, composed in the one writer.
+      var drift = { p: 0 };
+      tl.to(drift, {
+        p: Math.PI * 2 * 1.2,
+        duration: 5,
+        ease: "none",
+        onUpdate: function () {
+          var dx = Math.sin(drift.p) * 5;
+          var dy = Math.sin(drift.p * 1.3) * 3;
+          camera.style.transform = "scale(" + phase.scale + ") translate(" + dx + "px, " + dy + "px)";
+        }
+      }, 0);
+
+      // Supporting still (second map region) settles in quietly under the camera move (front half).
+      tl.fromTo(supports, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, ease: "power2.out" }, 0.5);
+
+      // Scene 2: headline reveals per-word, staggered, as the push settles to stillness.
+      tl.fromTo("#about06-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.out" }, 2.5);
+      tl.fromTo("#about06-headline .about06-word",
+        { opacity: 0, y: 28 },
+        { opacity: 1, y: 0, duration: 0.55, ease: "power2.out", stagger: 0.11 },
+      2.75);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["06-about"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,342 @@
+<template data-composition-id="05-stats">
+  <style>
+    #root {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+      container-type: size;
+      font-family: "Public Sans", sans-serif;
+    }
+
+    @font-face {
+      font-family: "Public Sans";
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuFpm5ww.ttf") format("truetype");
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf") format("truetype");
+      font-weight: 500;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuyJ65ww.ttf") format("truetype");
+      font-weight: 600;
+    }
+    @font-face {
+      font-family: "Public Sans";
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymu8Z65ww.ttf") format("truetype");
+      font-weight: 700;
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      src: url("capture/assets/fonts/-F63fjptAgt5VM-kVkqdyU8n5ig.ttf") format("truetype");
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      src: url("capture/assets/fonts/-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf") format("truetype");
+      font-weight: 500;
+    }
+
+    #root .mono {
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #629DAA;
+    }
+
+    #root .stats-bg {
+      position: absolute;
+      inset: 0;
+      background: #0D2430;
+    }
+    #root .stats-bg::before,
+    #root .stats-bg::after {
+      content: "";
+      position: absolute;
+      width: 1100px;
+      height: 1100px;
+      border-radius: 50%;
+      filter: blur(2px);
+      opacity: 0.5;
+    }
+    #root .stats-bg::before {
+      top: -520px;
+      left: -360px;
+      background: radial-gradient(circle, rgba(47, 125, 143, 0.35) 0%, rgba(47, 125, 143, 0) 68%);
+    }
+    #root .stats-bg::after {
+      bottom: -620px;
+      right: -420px;
+      background: radial-gradient(circle, rgba(216, 69, 42, 0.22) 0%, rgba(216, 69, 42, 0) 70%);
+    }
+
+    #root .stats-topbar {
+      position: absolute;
+      top: 64px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 22px;
+    }
+    #root .stats-monogram {
+      position: absolute;
+      top: 48px;
+      right: 96px;
+      width: 130px;
+      height: 130px;
+      border: 2px solid #2F7D8F;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #E9DFCA;
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 500;
+      font-size: 20px;
+      letter-spacing: 0.1em;
+    }
+
+    #root .stats-camera {
+      position: absolute;
+      inset: 0;
+      transform-origin: 50% 46%;
+    }
+
+    #root .stats-headline {
+      position: absolute;
+      left: 96px;
+      top: 236px;
+      width: 780px;
+      font-weight: 500;
+      font-size: 56px;
+      line-height: 1.04;
+      letter-spacing: -0.01em;
+      color: #E9DFCA;
+    }
+
+    #root .stats-kpi-rule {
+      position: absolute;
+      left: 100px;
+      top: 424px;
+      width: 620px;
+      height: 2px;
+      background: #2F7D8F;
+    }
+    #root .stats-kpi-tag {
+      position: absolute;
+      left: 100px;
+      top: 434px;
+      font-size: 22px;
+    }
+    #root .counter-wrap {
+      position: absolute;
+      left: 96px;
+      top: 540px;
+      width: 640px;
+      height: 240px;
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-start;
+    }
+    #root .counter {
+      font-variant-numeric: tabular-nums;
+      display: inline-block;
+      font-size: 220px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      color: #D8452A;
+      transform-origin: left bottom;
+      line-height: 1;
+    }
+    #root .counter-suffix {
+      font-size: 110px;
+      font-weight: 500;
+      color: #D8452A;
+      opacity: 0;
+      transform: translateY(20px);
+      margin-left: 6px;
+      line-height: 1;
+    }
+    #root .stats-kpi-label {
+      position: absolute;
+      left: 100px;
+      top: 798px;
+      font-size: 24px;
+    }
+
+    #root .stats-media {
+      position: absolute;
+      right: 96px;
+      top: 246px;
+      width: 860px;
+      height: 548px;
+      background: #FBF7EE;
+      border: 2px solid #2F7D8F;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    #root .stats-media img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+    }
+    #root .stats-footline {
+      position: absolute;
+      left: 96px;
+      right: 96px;
+      top: 858px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 20px;
+    }
+  </style>
+
+  <div data-hf-id="hf-6mlu" id="root" data-composition-id="05-stats" data-start="0" data-duration="6.5" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-v7fh" class="stats-bg clip" data-start="0" data-duration="6.5" data-track-index="0"></div>
+
+    <div data-hf-id="hf-5mge" class="stats-topbar clip mono" data-start="0" data-duration="6.5" data-track-index="1">
+      <span data-hf-id="hf-y97t">FLAT HOLM GULLS</span>
+      <span data-hf-id="hf-m3jg">05 / 07</span>
+    </div>
+    <div data-hf-id="hf-qas6" class="stats-monogram clip" data-start="0" data-duration="6.5" data-track-index="2">FHG</div>
+
+    <div data-hf-id="hf-vukn" class="stats-camera">
+      <div data-hf-id="hf-n7eg" id="stats-headline" class="stats-headline clip" data-start="0" data-duration="6.5" data-track-index="4">
+        35+ years of data, one sighting at a time
+      </div>
+
+      <div data-hf-id="hf-81er" class="stats-kpi-rule clip" data-start="0" data-duration="6.5" data-track-index="5"></div>
+      <div data-hf-id="hf-r0nn" class="stats-kpi-tag mono clip" data-start="0" data-duration="6.5" data-track-index="6">THE PROOF</div>
+
+      <div data-hf-id="hf-a5fh" class="counter-wrap clip" data-start="0" data-duration="6.5" data-track-index="7">
+        <span data-hf-id="hf-mapn" id="stats-counter" class="counter">0</span><span data-hf-id="hf-3efy" id="stats-counter-suffix" class="counter-suffix">+</span>
+      </div>
+      <div data-hf-id="hf-z5k2" id="stats-kpi-label" class="stats-kpi-label mono clip" data-start="0" data-duration="6.5" data-track-index="8">
+        Years of the project
+      </div>
+
+      <div data-hf-id="hf-4313" id="stats-media" class="stats-media clip" data-start="0" data-duration="6.5" data-track-index="9">
+        <img data-hf-id="hf-1vx7" src="capture/screenshots/statistics/full-page.png" alt="">
+      </div>
+    </div>
+
+    <div data-hf-id="hf-p10y" class="stats-footline mono clip" data-start="0" data-duration="6.5" data-track-index="3">
+      <span data-hf-id="hf-4flp">FLAT HOLM RINGING GROUP</span>
+      <span data-hf-id="hf-bky1">PROJECT STATISTICS</span>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script>
+    (function () {
+      var tl = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      window.__timelines["05-stats"] = tl;
+
+      // Chrome fade-up
+      tl.fromTo(
+        ".stats-topbar, .stats-monogram, .stats-footline",
+        { opacity: 0, y: 10 },
+        { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" },
+        0
+      );
+
+      // Slow continuous zoom-in on the whole content group, stops by 4.0s (no back-half pan)
+      tl.fromTo(
+        ".stats-camera",
+        { scale: 1.0 },
+        { scale: 1.025, duration: 4.0, ease: "none" },
+        0
+      );
+
+      // Scene 1 (0.0-1.5s): headline enters
+      tl.fromTo(
+        "#stats-headline",
+        { opacity: 0, y: 30 },
+        { opacity: 1, y: 0, duration: 0.9, ease: "power2.out" },
+        0.15
+      );
+      tl.fromTo(
+        ".stats-kpi-rule",
+        { opacity: 0, scaleX: 0 },
+        { opacity: 1, scaleX: 1, duration: 0.6, ease: "power2.out" },
+        0.6
+      );
+      tl.fromTo(
+        ".stats-kpi-tag",
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" },
+        0.75
+      );
+
+      // Scene 2 (1.5-4.0s): the "35+" KPI counts up 0->35 with escalating scale
+      var COUNT_START = 1.6;
+      var COUNT_DUR = 1.8; // lands at 3.4s
+      var counter = document.getElementById("stats-counter");
+      var counterState = { value: 0 };
+      var START_SIZE = 96; // ~44% of END_SIZE(220) for dramatic escalation
+      var END_SIZE = 220;
+      var START_SCALE = START_SIZE / END_SIZE;
+
+      // Hero visible from t=0 at its small start scale (no CSS-hidden state) —
+      // only the GROWTH is timed to Scene 2, per the shot sequence.
+      tl.set("#stats-counter", { scale: START_SCALE }, 0);
+
+      tl.to(
+        counterState,
+        {
+          value: 35,
+          duration: COUNT_DUR,
+          ease: "power3.out",
+          onUpdate: function () {
+            counter.textContent = Math.round(counterState.value).toLocaleString();
+          },
+        },
+        COUNT_START
+      );
+      tl.to(
+        "#stats-counter",
+        { scale: 1, duration: COUNT_DUR, ease: "power3.out" },
+        COUNT_START
+      );
+
+      // Label fades in early, before the count peaks
+      tl.fromTo(
+        "#stats-kpi-label",
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" },
+        COUNT_START + 0.15
+      );
+
+      // Suffix slides in after the count lands
+      tl.fromTo(
+        "#stats-counter-suffix",
+        { opacity: 0, y: 20 },
+        { opacity: 1, y: 0, duration: 0.4, ease: "back.out(1.6)" },
+        COUNT_START + COUNT_DUR
+      );
+
+      // The real /statistics capture cuts in as the count lands
+      tl.fromTo(
+        "#stats-media",
+        { opacity: 0, scale: 0.94 },
+        { opacity: 1, scale: 1, duration: 0.45, ease: "power2.out" },
+        COUNT_START + COUNT_DUR
+      );
+
+      // Scene 3 (4.0-6.0s): hold on the resolved stat + chart, subtle jitter only, no pan
+      tl.to(".stats-camera", { x: -3, y: 2, duration: 0.6, ease: "sine.inOut" }, 4.0);
+      tl.to(".stats-camera", { x: 2, y: -2, duration: 0.6, ease: "sine.inOut" }, 4.6);
+      tl.to(".stats-camera", { x: 0, y: 0, duration: 0.6, ease: "sine.inOut" }, 5.2);
+      tl.to(".stats-camera", { x: 0, y: 0, duration: 0.2, ease: "none" }, 5.8);
+    })();
+  </script>
+</template>
