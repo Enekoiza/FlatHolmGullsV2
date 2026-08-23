@@ -50,7 +50,7 @@ pipeline.
 | `Jwt:Issuer` / `Jwt:Audience` | JWT issuer/audience. |
 | `Jwt:SigningKey` | Symmetric signing key (**secret**, 32+ chars). |
 | `Jwt:ExpiryMinutes` | Token lifetime. |
-| `PhotoStorage:RootPath` | Filesystem directory where photos are written (only the file name is stored in the DB). Must be an absolute path outside the app's own directory — the API refuses to start otherwise (see `deploy/README.md`). |
+| `PhotoStorage:RootPath` | Filesystem directory where photos are written (only the file name is stored in the DB). Must be an absolute path outside the app's own directory — the API refuses to start otherwise (see `deploy/README.md`). `appsettings.Development.json` ships Windows-style defaults (`D:/TestPhotos`); on macOS/Linux, override both `*Storage:RootPath` values via user-secrets or `PhotoStorage__RootPath`/`EmbedStorage__RootPath` env vars — a Windows drive path isn't absolute there and the app won't start with it. |
 | `EmbedStorage:RootPath` | Filesystem directory where uploaded news HTML embeds (e.g. a standalone map) are written. Same absolute-path requirement as `PhotoStorage:RootPath`. |
 | `Upload:AllowedContentTypes` | Permitted image content types (default `image/jpeg`, `image/png`, `image/webp`). |
 | `Upload:MaxFileSizeBytes` | Per-file size limit (default 5 MB). |

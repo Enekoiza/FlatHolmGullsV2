@@ -47,12 +47,16 @@ public static class DependencyInjection
         // Fail at startup rather than lazily on the first request that touches storage (both
         // options types are consumed by AddScoped services, so their own constructors only run
         // per-request) — see StorageRootPath for why a relative or placeholder path is unsafe.
+        // probeWritable: true here (and only here) — this runs once at startup, unlike the
+        // re-validation each storage service's own constructor does per request.
         StorageRootPath.Require(
             PhotoStorageOptions.SectionName,
-            configuration.GetSection(PhotoStorageOptions.SectionName)[nameof(PhotoStorageOptions.RootPath)]);
+            configuration.GetSection(PhotoStorageOptions.SectionName)[nameof(PhotoStorageOptions.RootPath)],
+            probeWritable: true);
         StorageRootPath.Require(
             EmbedStorageOptions.SectionName,
-            configuration.GetSection(EmbedStorageOptions.SectionName)[nameof(EmbedStorageOptions.RootPath)]);
+            configuration.GetSection(EmbedStorageOptions.SectionName)[nameof(EmbedStorageOptions.RootPath)],
+            probeWritable: true);
 
         var uploadOptions = new PhotoUploadOptions();
         configuration.GetSection(PhotoUploadOptions.SectionName).Bind(uploadOptions);

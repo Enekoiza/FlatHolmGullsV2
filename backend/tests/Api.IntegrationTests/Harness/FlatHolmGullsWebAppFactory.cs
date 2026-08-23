@@ -130,9 +130,9 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         // AddInfrastructure's startup validation (StorageRootPath.Require) actually creates and
         // write-probes this directory during host build, even though ConfigureWebHost below
         // swaps in the in-memory fakes before any request runs — so this isn't just defensive.
-        // Best-effort: a prior test run's earlier flake with recursive deletes on teardown
-        // (see ebb3781) means a transient AV/handle-lock failure here should not fail the whole
-        // suite over a temp directory.
+        // Best-effort: a transient AV/handle-lock failure on a recursive delete (common enough on
+        // Windows CI runners) should not fail the whole suite over a temp directory nothing but
+        // this factory itself ever touches.
         try
         {
             if (Directory.Exists(this.storageRootPath))
@@ -140,7 +140,7 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
                 Directory.Delete(this.storageRootPath, recursive: true);
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }
