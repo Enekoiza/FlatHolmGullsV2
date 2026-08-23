@@ -127,12 +127,21 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         await this.database.DisposeAsync();
         await base.DisposeAsync();
 
-        // Nothing is expected to have written here (ConfigureWebHost swaps in the in-memory
-        // fakes below before any request runs), but this cleans up defensively rather than
-        // leaving a directory behind if that ever changes.
-        if (Directory.Exists(this.storageRootPath))
+        // AddInfrastructure's startup validation (StorageRootPath.Require) actually creates and
+        // write-probes this directory during host build, even though ConfigureWebHost below
+        // swaps in the in-memory fakes before any request runs — so this isn't just defensive.
+        // Best-effort: a prior test run's earlier flake with recursive deletes on teardown
+        // (see ebb3781) means a transient AV/handle-lock failure here should not fail the whole
+        // suite over a temp directory.
+        try
         {
-            Directory.Delete(this.storageRootPath, recursive: true);
+            if (Directory.Exists(this.storageRootPath))
+            {
+                Directory.Delete(this.storageRootPath, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
         }
     }
 

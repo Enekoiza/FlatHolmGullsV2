@@ -52,7 +52,10 @@ public sealed class FileSystemEmbedStorageTests : IDisposable
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("embeds")]
-    [InlineData("<absolute-or-relative-path-to-embed-storage>")]
+    // Kept in sync with appsettings.json's EmbedStorage:RootPath placeholder — not just another
+    // relative path, but specifically the value production would silently inherit if the real
+    // env var were ever missing.
+    [InlineData("<absolute-path-to-embed-storage>")]
     public void Constructor_rejects_a_root_path_that_is_not_absolute(string rootPath)
     {
         Should.Throw<InvalidOperationException>(() => new FileSystemEmbedStorage(
