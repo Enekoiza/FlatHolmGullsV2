@@ -78,13 +78,12 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
 
     public FileSystemPhotoStorage(IOptions<PhotoStorageOptions> options, ILogger<FileSystemPhotoStorage> logger)
     {
-        this.rootPath = options.Value.RootPath;
+        // probeWritable: false — this constructor runs per request (AddScoped); the
+        // create-and-write-probe already ran once at startup via AddInfrastructure. This call
+        // still re-validates the path shape (cheap, string-only) in case Options ever gets
+        // reloaded with a bad value after startup.
+        this.rootPath = StorageRootPath.Require(PhotoStorageOptions.SectionName, options.Value.RootPath, probeWritable: false);
         this.logger = logger;
-
-        if (string.IsNullOrWhiteSpace(this.rootPath))
-        {
-            throw new InvalidOperationException("PhotoStorage:RootPath is not configured.");
-        }
 
         Directory.CreateDirectory(this.rootPath);
         this.thumbnailPath = Path.Combine(this.rootPath, ThumbnailDirectoryName);

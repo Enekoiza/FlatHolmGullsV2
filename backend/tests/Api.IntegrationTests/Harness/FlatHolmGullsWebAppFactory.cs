@@ -18,6 +18,13 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
 {
     private readonly DatabaseFixture database = new();
 
+    // AddInfrastructure now validates PhotoStorage:RootPath/EmbedStorage:RootPath are absolute
+    // paths at startup (see StorageRootPath) — appsettings.json's placeholders would otherwise
+    // fail every test host the moment it builds, even though ConfigureWebHost below replaces the
+    // real FileSystem*Storage implementations with in-memory fakes that never touch this path.
+    private readonly string storageRootPath =
+        Path.Combine(Path.GetTempPath(), "flatholmgulls-tests-storage-" + Guid.NewGuid().ToString("N"));
+
     public FakeEmailSender EmailSender { get; } = new();
 
     public FakeEmailQueue EmailQueue { get; } = new();
@@ -96,6 +103,8 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         // URI, and this process runs as "Production" (no ASPNETCORE_ENVIRONMENT override), so it
         // never picks up appsettings.Development.json's real localhost origins either.
         Environment.SetEnvironmentVariable("Cors__AllowedOrigins__0", "https://tests.invalid");
+        Environment.SetEnvironmentVariable("PhotoStorage__RootPath", Path.Combine(this.storageRootPath, "photos"));
+        Environment.SetEnvironmentVariable("EmbedStorage__RootPath", Path.Combine(this.storageRootPath, "embeds"));
         Environment.SetEnvironmentVariable("Eniflare__Url", string.Empty);
         Environment.SetEnvironmentVariable("Eniflare__ApiKey", string.Empty);
         Environment.SetEnvironmentVariable("GoogleGeoLocApiKey", string.Empty);
@@ -117,6 +126,23 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
     {
         await this.database.DisposeAsync();
         await base.DisposeAsync();
+
+        // AddInfrastructure's startup validation (StorageRootPath.Require) actually creates and
+        // write-probes this directory during host build, even though ConfigureWebHost below
+        // swaps in the in-memory fakes before any request runs — so this isn't just defensive.
+        // Best-effort: a transient AV/handle-lock failure on a recursive delete (common enough on
+        // Windows CI runners) should not fail the whole suite over a temp directory nothing but
+        // this factory itself ever touches.
+        try
+        {
+            if (Directory.Exists(this.storageRootPath))
+            {
+                Directory.Delete(this.storageRootPath, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Shouldly;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Memory;
 using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
@@ -19,6 +20,21 @@ using Xunit;
 public sealed class FileSystemPhotoStorageTests : IDisposable
 {
     private readonly string rootPath = Path.Combine(Path.GetTempPath(), "flatholmgulls-tests-" + Guid.NewGuid().ToString("N"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("photos")]
+    // Kept in sync with appsettings.json's PhotoStorage:RootPath placeholder — not just another
+    // relative path, but specifically the value production would silently inherit if the real
+    // env var were ever missing.
+    [InlineData("<absolute-path-to-photo-storage>")]
+    public void Constructor_rejects_a_root_path_that_is_not_absolute(string badRootPath)
+    {
+        Should.Throw<InvalidOperationException>(() => new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = badRootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance));
+    }
 
     [Fact]
     public async Task DeleteAsync_removes_a_previously_saved_photo_from_disk()
@@ -358,9 +374,20 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         }
     }
 
+    // Deliberately not SixLabors.ImageSharp.Configuration.Default: that's the process-wide static
+    // instance Infrastructure.DependencyInjection.AddInfrastructure mutates to a 256MB decode-buffer
+    // limit, so building a >256MB fixture here (see the 10100x10050 case below) would fail whenever
+    // this test happens to run in the same process *after* any WebApplicationFactory-backed test —
+    // an order-dependent flake, not anything about the photo itself. A dedicated Configuration with
+    // its own, generously-sized allocator keeps fixture construction independent of that shared state.
+    private static readonly Configuration FixtureConfiguration = new()
+    {
+        MemoryAllocator = MemoryAllocator.Create(new MemoryAllocatorOptions { AllocationLimitMegabytes = 512 }),
+    };
+
     private static byte[] CreateJpegBytes(int width, int height)
     {
-        using var image = new Image<Rgba32>(width, height);
+        using var image = new Image<Rgba32>(FixtureConfiguration, width, height);
         using var stream = new MemoryStream();
         image.Save(stream, new JpegEncoder());
         return stream.ToArray();
