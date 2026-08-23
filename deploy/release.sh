@@ -73,11 +73,16 @@ for _ in $(seq 1 30); do
   # No -f: a 503 (HealthEndpoints.cs reports this when the database is down, deliberately
   # still binding and answering — see Program.cs) means the *process* came up fine, which is
   # everything this gate is checking for. Only "no HTTP response at all" (curl itself fails,
-  # $code stays empty) counts as not-yet-healthy. No -S either: a normal few-second cold start
-  # would otherwise print several spurious "curl: (7) Failed to connect" lines on the way up.
-  code="$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" 2>/dev/null || true)"
+  # $code comes back "000") counts as not-yet-healthy. No -S either: a normal few-second cold
+  # start would otherwise print several spurious "curl: (7) Failed to connect" lines on the way
+  # up. --connect-timeout/--max-time bound each individual poll — GET /health hits the database
+  # with EnableRetryOnFailure, so during a real outage a single unbounded poll could otherwise
+  # block for minutes, defeating the whole point of a 30s-bounded loop.
+  code="$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 2 --max-time 5 "$HEALTH_URL" 2>/dev/null || true)"
   case "$code" in
-    200|503)
+    # 429 (Health's own rate limit — 30 requests/60s per IP, exactly what a full 30-attempt
+    # loop can hit) still proves the process is up and serving, same as 200/503.
+    200|429|503)
       DEPLOY_HEALTHY=1
       break
       ;;
