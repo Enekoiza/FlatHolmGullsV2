@@ -34,12 +34,13 @@ builder.Host.UseSerilog((context, services, configuration) =>
     if (!string.IsNullOrWhiteSpace(eniflareUrl) && !string.IsNullOrWhiteSpace(eniflareApiKey))
     {
         configuration.WriteTo.Logger(eniflare => eniflare
-            // Eniflare is a curated observability feed, not a console mirror: hold every
-            // Microsoft/System category to Warning here (independent of the root levels, which
-            // stay chatty for the local console/file so things like dev EF SQL logging still work)
-            // so startup noise and framework chatter never reach it.
-            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-            .MinimumLevel.Override("System", LogEventLevel.Warning)
+            // Eniflare is a curated observability feed, not a console mirror: drop Microsoft/System
+            // events below Warning here (independent of the root levels, which stay chatty for the
+            // local console/file so things like dev EF SQL logging still work) so startup noise and
+            // framework chatter never reach it. MinimumLevel.Override has no effect on a sub-logger
+            // (it only consults the root logger's override map), so this has to be a filter instead.
+            .Filter.ByExcluding(e => e.Level < LogEventLevel.Warning
+                && (Matching.FromSource("Microsoft")(e) || Matching.FromSource("System")(e)))
             .Filter.ByExcluding(Matching.FromSource("Serilog.AspNetCore.RequestLoggingMiddleware"))
             .WriteTo.Eniflare(eniflareUrl, eniflareApiKey));
     }
