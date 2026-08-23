@@ -41,13 +41,48 @@ sudo systemctl start flatholmgulls-migrate
 #    first, so a failed `mv` (e.g. disk full) leaves the previous binary in place rather than
 #    the service directory empty with nothing to start.
 sudo systemctl stop flatholmgulls-api
+HAD_PREVIOUS_BUILD=0
 if [ -d "$APP_DIR/api" ]; then
+  HAD_PREVIOUS_BUILD=1
   rm -rf "$APP_DIR/api.old"
   mv "$APP_DIR/api" "$APP_DIR/api.old"
 fi
 mv "$APP_DIR/api.new" "$APP_DIR/api"
+# Type=simple in flatholmgulls-api.service means `systemctl start` only confirms the process
+# forked, not that it stayed up — a startup-time failure (e.g. a missing/invalid config value
+# the app now validates eagerly, such as *Storage:RootPath) would otherwise report success here,
+# then get compounded below by deleting the one build known to actually work.
 sudo systemctl start flatholmgulls-api
-rm -rf "$APP_DIR/api.old"
 
+HEALTH_URL="http://127.0.0.1:5090/health"
+DEPLOY_HEALTHY=0
+for _ in $(seq 1 30); do
+  if curl -fsS -o /dev/null "$HEALTH_URL"; then
+    DEPLOY_HEALTHY=1
+    break
+  fi
+  sleep 1
+done
+
+if [ "$DEPLOY_HEALTHY" -ne 1 ]; then
+  echo "ERROR: flatholmgulls-api did not become healthy within 30s of restart." >&2
+  sudo systemctl status flatholmgulls-api --no-pager >&2 || true
+  sudo journalctl -u flatholmgulls-api -n 50 --no-pager >&2 || true
+
+  if [ "$HAD_PREVIOUS_BUILD" -eq 1 ]; then
+    echo "Rolling back to the previous build." >&2
+    sudo systemctl stop flatholmgulls-api
+    rm -rf "$APP_DIR/api"
+    mv "$APP_DIR/api.old" "$APP_DIR/api"
+    sudo systemctl start flatholmgulls-api
+  else
+    echo "No previous build to roll back to (this was the first deploy)." >&2
+  fi
+
+  rm -f "$TARBALL"
+  exit 1
+fi
+
+rm -rf "$APP_DIR/api.old"
 rm -f "$TARBALL"
 echo "Deploy complete: $(date -u)"
