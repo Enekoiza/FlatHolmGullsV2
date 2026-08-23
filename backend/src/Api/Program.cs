@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
+using Serilog.Events;
 using Serilog.Filters;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,6 +34,12 @@ builder.Host.UseSerilog((context, services, configuration) =>
     if (!string.IsNullOrWhiteSpace(eniflareUrl) && !string.IsNullOrWhiteSpace(eniflareApiKey))
     {
         configuration.WriteTo.Logger(eniflare => eniflare
+            // Eniflare is a curated observability feed, not a console mirror: hold every
+            // Microsoft/System category to Warning here (independent of the root levels, which
+            // stay chatty for the local console/file so things like dev EF SQL logging still work)
+            // so startup noise and framework chatter never reach it.
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .MinimumLevel.Override("System", LogEventLevel.Warning)
             .Filter.ByExcluding(Matching.FromSource("Serilog.AspNetCore.RequestLoggingMiddleware"))
             .WriteTo.Eniflare(eniflareUrl, eniflareApiKey));
     }
