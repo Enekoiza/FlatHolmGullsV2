@@ -49,7 +49,13 @@ Run these once on the server (as root / with sudo).
 
    Copy `deploy/api.env.example`, fill in the real values (including
    `Admin__UserName` / `Admin__Password` — the admin account is seeded on the
-   first start if it doesn't exist yet; log in with that username), then:
+   first start if it doesn't exist yet; log in with that username). Both
+   `PhotoStorage__RootPath` and `EmbedStorage__RootPath` must be absolute
+   paths outside `/opt/flatholmgulls/api` (e.g. `/opt/flatholmgulls/photos`,
+   `/opt/flatholmgulls/embeds`) — release.sh replaces that directory wholesale
+   on every deploy, and the API now refuses to start if either path is
+   missing or relative, rather than silently storing uploads somewhere that
+   gets deleted on the next release. Then:
 
    ```bash
    sudo cp api.env.example /opt/flatholmgulls/api.env

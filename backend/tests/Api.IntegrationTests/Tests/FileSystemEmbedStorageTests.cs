@@ -48,6 +48,18 @@ public sealed class FileSystemEmbedStorageTests : IDisposable
         result.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("embeds")]
+    [InlineData("<absolute-or-relative-path-to-embed-storage>")]
+    public void Constructor_rejects_a_root_path_that_is_not_absolute(string rootPath)
+    {
+        Should.Throw<InvalidOperationException>(() => new FileSystemEmbedStorage(
+            Options.Create(new EmbedStorageOptions { RootPath = rootPath }),
+            NullLogger<FileSystemEmbedStorage>.Instance));
+    }
+
     [Fact]
     public async Task OpenAsync_for_a_well_formed_but_never_uploaded_name_returns_null_instead_of_throwing()
     {

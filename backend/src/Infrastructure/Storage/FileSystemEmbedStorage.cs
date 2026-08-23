@@ -11,13 +11,8 @@ public sealed partial class FileSystemEmbedStorage : IEmbedStorage
 
     public FileSystemEmbedStorage(IOptions<EmbedStorageOptions> options, ILogger<FileSystemEmbedStorage> logger)
     {
-        this.rootPath = options.Value.RootPath;
+        this.rootPath = StorageRootPath.Require(EmbedStorageOptions.SectionName, options.Value.RootPath);
         this.logger = logger;
-
-        if (string.IsNullOrWhiteSpace(this.rootPath))
-        {
-            throw new InvalidOperationException("EmbedStorage:RootPath is not configured.");
-        }
 
         Directory.CreateDirectory(this.rootPath);
     }

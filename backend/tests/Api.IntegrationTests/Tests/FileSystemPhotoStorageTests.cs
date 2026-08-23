@@ -20,6 +20,18 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
 {
     private readonly string rootPath = Path.Combine(Path.GetTempPath(), "flatholmgulls-tests-" + Guid.NewGuid().ToString("N"));
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("photos")]
+    [InlineData("<absolute-or-relative-path-to-photo-storage>")]
+    public void Constructor_rejects_a_root_path_that_is_not_absolute(string badRootPath)
+    {
+        Should.Throw<InvalidOperationException>(() => new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = badRootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance));
+    }
+
     [Fact]
     public async Task DeleteAsync_removes_a_previously_saved_photo_from_disk()
     {
