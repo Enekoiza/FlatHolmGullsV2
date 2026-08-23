@@ -1,0 +1,213 @@
+﻿<template>
+  <style>
+    #root {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+      font-family: "PubSans500", sans-serif;
+    }
+
+    @font-face {
+      font-family: "PubSans500";
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf") format("truetype");
+      font-weight: 500;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "PlexMono500";
+      src: url("capture/assets/fonts/-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf") format("truetype");
+      font-weight: 500;
+      font-style: normal;
+    }
+
+    #root .cta-07-mono {
+      font-family: "PlexMono500", monospace;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    /* full-bleed ground, painted on a clip layer (never on #root) */
+    #root .cta-07-bg {
+      position: absolute;
+      inset: 0;
+      background: #0D2430;
+    }
+
+    #root .cta-07-topbar {
+      position: absolute;
+      top: 64px;
+      left: 96px;
+      right: 96px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 22px;
+      color: #5091A1;
+    }
+
+    #root .cta-07-mark-wrap {
+      position: absolute;
+      top: 208px;
+      left: 0;
+      width: 1920px;
+      display: flex;
+      justify-content: center;
+      transform-origin: 50% 50%;
+    }
+    #root .cta-07-mark-svg path {
+      fill: none;
+    }
+
+    #root .cta-07-wordmark {
+      position: absolute;
+      top: 458px;
+      left: 0;
+      width: 1920px;
+      text-align: center;
+      color: #E9DFCA;
+      font-weight: 500;
+      font-size: 68px;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      transform-origin: 50% 50%;
+    }
+
+    #root .cta-07-line {
+      position: absolute;
+      top: 588px;
+      left: 0;
+      width: 1920px;
+      text-align: center;
+      font-weight: 500;
+      font-size: 40px;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+    #root .cta-07-line .cta-07-word {
+      display: inline-block;
+      opacity: 0;
+    }
+    #root .cta-07-line .cta-07-word + .cta-07-word {
+      margin-left: 0.28em;
+    }
+
+    #root .cta-07-url {
+      position: absolute;
+      top: 682px;
+      left: 0;
+      width: 1920px;
+      text-align: center;
+      font-size: 30px;
+      letter-spacing: 0.1em;
+      color: #5091A1;
+      text-transform: none;
+    }
+  </style>
+
+  <div data-hf-id="hf-fdsn" id="root" data-composition-id="07-cta" data-start="0" data-duration="4" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-ctry" class="cta-07-bg clip" data-start="0" data-duration="4" data-track-index="0"></div>
+
+    <div data-hf-id="hf-k265" class="cta-07-topbar">
+      <span data-hf-id="hf-jtfv" class="cta-07-mono">FLAT HOLM GULLS</span>
+      <span data-hf-id="hf-k1a8" class="cta-07-mono">07 / 07</span>
+    </div>
+
+    <div data-hf-id="hf-botz" id="cta-07-mark-wrap" class="cta-07-mark-wrap clip" data-start="0" data-duration="4" data-track-index="1">
+      <svg data-hf-id="hf-q9bh" class="cta-07-mark-svg" width="179" height="200" viewBox="0 0 34 38" xmlns="http://www.w3.org/2000/svg" aria-label="Flat Holm Gulls mark">
+        <path data-hf-id="hf-jxpm" id="cta-07-p-outline" d="M4 37h26M8 37l1.6-15h14.8L26 37" stroke="#E9DFCA" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+        <path data-hf-id="hf-1qbt" id="cta-07-p-wingL" d="M9.6 22l1-9h4.8" stroke="#E9DFCA" stroke-width="1.6" stroke-linecap="round" />
+        <path data-hf-id="hf-c7pd" id="cta-07-p-wingR" d="M15 13h4l1 9" stroke="#E9DFCA" stroke-width="1.6" stroke-linecap="round" />
+        <rect data-hf-id="hf-kfan" id="cta-07-rect-roof" x="12.4" y="6.5" width="9.2" height="6.5" rx="1" fill="#D8452A" fill-opacity="0" />
+        <path data-hf-id="hf-p6my" id="cta-07-p-apex" d="M17 1.5v3M13 6.5l4-2 4 2" stroke="#D8452A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path data-hf-id="hf-lxc6" id="cta-07-p-raysR" d="M22 8.5l7-2.5M22 10.5l6 1" stroke="#F0B429" stroke-width="1.3" stroke-linecap="round" opacity="0.9" />
+        <path data-hf-id="hf-o2v5" id="cta-07-p-raysL" d="M12 8.5L5 6M12 10.5l-6 1" stroke="#F0B429" stroke-width="1.3" stroke-linecap="round" opacity="0.9" />
+      </svg>
+    </div>
+
+    <div data-hf-id="hf-aoa4" id="cta-07-wordmark" class="cta-07-wordmark clip" data-start="0" data-duration="4" data-track-index="2">FLAT HOLM GULLS</div>
+
+    <div data-hf-id="hf-vmr1" id="cta-07-line" class="cta-07-line clip" data-start="1" data-duration="3" data-track-index="3">
+      <span data-hf-id="hf-kxqz" class="cta-07-word">Spotted</span><span data-hf-id="hf-tbvl" class="cta-07-word">a</span><span data-hf-id="hf-rekd" class="cta-07-word">ring?</span><span data-hf-id="hf-oaf4" class="cta-07-word">Report</span><span data-hf-id="hf-v3wn" class="cta-07-word">it</span><span data-hf-id="hf-3un9" class="cta-07-word">in</span><span data-hf-id="hf-cx8z" class="cta-07-word">seconds.</span>
+    </div>
+
+    <div data-hf-id="hf-y4yo" id="cta-07-url" class="cta-07-mono cta-07-url clip" data-start="2" data-duration="2" data-track-index="4" style="clip-path: inset(0 100% 0 0);">flatholmgulls.com</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script>
+    (function () {
+      var root = document.querySelector('[data-composition-id="07-cta"]');
+      if (!root) return;
+
+      // --- measure the logo mark's strokeable paths (real geometry, never guessed) ---
+      var strokeIds = [
+        "cta-07-p-outline",
+        "cta-07-p-wingL",
+        "cta-07-p-wingR",
+        "cta-07-p-apex",
+        "cta-07-p-raysR",
+        "cta-07-p-raysL",
+      ];
+      strokeIds.forEach(function (id) {
+        var p = root.querySelector("#" + id);
+        var len = p.getTotalLength() * 1.02;
+        p.style.strokeDasharray = len;
+        p.style.strokeDashoffset = len;
+      });
+
+      var tl = gsap.timeline({ paused: true });
+
+      // Scene 1 (0.0-1.0s): the mark self-draws stroke by stroke, staggered ~70-80%
+      // of the previous segment's duration so it reads as one continuous trace.
+      tl.to("#cta-07-p-outline", { strokeDashoffset: 0, duration: 0.3, ease: "power2.out" }, 0.08);
+      tl.to("#cta-07-p-wingL", { strokeDashoffset: 0, duration: 0.22, ease: "power2.out" }, 0.305);
+      tl.to("#cta-07-p-wingR", { strokeDashoffset: 0, duration: 0.2, ease: "power2.out" }, 0.47);
+      tl.to("#cta-07-p-apex", { strokeDashoffset: 0, duration: 0.2, ease: "power2.out" }, 0.62);
+      tl.to("#cta-07-p-raysR", { strokeDashoffset: 0, duration: 0.16, ease: "power2.out" }, 0.77);
+      tl.to("#cta-07-p-raysL", { strokeDashoffset: 0, duration: 0.14, ease: "power2.out" }, 0.89);
+      // the roof cabin is a filled shape: it fills in right after the last stroke settles.
+      tl.fromTo(
+        "#cta-07-rect-roof",
+        { fillOpacity: 0 },
+        { fillOpacity: 1, duration: 0.25, ease: "power1.out" },
+        0.95,
+      );
+
+      // Scene 2 (1.0-2.0s): the wordmark settles beneath the mark — smooth long-tail
+      // spring-pop, no overshoot (calm, premium settle).
+      tl.fromTo(
+        "#cta-07-wordmark",
+        { scale: 0, opacity: 0 },
+        { scale: 1, opacity: 1, duration: 0.5, ease: "power3.out" },
+        1.0,
+      );
+
+      // Scene 3 (2.0-3.0s): "Spotted a ring? Report it in seconds." reveals word by
+      // word — a quiet fade-through-grey register, not a hard waterfall arrival.
+      var words = root.querySelectorAll("#cta-07-line .cta-07-word");
+      var CTA_START = 2.0;
+      var STAGGER = 0.075;
+      words.forEach(function (el, i) {
+        tl.fromTo(
+          el,
+          { opacity: 0, color: "#5C6E75" },
+          { opacity: 1, color: "#D8452A", duration: 0.35, ease: "power1.out" },
+          CTA_START + i * STAGGER,
+        );
+      });
+
+      // Scene 4 (3.0-4.0s): the URL resolves last via a left->right wipe and holds
+      // to the final frame — the deliberate closing settle (final frame of the film).
+      tl.fromTo(
+        "#cta-07-url",
+        { clipPath: "inset(0 100% 0 0)" },
+        { clipPath: "inset(0 0% 0 0)", duration: 0.6, ease: "power2.out" },
+        3.0,
+      );
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["07-cta"] = tl;
+    })();
+  </script>
+</template>

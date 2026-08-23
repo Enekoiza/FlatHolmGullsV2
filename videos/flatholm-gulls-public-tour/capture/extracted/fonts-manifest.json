@@ -1,0 +1,204 @@
+{
+  "files": [
+    {
+      "file": "-F63fjptAgt5VM-kVkqdyU8n5ig.ttf",
+      "family": "IBM Plex Mono",
+      "rawFamily": "IBM Plex Mono",
+      "subfamily": "Regular",
+      "postscript": "IBMPlexMono-Regular",
+      "weight": 400,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf",
+      "family": "IBM Plex Mono",
+      "rawFamily": "IBM Plex Mono Medium",
+      "subfamily": "Regular",
+      "postscript": "IBMPlexMono-Medium",
+      "weight": 500,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymu8Z65ww.ttf",
+      "family": "Public Sans",
+      "rawFamily": "Public Sans",
+      "subfamily": "Bold",
+      "postscript": "PublicSans-Bold",
+      "weight": 700,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuFpm5ww.ttf",
+      "family": "Public Sans",
+      "rawFamily": "Public Sans",
+      "subfamily": "Regular",
+      "postscript": "PublicSans-Regular",
+      "weight": 400,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf",
+      "family": "Public Sans",
+      "rawFamily": "Public Sans Medium",
+      "subfamily": "Regular",
+      "postscript": "PublicSans-Medium",
+      "weight": 500,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuyJ65ww.ttf",
+      "family": "Public Sans",
+      "rawFamily": "Public Sans SemiBold",
+      "subfamily": "Regular",
+      "postscript": "PublicSans-SemiBold",
+      "weight": 600,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "rnCr-xNNww_2s0amA-M-.ttf",
+      "family": "Spectral",
+      "rawFamily": "Spectral",
+      "subfamily": "Regular",
+      "postscript": "Spectral-Regular",
+      "weight": 400,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "rnCs-xNNww_2s0amA9uCt13G.ttf",
+      "family": "Spectral",
+      "rawFamily": "Spectral",
+      "subfamily": "Bold",
+      "postscript": "Spectral-Bold",
+      "weight": 700,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "rnCs-xNNww_2s0amA9vKsV3G.ttf",
+      "family": "Spectral",
+      "rawFamily": "Spectral Medium",
+      "subfamily": "Regular",
+      "postscript": "Spectral-Medium",
+      "weight": 500,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "rnCs-xNNww_2s0amA9vmtl3G.ttf",
+      "family": "Spectral",
+      "rawFamily": "Spectral SemiBold",
+      "subfamily": "Regular",
+      "postscript": "Spectral-SemiBold",
+      "weight": 600,
+      "style": "normal",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "rnCt-xNNww_2s0amA9M8kn0.ttf",
+      "family": "Spectral",
+      "rawFamily": "Spectral",
+      "subfamily": "Italic",
+      "postscript": "Spectral-Italic",
+      "weight": 400,
+      "style": "italic",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    },
+    {
+      "file": "rnCu-xNNww_2s0amA9M8qonFafM.ttf",
+      "family": "Spectral",
+      "rawFamily": "Spectral Medium",
+      "subfamily": "Italic",
+      "postscript": "Spectral-MediumItalic",
+      "weight": 500,
+      "style": "italic",
+      "variationAxes": [],
+      "identified": true,
+      "isIcon": false
+    }
+  ],
+  "families": [
+    {
+      "family": "IBM Plex Mono",
+      "weights": [
+        400,
+        500
+      ],
+      "variable": false,
+      "fileCount": 2,
+      "files": [
+        "-F63fjptAgt5VM-kVkqdyU8n5ig.ttf",
+        "-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf"
+      ]
+    },
+    {
+      "family": "Public Sans",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "variable": false,
+      "fileCount": 4,
+      "files": [
+        "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymu8Z65ww.ttf",
+        "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuFpm5ww.ttf",
+        "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf",
+        "ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuyJ65ww.ttf"
+      ]
+    },
+    {
+      "family": "Spectral",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "variable": false,
+      "fileCount": 6,
+      "files": [
+        "rnCr-xNNww_2s0amA-M-.ttf",
+        "rnCs-xNNww_2s0amA9uCt13G.ttf",
+        "rnCs-xNNww_2s0amA9vKsV3G.ttf",
+        "rnCs-xNNww_2s0amA9vmtl3G.ttf",
+        "rnCt-xNNww_2s0amA9M8kn0.ttf",
+        "rnCu-xNNww_2s0amA9M8qonFafM.ttf"
+      ]
+    }
+  ],
+  "unidentified": [],
+  "meta": {
+    "generatedAt": "2026-08-22T22:29:01.242Z",
+    "tool": "fontkit"
+  }
+}

@@ -1,0 +1,212 @@
+<template>
+  <style>
+    #root {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+      container-type: size;
+      font-family: "Public Sans", sans-serif;
+    }
+
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 400;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuFpm5ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 500;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuJJm5ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 600;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymuyJ65ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "Public Sans";
+      font-weight: 700;
+      src: url("capture/assets/fonts/ijwGs572Xtc6ZYQws9YVwllKVG8qX1oyOymu8Z65ww.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      font-weight: 400;
+      src: url("capture/assets/fonts/-F63fjptAgt5VM-kVkqdyU8n5ig.ttf") format("truetype");
+    }
+    @font-face {
+      font-family: "IBM Plex Mono";
+      font-weight: 500;
+      src: url("capture/assets/fonts/-F6qfjptAgt5VM-kVkqdyU8n3twJ8lc.ttf") format("truetype");
+    }
+
+    #root .mono {
+      font-family: "IBM Plex Mono", monospace;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #2F7D8F;
+    }
+    #root .track-bg { position: absolute; inset: 0; background: #E9DFCA; }
+    #root .topbar {
+      position: absolute; top: 64px; left: 96px; right: 250px;
+      display: flex; justify-content: space-between; align-items: center; font-size: 22px;
+    }
+    #root .topbar .mono { color: rgb(41, 108, 123); }
+    #root .monogram {
+      position: absolute; top: 48px; right: 96px; width: 90px; height: 90px;
+      border: 2px solid #2F7D8F; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      color: #16282F; font-size: 14px;
+    }
+    #root .track-headline {
+      position: absolute; left: 96px; top: 170px; width: 960px;
+      font-family: "Public Sans", sans-serif; font-weight: 500;
+      font-size: 67px; line-height: 0.98; letter-spacing: -0.01em;
+      color: #16282F; opacity: 0;
+    }
+
+    #root .track-card {
+      position: absolute; left: 96px; top: 310px;
+      border-radius: 8px; border: 2px solid #2F7D8F; background: #FBF7EE;
+      overflow: hidden;
+    }
+    #root .track-card img { display: block; }
+    #root .track-card-a { width: 700px; height: 394px; }
+    #root .track-card-a img { width: 100%; height: 100%; object-fit: cover; }
+
+    #root .track-field-cover {
+      position: absolute; left: 124px; top: 129px; width: 409px; height: 17px;
+      background: #FFFFFF; display: flex; align-items: center; padding-left: 6px;
+      font-family: "IBM Plex Mono", monospace; font-weight: 500; font-size: 13px;
+      color: #16282F; letter-spacing: 0.02em;
+    }
+    #root .track-field-cover .ch { opacity: 0; }
+    #root .track-field-cover .caret {
+      display: inline-block; width: 2px; height: 13px; background: #16282F;
+      margin-left: 2px; opacity: 0;
+    }
+
+    #root .track-card-b { width: 1000px; height: 562px; }
+    #root .bird-world {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      transform-origin: 36.5625% 59.0278%;
+    }
+    #root .bird-world img { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #root .bird-world svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #root #route-path { fill: none; stroke: #D8452A; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+
+    #root .track-kpis { position: absolute; left: 1330px; top: 340px; width: 500px; opacity: 0; }
+    #root .kpi { margin-bottom: 40px; }
+    #root .kpi-rule { width: 80px; height: 2px; background: #2F7D8F; margin-bottom: 12px; }
+    #root .kpi-tag { font-size: 22px; margin-bottom: 8px; color: #2F7D8F; }
+    #root .kpi-figure-wrap { width: 260px; }
+    #root .kpi-figure {
+      font-family: "Public Sans", sans-serif; font-weight: 500;
+      font-variant-numeric: tabular-nums; font-size: 150px; line-height: 1;
+      color: #2F7D8F; display: inline-block; transform-origin: center center;
+    }
+  </style>
+
+  <div data-hf-id="hf-3yfh" id="root" data-composition-id="04-track" data-start="0" data-duration="8.4" data-width="1920" data-height="1080">
+    <div data-hf-id="hf-ral1" class="track-bg clip" data-start="0" data-duration="8.4" data-track-index="0"></div>
+
+    <div data-hf-id="hf-mndw" class="topbar">
+      <span data-hf-id="hf-bpeq" class="mono">FLAT HOLM GULLS</span>
+      <span data-hf-id="hf-112i" class="mono">04 / 07</span>
+    </div>
+    <div data-hf-id="hf-x9mc" class="monogram mono">FHG</div>
+
+    <div data-hf-id="hf-kr3y" id="track-headline" class="track-headline clip" data-start="0" data-duration="8.4" data-track-index="1">
+      Follow one bird's story
+    </div>
+
+    <div data-hf-id="hf-38zl" id="track-card-a" class="track-card track-card-a clip" data-start="0" data-duration="3" data-track-index="2">
+      <img data-hf-id="hf-5ifh" src="capture/screenshots/tracking/full-page.png" alt="">
+    </div>
+    <div data-hf-id="hf-uqyq" id="track-typed" class="track-field-cover clip" data-start="0" data-duration="3" data-track-index="3">
+      <span data-hf-id="hf-w51m" class="ch">J</span><span data-hf-id="hf-ocfq" class="ch">6</span><span data-hf-id="hf-p51s" class="ch">4</span><span data-hf-id="hf-nj0r" class="caret" id="track-caret"></span>
+    </div>
+
+    <div data-hf-id="hf-k42k" id="track-card-b" class="track-card track-card-b clip" data-start="3" data-duration="5.4" data-track-index="4">
+      <div data-hf-id="hf-3e2f" id="bird-world" class="bird-world" data-layout-allow-overflow="">
+        <img data-hf-id="hf-6143" src="capture/screenshots/bird/full-page.png" alt="">
+        <svg data-hf-id="hf-njxi" viewBox="0 0 1920 1080" preserveAspectRatio="none">
+          <path data-hf-id="hf-yezo" id="route-path" d="M702,637.5 L716.75,642.5 L689.25,635 L702.5,624.5 L702,637.5" />
+        </svg>
+      </div>
+    </div>
+
+    <div data-hf-id="hf-sz0l" id="track-kpis" class="track-kpis clip" data-start="6" data-duration="2.4" data-track-index="5">
+      <div data-hf-id="hf-tane" class="kpi">
+        <div data-hf-id="hf-97md" class="kpi-rule"></div>
+        <div data-hf-id="hf-xjvy" class="kpi-tag mono">Re-sightings</div>
+        <div data-hf-id="hf-ort0" class="kpi-figure-wrap"><span data-hf-id="hf-tm1o" id="kpi-a" class="kpi-figure">0</span></div>
+      </div>
+      <div data-hf-id="hf-4lwu" class="kpi">
+        <div data-hf-id="hf-4d1l" class="kpi-rule"></div>
+        <div data-hf-id="hf-sfc8" class="kpi-tag mono">Years in the wild</div>
+        <div data-hf-id="hf-twxo" class="kpi-figure-wrap"><span data-hf-id="hf-esct" id="kpi-b" class="kpi-figure">0</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script>
+    (function () {
+      var tl = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      window.__timelines["04-track"] = tl;
+
+      var root = document.querySelector('[data-composition-id="04-track"]');
+      var q = function (sel) { return root.querySelector(sel); };
+      var qa = function (sel) { return root.querySelectorAll(sel); };
+
+      // Scene 1 — headline settles, ring code types in
+      tl.fromTo(q('#track-headline'), { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 0);
+
+      var chars = qa('#track-typed .ch');
+      tl.fromTo(chars[0], { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power2.out" }, 0.5);
+      tl.fromTo(chars[1], { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power2.out" }, 0.7);
+      tl.fromTo(chars[2], { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "power2.out" }, 0.9);
+      tl.fromTo(q('#track-caret'), { opacity: 0 }, { opacity: 1, duration: 0.001 }, 1.05);
+      tl.to(q('#track-caret'), { opacity: 0, duration: 0.15, repeat: 5, yoyo: true, ease: "none" }, 1.05);
+      tl.set(q('#track-caret'), { opacity: 0 }, 1.95);
+
+      // Seam — zoom-through cut into the bird record (full-frame surface: 20px peak blur)
+      tl.to(q('#track-card-a'), { scale: 1.2, filter: "blur(20px)", duration: 0.2, ease: "power3.in" }, 2.8);
+      tl.to(q('#track-card-a'), { opacity: 0.15, duration: 0.2, ease: "none" }, 2.8);
+      tl.set(q('#track-card-a'), { opacity: 0 }, 3.0);
+      tl.set(q('#track-card-b'), { opacity: 0.15, scale: 0.75, filter: "blur(20px)" }, 3.0);
+      tl.to(q('#track-card-b'), { scale: 1.0, filter: "blur(0px)", opacity: 1, duration: 0.5, ease: "expo.out" }, 3.0);
+
+      // Scene 2 — camera pushes toward the colony pin as the route self-draws
+      tl.set(q('#bird-world'), { x: 134.4, y: -51.0, scale: 1.9, transformOrigin: "36.5625% 59.0278%" }, 3.0);
+      tl.to(q('#bird-world'), { scale: 2.4, x: 134.4, y: -51.0, duration: 2.5, ease: "sine.inOut" }, 3.5);
+
+      var routePath = q('#route-path');
+      var routeLen = routePath.getTotalLength();
+      routePath.style.strokeDasharray = routeLen;
+      routePath.style.strokeDashoffset = routeLen;
+      tl.to(routePath, { strokeDashoffset: 0, duration: 2.0, ease: "power2.out" }, 3.6);
+
+      // Scene 3 — KPI counters land in sequence
+      tl.fromTo(q('#track-kpis'), { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 6.0);
+
+      var kpiA = q('#kpi-a');
+      var stateA = { value: 0 };
+      tl.to(stateA, {
+        value: 4, duration: 0.9, ease: "power2.out",
+        onUpdate: function () { kpiA.textContent = Math.round(stateA.value).toLocaleString(); }
+      }, 6.15);
+      tl.fromTo(kpiA, { scale: 0.55 }, { scale: 1, duration: 0.9, ease: "power2.out" }, 6.15);
+
+      var kpiB = q('#kpi-b');
+      var stateB = { value: 0 };
+      tl.to(stateB, {
+        value: 13, duration: 0.9, ease: "power2.out",
+        onUpdate: function () { kpiB.textContent = Math.round(stateB.value).toLocaleString(); }
+      }, 7.05);
+      tl.fromTo(kpiB, { scale: 0.55 }, { scale: 1, duration: 0.9, ease: "power2.out" }, 7.05);
+    })();
+  </script>
+</template>

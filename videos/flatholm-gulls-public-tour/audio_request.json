@@ -1,0 +1,19 @@
+{
+  "lines": [
+    {
+      "id": "01",
+      "sfx": [
+        "soft riser"
+      ]
+    },
+    {
+      "id": "03",
+      "sfx": [
+        "soft click x2"
+      ]
+    }
+  ],
+  "bgm": {
+    "mode": "none"
+  }
+}
