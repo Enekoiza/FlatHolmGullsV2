@@ -92,6 +92,14 @@ Run these once on the server (as root / with sudo).
    The very first deploy installs the units, runs the migrations and starts the API — no
    manual `systemctl` needed.
 
+   If the API fails to become healthy after a restart, `release.sh` also runs
+   `systemctl status flatholmgulls-api` and `journalctl -u flatholmgulls-api` — deliberately
+   *without* `sudo`, since a `sudo` call over the workflow's non-interactive SSH session has no
+   tty to prompt on and would just hang. Both work for an unprivileged user as long as
+   `SSH_USER` is in the `adm` and `systemd-journal` groups (already the case on most
+   distributions' default user setup; if not: `sudo usermod -aG adm,systemd-journal
+   "$SSH_USER"`).
+
 5. **Reverse proxy (Caddy)**
 
    This server uses Caddy. Add a site to the `Caddyfile` (`/etc/caddy/Caddyfile`)
@@ -132,7 +140,13 @@ No app secrets (DB password, JWT key, API keys) live in GitHub — they stay in
    - installs/refreshes the systemd units, filling `${DEPLOY_USER}` from `SSH_USER`;
    - runs `flatholmgulls-migrate` (DbUp) **while the old API is still up** — a failed
      migration aborts the deploy without downtime;
-   - stops the API, swaps in the new binaries, starts the API.
+   - stops the API, swaps in the new binaries, starts the API;
+   - polls `GET /health` for up to 30s (accepting both a healthy 200 and a database-down 503 —
+     either means the *process* started; only no response at all counts as failed). If it
+     never responds, the previous build is restored from `api.old` and restarted, the failed
+     one is kept as `api.failed` for inspection, and the deploy exits non-zero instead of
+     reporting success. **A rollback restores the binary only** — a migration that already ran
+     against the new schema is not undone.
 
 ## Frontend (Vercel)
 
