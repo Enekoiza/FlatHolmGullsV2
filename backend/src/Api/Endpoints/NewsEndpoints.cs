@@ -21,7 +21,11 @@ public static class NewsEndpoints
         // has registered it as a plain singleton instance) so /photos can opt back up above the
         // global JSON-sized Kestrel limit set in Program.cs.
         var uploadOptionsForLimit = app.ServiceProvider.GetRequiredService<PhotoUploadOptions>();
-        var maxPhotoBodySize = RequestLimits.MultipartBodyBytes(uploadOptionsForLimit.MaxFileCount, uploadOptionsForLimit.MaxFileSizeBytes);
+        // POST /admin/news/photos reads a single file (form.Files.GetFile("file") ??
+        // form.Files.FirstOrDefault()) and rejects anything over MaxFileSizeBytes before
+        // buffering, so MaxFileCount — which only matters for the multi-photo /sightings route —
+        // must not inflate this route's ceiling.
+        var maxPhotoBodySize = RequestLimits.MultipartBodyBytes(1, uploadOptionsForLimit.MaxFileSizeBytes);
         var maxEmbedBodySize = RequestLimits.MultipartBodyBytes(1, UploadNewsEmbedCommandValidator.MaxSizeBytes);
 
         app.MapGet("/news", async (ISender sender, CancellationToken ct) =>

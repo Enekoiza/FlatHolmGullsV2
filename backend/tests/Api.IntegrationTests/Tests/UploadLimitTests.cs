@@ -121,6 +121,29 @@ public sealed class UploadLimitTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task A_file_named_xlsx_that_is_not_a_spreadsheet_returns_400_not_500()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var form = new MultipartFormDataContent();
+        // The extension is supported, so this reaches new XLWorkbook(stream) inside
+        // SpreadsheetReader.ReadExcelCore; the non-ZIP payload fails inside
+        // System.IO.Packaging, which throws a type not covered by GlobalExceptionHandler's
+        // pre-existing InvalidDataException mapping — without the wrap added in this iteration,
+        // this request would 500.
+        var fileContent = new ByteArrayContent("not a spreadsheet"u8.ToArray());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(fileContent, "file", "birds.xlsx");
+
+        var response = await client.PostAsync("/admin/import/preview", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe("That file could not be read as a spreadsheet.");
+    }
+
+    [Fact]
     public async Task A_photo_over_the_per_file_limit_is_rejected_before_it_is_buffered()
     {
         await this.SeedAsync(db =>

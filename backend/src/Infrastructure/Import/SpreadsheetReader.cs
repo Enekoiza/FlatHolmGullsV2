@@ -21,6 +21,38 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
 
     private static SpreadsheetData ReadExcel(byte[] content)
     {
+        try
+        {
+            return ReadExcelCore(content);
+        }
+        catch (Exception ex) when (IsSpreadsheetParseFailure(ex))
+        {
+            throw new BadRequestException(
+                ErrorCodes.BadRequest,
+                "That file could not be read as a spreadsheet.",
+                ex);
+        }
+    }
+
+    // ClosedXML/OpenXML surface an unreadable workbook through several unrelated types depending
+    // on how far the parse got: a non-ZIP payload (random bytes, a renamed .xls, or a
+    // password-encrypted workbook, which is an OLE compound file) fails inside
+    // System.IO.Packaging as FileFormatException (a FormatException, *not* an
+    // InvalidDataException, so GlobalExceptionHandler's existing 400 map never sees it); a
+    // damaged ZIP entry surfaces as InvalidDataException; a well-formed package with broken
+    // sheet XML surfaces as XmlException, OpenXmlPackageException or one of ClosedXML's own
+    // parse exceptions. All of those are "the admin uploaded a file we can't read", i.e. a 400.
+    // Matching the OpenXML/ClosedXML ones by namespace avoids taking a compile-time dependency
+    // on a transitive package's exception types. Everything else (NullReference,
+    // InvalidOperation, OperationCanceled, OutOfMemory) stays a 500 on purpose — that's a real
+    // bug, not a client mistake — as does the BadRequestException ReadExcelCore throws itself.
+    private static bool IsSpreadsheetParseFailure(Exception ex) =>
+        ex is FormatException or InvalidDataException or System.Xml.XmlException or NotSupportedException
+        || ex.GetType().Namespace?.StartsWith("DocumentFormat.OpenXml", StringComparison.Ordinal) == true
+        || ex.GetType().Namespace?.StartsWith("ClosedXML", StringComparison.Ordinal) == true;
+
+    private static SpreadsheetData ReadExcelCore(byte[] content)
+    {
         using var stream = new MemoryStream(content);
         using var workbook = new XLWorkbook(stream);
         var worksheet = workbook.Worksheets.FirstOrDefault()
