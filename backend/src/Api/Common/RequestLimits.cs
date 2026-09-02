@@ -11,6 +11,10 @@ public static class RequestLimits
     // Admin-only spreadsheet imports aren't sized against PhotoUploadOptions (they're not photos)
     // and there's no existing max-import-file-size setting to reuse — these routes are behind
     // authentication, so a generous flat ceiling (rather than a tight one) is the right tradeoff.
+    // Because this ceiling is not derived from Upload:*, any route using it (or any other
+    // non-Upload-derived ceiling) must also carry a RequestFormLimitsAttribute with the same
+    // value — RequestSizeLimitAttribute alone only raises Kestrel's transport limit, not the
+    // multipart parser's, which reads its own limit from the process-wide FormOptions.
     public const long MaxImportFileBytes = 20 * 1024 * 1024;
 
     // One more file's worth of headroom than MaxFileCount allows, to cover multipart part

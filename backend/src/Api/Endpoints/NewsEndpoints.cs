@@ -149,6 +149,10 @@ public static class NewsEndpoints
             .DisableAntiforgery()
             // Raises this route back above the global JSON-sized Kestrel limit set in Program.cs.
             .WithMetadata(new RequestSizeLimitAttribute(maxEmbedBodySize))
+            // This route's ceiling comes from UploadNewsEmbedCommandValidator.MaxSizeBytes, not
+            // Upload:MaxFileSizeBytes, so the global multipart form limit can be smaller than what
+            // this route advertises — restate it here for the multipart parser too.
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = maxEmbedBodySize })
             .WithName("UploadNewsEmbed")
             .WithSummary("Upload a standalone HTML document to embed in a news item's body; returns its served URL.")
             .Produces<UploadNewsEmbedResult>();

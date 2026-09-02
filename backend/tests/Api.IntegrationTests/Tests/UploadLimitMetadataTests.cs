@@ -4,7 +4,6 @@ using Api.Common;
 using Api.IntegrationTests.Harness;
 using Application.Abstractions;
 using Application.Features.News;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +17,71 @@ using Xunit;
 // only thing that actually fails when a route loses its ceiling.
 public sealed class UploadLimitMetadataTests : IntegrationTestBase
 {
+    // The routes whose ceiling isn't derived from Upload:* and therefore must restate it for the
+    // multipart parser too (see RequestLimits.cs's comment) — RequestSizeLimitAttribute alone only
+    // raises Kestrel's transport ceiling, not FormOptions.MultipartBodyLengthLimit.
+    private static readonly string[] RoutesNeedingOwnFormLimit =
+    [
+        "ImportPreview",
+        "ImportCommit",
+        "ImportSpotlogsPreview",
+        "ImportSpotlogsCommit",
+        "UploadNewsEmbed",
+    ];
+
+    // Every named route in the API that is not one of the 7 upload routes above. Program.cs never
+    // calls UseAntiforgery(), so .DisableAntiforgery() is inert as an authorization mechanism and
+    // cannot be used to detect "is this an upload route" — filtering on it (as this test used to)
+    // left a new upload route that forgot to call it invisible to this test. Anchoring on the
+    // complete endpoint-name roster instead means ANY new route (upload or not) fails this test
+    // until its author consciously adds it to either ExpectedUploadLimits (with a ceiling) or this
+    // allowlist — a deliberately brittle, fail-closed design.
+    private static readonly string[] NonUploadRouteNames =
+    [
+        "RecordVisit",
+        "GetEmbed",
+        "AdminOverview",
+        "AdminObservers",
+        "AdminSightings",
+        "AdminGalleryPhotos",
+        "AdminVisitors",
+        "AdminSubscribers",
+        "SetSubscriberActive",
+        "AdminNotificationRecipients",
+        "AddNotificationRecipient",
+        "SetNotificationRecipientActive",
+        "DeleteNotificationRecipient",
+        "AdminNotifications",
+        "MarkNotificationsRead",
+        "DeleteObserver",
+        "SearchAdminBirds",
+        "UpdateAdminBird",
+        "ClearBirdAliveOverride",
+        "ListAdminSpotlogs",
+        "UpdateAdminSpotlog",
+        "DeleteAdminSpotlog",
+        "ImportTemplate",
+        "ImportSpotlogsTemplate",
+        "ExportBirds",
+        "ExportVisitors",
+        "GetPhoto",
+        "GetPhotoThumbnail",
+        "GetStatistics",
+        "Health",
+        "GetNews",
+        "CreateNews",
+        "UpdateNews",
+        "DeleteNews",
+        "MySubscriptions",
+        "UpdateMySubscriptions",
+        "GetReferenceData",
+        "GetRingColours",
+        "UpdateRingColour",
+        "Login",
+        "LookupBird",
+        "BirdDocument",
+    ];
+
     public UploadLimitMetadataTests(FlatHolmGullsWebAppFactory factory) : base(factory)
     {
     }
@@ -26,19 +90,7 @@ public sealed class UploadLimitMetadataTests : IntegrationTestBase
     public void Every_upload_route_declares_the_expected_request_size_limit()
     {
         var uploadOptions = this.Factory.Services.GetRequiredService<PhotoUploadOptions>();
-
-        var expected = new Dictionary<string, long>
-        {
-            ["SubmitSighting"] = RequestLimits.MultipartBodyBytes(uploadOptions.MaxFileCount, uploadOptions.MaxFileSizeBytes),
-            ["ImportPreview"] = RequestLimits.MaxImportFileBytes,
-            ["ImportCommit"] = RequestLimits.MaxImportFileBytes,
-            ["ImportSpotlogsPreview"] = RequestLimits.MaxImportFileBytes,
-            ["ImportSpotlogsCommit"] = RequestLimits.MaxImportFileBytes,
-            // /admin/news/photos only ever reads a single file (see NewsEndpoints), so this is
-            // sized for 1 file, not PhotoUploadOptions.MaxFileCount.
-            ["UploadNewsPhoto"] = RequestLimits.MultipartBodyBytes(1, uploadOptions.MaxFileSizeBytes),
-            ["UploadNewsEmbed"] = RequestLimits.MultipartBodyBytes(1, UploadNewsEmbedCommandValidator.MaxSizeBytes),
-        };
+        var expected = ExpectedUploadLimits(uploadOptions);
 
         var endpoints = this.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
@@ -50,30 +102,57 @@ public sealed class UploadLimitMetadataTests : IntegrationTestBase
             var limit = endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>();
             limit.ShouldNotBeNull($"'{name}' has no IRequestSizeLimitMetadata.");
             limit.MaxRequestBodySize.ShouldBe(expectedBytes, $"'{name}' has the wrong request size limit.");
+
+            if (RoutesNeedingOwnFormLimit.Contains(name))
+            {
+                var formLimit = endpoint.Metadata.GetMetadata<IFormOptionsMetadata>();
+                formLimit.ShouldNotBeNull($"'{name}' has no IFormOptionsMetadata.");
+                formLimit.MultipartBodyLengthLimit.ShouldBe(expectedBytes, $"'{name}' has the wrong multipart form limit.");
+            }
         }
     }
 
     [Fact]
-    public void No_multipart_route_is_left_without_a_request_size_limit()
+    public void Every_route_either_declares_a_request_size_limit_or_is_on_the_no_upload_allowlist()
     {
+        var uploadOptions = this.Factory.Services.GetRequiredService<PhotoUploadOptions>();
+        var expected = ExpectedUploadLimits(uploadOptions);
+
         var endpoints = this.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
-        // .DisableAntiforgery() stamps AntiforgeryMetadata with RequiresValidation = false — every
-        // route that accepts a raw request body outside the JSON model binder (i.e. every upload
-        // route) opts out of antiforgery this way, so this filter finds exactly the routes that
-        // need a size ceiling above the global JSON limit.
-        var antiforgeryDisabledEndpoints = endpoints
-            .Where(e => e.Metadata.GetMetadata<IAntiforgeryMetadata>() is { RequiresValidation: false })
+        var named = endpoints
+            .Select(e => (Endpoint: e, Name: e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName))
             .ToList();
 
-        // Deliberately brittle: adding a new upload route must force a conscious update of this
-        // count (and the expectation map in the test above), not silently pass with a weaker check.
-        antiforgeryDisabledEndpoints.Count.ShouldBe(7);
-
-        foreach (var endpoint in antiforgeryDisabledEndpoints)
+        foreach (var (endpoint, name) in named)
         {
-            var limit = endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>();
-            limit.ShouldNotBeNull($"'{endpoint.DisplayName}' disables antiforgery but has no IRequestSizeLimitMetadata.");
+            name.ShouldNotBeNull($"Endpoint '{endpoint.DisplayName}' has no name — every route in this API must call .WithName(...).");
         }
+
+        var withLimit = named
+            .Where(e => e.Endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>() is not null)
+            .Select(e => e.Name!)
+            .ToHashSet();
+        var withoutLimit = named
+            .Where(e => e.Endpoint.Metadata.GetMetadata<IRequestSizeLimitMetadata>() is null)
+            .Select(e => e.Name!)
+            .ToHashSet();
+
+        withLimit.ShouldBe(expected.Keys.ToHashSet(), ignoreOrder: true);
+        withoutLimit.ShouldBe(NonUploadRouteNames.ToHashSet(), ignoreOrder: true);
     }
+
+    private static Dictionary<string, long> ExpectedUploadLimits(PhotoUploadOptions uploadOptions) =>
+        new()
+        {
+            ["SubmitSighting"] = RequestLimits.MultipartBodyBytes(uploadOptions.MaxFileCount, uploadOptions.MaxFileSizeBytes),
+            ["ImportPreview"] = RequestLimits.MaxImportFileBytes,
+            ["ImportCommit"] = RequestLimits.MaxImportFileBytes,
+            ["ImportSpotlogsPreview"] = RequestLimits.MaxImportFileBytes,
+            ["ImportSpotlogsCommit"] = RequestLimits.MaxImportFileBytes,
+            // /admin/news/photos only ever reads a single file (see NewsEndpoints), so this is
+            // sized for 1 file, not PhotoUploadOptions.MaxFileCount.
+            ["UploadNewsPhoto"] = RequestLimits.MultipartBodyBytes(1, uploadOptions.MaxFileSizeBytes),
+            ["UploadNewsEmbed"] = RequestLimits.MultipartBodyBytes(1, UploadNewsEmbedCommandValidator.MaxSizeBytes),
+        };
 }

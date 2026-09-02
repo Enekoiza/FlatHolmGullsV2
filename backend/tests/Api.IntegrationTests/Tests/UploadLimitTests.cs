@@ -144,6 +144,31 @@ public sealed class UploadLimitTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task An_import_file_over_the_test_harness_photo_derived_form_limit_still_reaches_the_spreadsheet_reader()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        // Bigger than the 8000-byte multipart body limit the test harness's photo config would
+        // otherwise leave in place (see this file's summary comment), but far under
+        // RequestLimits.MaxImportFileBytes (20 MB). Before ImportPreview also carried its own
+        // RequestFormLimitsAttribute, MultipartReader truncated this upload and the request
+        // failed as 400 malformed_request without ever reaching SpreadsheetReader. With the
+        // route's own form limit restated, it now gets far enough to fail for the expected
+        // reason instead: the payload isn't a real spreadsheet.
+        var payload = new byte[50_000];
+        var fileContent = new ByteArrayContent(payload);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        var form = new MultipartFormDataContent { { fileContent, "file", "birds.xlsx" } };
+
+        var response = await client.PostAsync("/admin/import/preview", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe("That file could not be read as a spreadsheet.");
+    }
+
+    [Fact]
     public async Task A_photo_over_the_per_file_limit_is_rejected_before_it_is_buffered()
     {
         await this.SeedAsync(db =>

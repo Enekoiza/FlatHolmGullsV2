@@ -245,6 +245,13 @@ public static class AdminEndpoints
             // (RequestLimits.MaxImportFileBytes) is used rather than deriving one from
             // PhotoUploadOptions, which doesn't apply to spreadsheet uploads at all.
             .WithMetadata(new RequestSizeLimitAttribute(RequestLimits.MaxImportFileBytes))
+            // RequestSizeLimitAttribute only raises Kestrel's transport ceiling; the multipart parser
+            // has its own, taken from the process-wide FormOptions in Program.cs, which is sized from
+            // Upload:MaxFileSizeBytes and has nothing to do with spreadsheet imports. Without this the
+            // photo config silently caps the "20 MB" import and the failure comes back as a 400
+            // malformed_request from MultipartReader instead of a 413. FormFeature merges this
+            // endpoint metadata over the DI FormOptions even for a manual ReadFormAsync.
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = RequestLimits.MaxImportFileBytes })
             .WithName("ImportPreview")
             .WithSummary("Parse an uploaded Excel/CSV file and return its columns and detected field mapping.")
             .Produces<ImportPreviewResponse>();
@@ -263,6 +270,7 @@ public static class AdminEndpoints
             })
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(RequestLimits.MaxImportFileBytes))
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = RequestLimits.MaxImportFileBytes })
             .WithName("ImportCommit")
             .WithSummary("Import ringed gulls from the uploaded file into BirdBto using the supplied column mapping.")
             .Produces<ImportBirdsResponse>();
@@ -280,6 +288,7 @@ public static class AdminEndpoints
             })
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(RequestLimits.MaxImportFileBytes))
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = RequestLimits.MaxImportFileBytes })
             .WithName("ImportSpotlogsPreview")
             .WithSummary("Parse an uploaded Excel/CSV file of sightings and return its columns and detected field mapping.")
             .Produces<ImportPreviewResponse>();
@@ -298,6 +307,7 @@ public static class AdminEndpoints
             })
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(RequestLimits.MaxImportFileBytes))
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = RequestLimits.MaxImportFileBytes })
             .WithName("ImportSpotlogsCommit")
             .WithSummary("Import sightings from the uploaded file, resolving each row's colour ring to a gull.")
             .Produces<ImportSpotlogsResponse>();
