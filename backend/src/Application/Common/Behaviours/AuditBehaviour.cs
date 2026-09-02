@@ -24,13 +24,17 @@ public sealed class AuditBehaviour<TRequest, TResponse>
         var requestType = typeof(TRequest);
         if (requestType.Name.EndsWith("Command", StringComparison.Ordinal) && request is not IAuditExempt && request is not ISelfAudited)
         {
+            // CancellationToken.None: this runs after next(), i.e. after the command has already
+            // committed. A client that disconnected in the meantime must not cause the audit trail to
+            // lose a change that really happened (DatabaseAuditLogger swallows the cancellation as a
+            // warning). Same reasoning as the post-commit cache eviction in NewsEndpoints.
             await this.auditLogger.WriteAsync(
                 new AuditEntry(
                     Message: $"Handled {requestType.Name}",
                     Type: "Command",
                     Class: requestType.FullName ?? requestType.Name,
                     Method: "Handle"),
-                cancellationToken);
+                CancellationToken.None);
         }
 
         return response;

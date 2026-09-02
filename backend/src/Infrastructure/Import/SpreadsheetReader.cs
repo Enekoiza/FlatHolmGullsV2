@@ -15,7 +15,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         {
             ".csv" => ReadCsv(content),
             ".xlsx" or ".xlsm" => ReadExcel(content),
-            _ => throw new NotSupportedException("Only .csv and .xlsx files are supported."),
+            _ => throw new BadRequestException(ErrorCodes.BadRequest, "Only .csv and .xlsx files are supported."),
         };
     }
 

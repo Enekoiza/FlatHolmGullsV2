@@ -112,5 +112,54 @@ public sealed class UploadLimitTests : IntegrationTestBase
         var response = await client.PostAsync("/admin/import/preview", form);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        // Now bad_request (was malformed_request) — SpreadsheetReader throws BadRequestException
+        // for this case instead of the NotSupportedException the GlobalExceptionHandler used to
+        // map generically, so a genuine NotSupportedException elsewhere is a 500 on purpose.
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe("Only .csv and .xlsx files are supported.");
+    }
+
+    [Fact]
+    public async Task A_photo_over_the_per_file_limit_is_rejected_before_it_is_buffered()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird("GJUPLOAD3", "F:U03", "Orange"));
+            return Task.CompletedTask;
+        });
+
+        var client = this.CreateClient();
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent("F:U03"), "ColourRingCode" },
+            { new StringContent("Orange"), "RingColour" },
+            { new StringContent("Alive"), "Status" },
+            { new StringContent("HerringGull"), "Species" },
+            { new StringContent("2026-01-10"), "Date" },
+            { new StringContent("51.38"), "Latitude" },
+            { new StringContent("-3.13"), "Longitude" },
+        };
+
+        // Over the per-file limit (2000 bytes) but well under the resulting multipart body cap
+        // (8000 bytes) — proves the pre-buffer size check in SightingEndpoints.BuildCommandAsync
+        // fired, not the multipart-body-size limit from the first test above.
+        var oversizedPhoto = new byte[3000];
+        byte[] jpegMagic = [0xFF, 0xD8, 0xFF, 0xE0];
+        Array.Copy(jpegMagic, oversizedPhoto, jpegMagic.Length);
+        var photoContent = new ByteArrayContent(oversizedPhoto);
+        photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(photoContent, "Photos", "big.jpg");
+
+        var response = await client.PostAsync("/sightings", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("validation_failed");
+
+        // "Photos", not "Photos[0].Length" — the latter is what SubmitSightingCommandValidator's
+        // rejection path would produce, which would mean the pre-buffer check never fired.
+        var errors = (System.Text.Json.JsonElement)problem["errors"];
+        errors.TryGetProperty("Photos", out _).ShouldBeTrue();
     }
 }

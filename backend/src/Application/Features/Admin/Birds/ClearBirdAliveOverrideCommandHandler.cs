@@ -35,7 +35,7 @@ public sealed class ClearBirdAliveOverrideCommandHandler : IRequestHandler<Clear
             bird.AliveManualOverride = false;
             bird.AliveOverrideSetUtc = null;
             await this.dbContext.SaveChangesAsync(cancellationToken);
-            await this.WriteAuditAsync(bird.MetalRing, cancellationToken);
+            await this.WriteAuditAsync(bird.MetalRing);
         }
 
         // Recompute now, in the same request, so the admin sees the derived value immediately
@@ -61,16 +61,18 @@ public sealed class ClearBirdAliveOverrideCommandHandler : IRequestHandler<Clear
             bird.AliveOverrideSetUtc);
     }
 
-    private async Task WriteAuditAsync(string metalRing, CancellationToken cancellationToken)
+    private async Task WriteAuditAsync(string metalRing)
     {
         var json = JsonSerializer.Serialize(new { MetalRing = metalRing, Action = "ClearedAliveOverride" });
 
+        // CancellationToken.None: the update this audits has already been committed above — a
+        // client disconnect at this point must not cause the audit trail to lose it.
         await this.auditLogger.WriteAsync(
             new AuditEntry(
                 Message: json,
                 Type: "DataChange",
                 Class: typeof(ClearBirdAliveOverrideCommand).FullName ?? nameof(ClearBirdAliveOverrideCommand),
                 Method: "Handle"),
-            cancellationToken);
+            CancellationToken.None);
     }
 }

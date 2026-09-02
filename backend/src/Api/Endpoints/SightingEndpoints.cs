@@ -10,6 +10,8 @@ using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 public static class SightingEndpoints
 {
@@ -17,6 +19,12 @@ public static class SightingEndpoints
 
     public static IEndpointRouteBuilder MapSightingEndpoints(this IEndpointRouteBuilder app)
     {
+        // Resolved once at endpoint-mapping time (this runs at startup, after AddInfrastructure
+        // has registered it as a plain singleton instance) so /sightings can opt back up above
+        // the global JSON-sized Kestrel limit set in Program.cs.
+        var uploadOptionsForLimit = app.ServiceProvider.GetRequiredService<PhotoUploadOptions>();
+        var maxMultipartBodySize = RequestLimits.MultipartBodyBytes(uploadOptionsForLimit.MaxFileCount, uploadOptionsForLimit.MaxFileSizeBytes);
+
         app.MapPost("/sightings", async (HttpRequest request, ISender sender, PhotoUploadOptions uploadOptions, CancellationToken ct) =>
             {
                 if (!request.HasFormContentType)
@@ -26,7 +34,7 @@ public static class SightingEndpoints
                 }
 
                 var form = await request.ReadFormAsync(ct);
-                var (command, failures) = await BuildCommandAsync(form, uploadOptions.MaxFileCount, ct);
+                var (command, failures) = await BuildCommandAsync(form, uploadOptions.MaxFileCount, uploadOptions.MaxFileSizeBytes, ct);
 
                 if (failures.Count > 0)
                 {
@@ -55,6 +63,8 @@ public static class SightingEndpoints
             })
             .AllowAnonymous()
             .DisableAntiforgery()
+            // Raises this route back above the global JSON-sized Kestrel limit set in Program.cs.
+            .WithMetadata(new RequestSizeLimitAttribute(maxMultipartBodySize))
             .RequireRateLimiting(RateLimiting.SightingsPolicy)
             .WithTags("Sightings")
             .WithName("SubmitSighting")
@@ -68,7 +78,7 @@ public static class SightingEndpoints
     }
 
     private static async Task<(SubmitSightingCommand? Command, List<ValidationFailure> Failures)> BuildCommandAsync(
-        IFormCollection form, int maxFileCount, CancellationToken cancellationToken)
+        IFormCollection form, int maxFileCount, long maxFileSizeBytes, CancellationToken cancellationToken)
     {
         var failures = new List<ValidationFailure>();
 
@@ -100,6 +110,17 @@ public static class SightingEndpoints
         var photos = new List<UploadedPhoto>();
         foreach (var file in form.Files)
         {
+            if (file.Length > maxFileSizeBytes)
+            {
+                // Rejected before the copy, not just by SubmitSightingCommandValidator afterwards —
+                // otherwise an anonymous caller stays under the multipart body limit while forcing the
+                // server to buffer and array-allocate every oversized file first. Returns immediately
+                // (like the count check above) rather than continuing: the request is already doomed,
+                // so there is nothing to gain from buffering the files after this one.
+                failures.Add(new ValidationFailure("Photos", $"Each photo must be {maxFileSizeBytes / (1024 * 1024)} MB or smaller."));
+                return (null, failures);
+            }
+
             using var memory = new MemoryStream();
             // Synchronous CopyTo blocks the thread-pool thread for the duration of the drain;
             // with up to MaxFileCount * MaxFileSizeBytes per request, that's real time spent

@@ -151,6 +151,18 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         {
             return Task.FromResult<StoredPhoto?>(null);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Path.GetFileName leaves plenty through that isn't an openable file: the "thumbs"
+            // sub-directory that always exists under the root (UnauthorizedAccessException on both
+            // Windows and Linux), or a name past the filesystem's length limit (IOException). This
+            // route is anonymous, so without this each one would be a 500 with a stack trace.
+            // Logged, unlike the plain-missing case above, so a systemic failure (the photo
+            // directory losing its permissions) is distinguishable from an ordinary miss.
+            // Mirrors FileSystemEmbedStorage.OpenAsync.
+            this.logger.LogWarning(ex, "Failed to open photo {FileName}", safeName);
+            return Task.FromResult<StoredPhoto?>(null);
+        }
     }
 
     public async Task<StoredPhoto?> OpenThumbnailAsync(string fileName, CancellationToken cancellationToken)

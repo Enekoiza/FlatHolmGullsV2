@@ -77,6 +77,21 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenAsync_returns_null_for_the_thumbnail_directory_instead_of_throwing()
+    {
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+
+        // The constructor always creates <root>/thumbs — opening it (e.g. an anonymous
+        // GET /photos/thumbs) throws UnauthorizedAccessException on both Windows and Linux
+        // without the catch this test guards.
+        var result = await storage.OpenAsync("thumbs", CancellationToken.None);
+
+        result.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task OpenThumbnailAsync_generates_a_resized_copy_and_caches_it_on_disk()
     {
         var storage = new FileSystemPhotoStorage(

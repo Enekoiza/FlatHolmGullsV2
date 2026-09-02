@@ -29,7 +29,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
         else
         {
-            this.logger.LogWarning("Request failed ({Status} {Code}): {Message}", status, code, exception.Message);
+            this.logger.LogWarning(exception, "Request failed ({Status} {Code}): {Message}", status, code, exception.Message);
         }
 
         httpContext.Response.StatusCode = status;
@@ -117,10 +117,13 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 badRequest.Message,
                 null),
 
-            // Malformed multipart bodies, unreadable/corrupt uploaded spreadsheets, or invalid
-            // JSON in a form field (e.g. the import column mapping) are all client input
-            // problems, not server bugs.
-            InvalidDataException or JsonException or NotSupportedException => (
+            // Malformed multipart bodies or invalid JSON in a form field (e.g. the import column
+            // mapping) are client input problems, not server bugs. NotSupportedException is
+            // deliberately not included here: the only intentional source (SpreadsheetReader's
+            // unsupported-extension case) throws BadRequestException instead, so a genuine
+            // NotSupportedException now falls through to the 500 below on purpose — it means a
+            // real BCL/EF/ImageSharp/System.Text.Json bug, not a client mistake.
+            InvalidDataException or JsonException => (
                 StatusCodes.Status400BadRequest,
                 ErrorCodes.MalformedRequest,
                 "The request could not be processed.",
