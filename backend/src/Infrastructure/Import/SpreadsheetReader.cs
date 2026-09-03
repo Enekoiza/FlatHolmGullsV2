@@ -15,11 +15,89 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         {
             ".csv" => ReadCsv(content),
             ".xlsx" or ".xlsm" => ReadExcel(content),
-            _ => throw new NotSupportedException("Only .csv and .xlsx files are supported."),
+            _ => throw new BadRequestException(ErrorCodes.BadRequest, "Only .csv and .xlsx files are supported."),
         };
     }
 
     private static SpreadsheetData ReadExcel(byte[] content)
+    {
+        try
+        {
+            return ReadExcelCore(content);
+        }
+        catch (Exception ex) when (IsSpreadsheetParseFailure(ex))
+        {
+            throw new BadRequestException(
+                ErrorCodes.BadRequest,
+                "That file could not be read as a spreadsheet.",
+                ex);
+        }
+    }
+
+    // ClosedXML/OpenXML surface an unreadable workbook through several unrelated types depending
+    // on how far the parse got: a non-ZIP payload (random bytes, a renamed .xls, or a
+    // password-encrypted workbook, which is an OLE compound file) fails inside
+    // System.IO.Packaging as FileFormatException (a FormatException, *not* an
+    // InvalidDataException, so GlobalExceptionHandler's existing 400 map never sees it); a
+    // damaged ZIP entry surfaces as InvalidDataException; a well-formed package with broken
+    // sheet XML surfaces as XmlException, OpenXmlPackageException or one of ClosedXML's own
+    // parse exceptions. All of those are "the admin uploaded a file we can't read", i.e. a 400.
+    // Matching the OpenXML/ClosedXML ones by namespace avoids taking a compile-time dependency
+    // on a transitive package's exception types. Everything else (NullReference,
+    // InvalidOperation, OperationCanceled, OutOfMemory) stays a 500 on purpose — that's a real
+    // bug, not a client mistake — as does the BadRequestException ReadExcelCore throws itself.
+    //
+    // IOException is defensive and, as of ClosedXML 0.105.1, unverified: no corrupt payload shape
+    // tried (random bytes, a hand-crafted truncated ZIP, an empty array, a real .xlsx truncated at
+    // several points) actually reaches it. System.IO.Packaging.ZipPackage translates the underlying
+    // InvalidDataException into FileFormatException before it escapes new XLWorkbook(stream), so
+    // truncated archives land on the FormatException arm; a real .xlsx with corrupted bytes
+    // mid-stream lands on InvalidDataException. The arm is kept because everything inside
+    // ReadExcelCore reads from a MemoryStream over an already-buffered byte[] — there is no disk or
+    // network I/O in scope, so any IOException that did arise here could only be a malformed
+    // payload, never an infrastructure fault. That reasoning is load-bearing: if content ever stops
+    // being a pre-buffered byte[] and this reads from a file or network stream, BadHttpRequestException
+    // and ConnectionResetException (both IOException subclasses) would start being reported as 400s,
+    // and this arm must be removed.
+    //
+    // ArgumentException is included but narrowed to exclude its two subclasses:
+    // ArgumentNullException/ArgumentOutOfRangeException. ClosedXML throws plain ArgumentException
+    // on some malformed part references (a genuine parse failure), but
+    // ArgumentNullException/ArgumentOutOfRangeException are how this class's own positional
+    // Cell(i) extraction loops would most plausibly fail on a real bug — those must stay 500s,
+    // not silently become "the admin's file is bad."
+    //
+    // NotSupportedException was deliberately removed: no path inside ReadExcelCore throws it
+    // intentionally (the unsupported-extension case throws BadRequestException from Read, which
+    // runs before ReadExcel/ReadExcelCore and is outside this try entirely), so any
+    // NotSupportedException that reaches this filter is exactly the class of BCL/ClosedXML
+    // surprise that GlobalExceptionHandler's earlier removal of the same type was meant to
+    // surface as a 500, not hide as a 400.
+    //
+    // Accepted tradeoff: the try in ReadExcel (wrapping ReadExcelCore) spans more than just
+    // `new XLWorkbook(stream)` — it also wraps this class's own header/row extraction code (the
+    // Cell(i) loops, CellText). ClosedXML materialises lazily enough that scoping the try to just
+    // the constructor call would not reliably keep corrupt-file failures inside it, so this is a
+    // deliberate choice: a genuine bug in the extraction loops that happens to surface as one of
+    // the matched exception types will be reported to the admin as "That file could not be read
+    // as a spreadsheet." instead of a 500. The narrowed exception-type matching above (rather
+    // than a blanket catch) is what keeps that blast radius small.
+    private static bool IsSpreadsheetParseFailure(Exception ex) =>
+        ex is FormatException or InvalidDataException or System.Xml.XmlException or IOException
+        || (ex is ArgumentException and not (ArgumentNullException or ArgumentOutOfRangeException))
+        || IsFromNamespace(ex, "DocumentFormat.OpenXml")
+        || IsFromNamespace(ex, "ClosedXML");
+
+    // Anchored on a trailing dot so "DocumentFormat.OpenXmlFoo" — a different package that merely
+    // starts with the same characters — can't be mistaken for one of ours.
+    private static bool IsFromNamespace(Exception ex, string rootNamespace)
+    {
+        var ns = ex.GetType().Namespace;
+        return ns == rootNamespace
+            || ns?.StartsWith(rootNamespace + ".", StringComparison.Ordinal) == true;
+    }
+
+    private static SpreadsheetData ReadExcelCore(byte[] content)
     {
         using var stream = new MemoryStream(content);
         using var workbook = new XLWorkbook(stream);

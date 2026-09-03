@@ -73,7 +73,7 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
         // (e.g. clicking Save without editing anything) shouldn't grow the audit log.
         if (changes.Count > 0)
         {
-            await this.WriteAuditAsync(bird.MetalRing, changes, cancellationToken);
+            await this.WriteAuditAsync(bird.MetalRing, changes);
         }
 
         return MapBird(bird);
@@ -89,17 +89,19 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
             .ToDictionary(p => p.Metadata.Name, p => new ChangedValue(p.OriginalValue, p.CurrentValue));
     }
 
-    private async Task WriteAuditAsync(string metalRing, Dictionary<string, ChangedValue> changes, CancellationToken cancellationToken)
+    private async Task WriteAuditAsync(string metalRing, Dictionary<string, ChangedValue> changes)
     {
         var json = JsonSerializer.Serialize(new { MetalRing = metalRing, Changes = changes });
 
+        // CancellationToken.None: the update this audits has already been committed above — a
+        // client disconnect at this point must not cause the audit trail to lose it.
         await this.auditLogger.WriteAsync(
             new AuditEntry(
                 Message: json,
                 Type: "DataChange",
                 Class: typeof(UpdateBirdCommand).FullName ?? nameof(UpdateBirdCommand),
                 Method: "Handle"),
-            cancellationToken);
+            CancellationToken.None);
     }
 
     private sealed record ChangedValue(object? Before, object? After);

@@ -59,7 +59,7 @@ public sealed class UpdateSpotlogCommandHandler : IRequestHandler<UpdateSpotlogC
         // (e.g. clicking Save without editing anything) shouldn't grow the audit log.
         if (changes.Count > 0)
         {
-            await this.WriteAuditAsync(spotlog.SpotId, changes, cancellationToken);
+            await this.WriteAuditAsync(spotlog.SpotId, changes);
         }
 
         var photoCount = await this.dbContext.Photos.AsNoTracking()
@@ -78,17 +78,19 @@ public sealed class UpdateSpotlogCommandHandler : IRequestHandler<UpdateSpotlogC
             .ToDictionary(p => p.Metadata.Name, p => new ChangedValue(p.OriginalValue, p.CurrentValue));
     }
 
-    private async Task WriteAuditAsync(int spotId, Dictionary<string, ChangedValue> changes, CancellationToken cancellationToken)
+    private async Task WriteAuditAsync(int spotId, Dictionary<string, ChangedValue> changes)
     {
         var json = JsonSerializer.Serialize(new { SpotId = spotId, Changes = changes });
 
+        // CancellationToken.None: the update this audits has already been committed above — a
+        // client disconnect at this point must not cause the audit trail to lose it.
         await this.auditLogger.WriteAsync(
             new AuditEntry(
                 Message: json,
                 Type: "DataChange",
                 Class: typeof(UpdateSpotlogCommand).FullName ?? nameof(UpdateSpotlogCommand),
                 Method: "Handle"),
-            cancellationToken);
+            CancellationToken.None);
     }
 
     private sealed record ChangedValue(object? Before, object? After);

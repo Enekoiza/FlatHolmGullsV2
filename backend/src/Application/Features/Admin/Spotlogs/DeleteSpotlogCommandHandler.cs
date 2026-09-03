@@ -56,19 +56,21 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
             await this.photoStorage.DeleteAsync(photo.PhotoName, cancellationToken);
         }
 
-        await this.WriteAuditAsync(request.SpotId, photos.Count, cancellationToken);
+        await this.WriteAuditAsync(request.SpotId, photos.Count);
     }
 
-    private async Task WriteAuditAsync(int spotId, int photoCount, CancellationToken cancellationToken)
+    private async Task WriteAuditAsync(int spotId, int photoCount)
     {
         var json = JsonSerializer.Serialize(new { SpotId = spotId, PhotosDeleted = photoCount });
 
+        // CancellationToken.None: the delete this audits has already been committed above — a
+        // client disconnect at this point must not cause the audit trail to lose it.
         await this.auditLogger.WriteAsync(
             new AuditEntry(
                 Message: json,
                 Type: "DataChange",
                 Class: typeof(DeleteSpotlogCommand).FullName ?? nameof(DeleteSpotlogCommand),
                 Method: "Handle"),
-            cancellationToken);
+            CancellationToken.None);
     }
 }

@@ -120,7 +120,7 @@ builder.Services.AddRateLimiting(builder.Configuration);
 
 var maxFileCount = builder.Configuration.GetValue("Upload:MaxFileCount", 5);
 var maxFileSize = builder.Configuration.GetValue<long>("Upload:MaxFileSizeBytes", 5 * 1024 * 1024);
-var maxMultipartBodySize = (maxFileCount + 1) * maxFileSize;
+var maxMultipartBodySize = RequestLimits.MultipartBodyBytes(maxFileCount, maxFileSize);
 
 builder.Services.Configure<FormOptions>(options =>
 {
@@ -129,10 +129,13 @@ builder.Services.Configure<FormOptions>(options =>
 
 builder.WebHost.ConfigureKestrel(options =>
 {
-    // Kestrel's own default (30 MB) sat below the multipart limit above (5 files x 5MB + 1 =
-    // ~31.4 MB), so it was rejecting large-but-valid uploads before FluentValidation's
-    // friendlier "photo too large" message ever ran. Keep the two in sync.
-    options.Limits.MaxRequestBodySize = maxMultipartBodySize;
+    // The global limit now bounds ordinary JSON routes (the largest is a news item body,
+    // ~400 KB) — the multipart upload routes need a much larger limit, which they get
+    // per-endpoint via IRequestSizeLimitMetadata (see RequestLimits, AdminEndpoints,
+    // NewsEndpoints, SightingEndpoints). EndpointRoutingMiddleware applies that metadata to
+    // IHttpMaxRequestBodySizeFeature after routing but before the body is read, for any
+    // endpoint including minimal APIs.
+    options.Limits.MaxRequestBodySize = RequestLimits.MaxJsonBodyBytes;
 });
 
 builder.Services.AddProblemDetails();

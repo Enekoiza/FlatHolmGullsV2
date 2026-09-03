@@ -1,11 +1,14 @@
 namespace Api.Endpoints;
 
+using Api.Common;
 using Application.Abstractions;
 using Application.Common.Exceptions;
 using Application.Features.News;
 using Infrastructure.Identity;
 using MediatR;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.Extensions.DependencyInjection;
 using Shared.Errors;
 
 public static class NewsEndpoints
@@ -14,6 +17,17 @@ public static class NewsEndpoints
 
     public static IEndpointRouteBuilder MapNewsEndpoints(this IEndpointRouteBuilder app)
     {
+        // Resolved once at endpoint-mapping time (this runs at startup, after AddInfrastructure
+        // has registered it as a plain singleton instance) so /photos can opt back up above the
+        // global JSON-sized Kestrel limit set in Program.cs.
+        var uploadOptionsForLimit = app.ServiceProvider.GetRequiredService<PhotoUploadOptions>();
+        // POST /admin/news/photos reads a single file (form.Files.GetFile("file") ??
+        // form.Files.FirstOrDefault()) and rejects anything over MaxFileSizeBytes before
+        // buffering, so MaxFileCount — which only matters for the multi-photo /sightings route —
+        // must not inflate this route's ceiling.
+        var maxPhotoBodySize = RequestLimits.MultipartBodyBytes(1, uploadOptionsForLimit.MaxFileSizeBytes);
+        var maxEmbedBodySize = RequestLimits.MultipartBodyBytes(1, UploadNewsEmbedCommandValidator.MaxSizeBytes);
+
         app.MapGet("/news", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new NewsQuery(), ct)))
             .AllowAnonymous()
@@ -99,6 +113,8 @@ public static class NewsEndpoints
                 return Results.Ok(result);
             })
             .DisableAntiforgery()
+            // Raises this route back above the global JSON-sized Kestrel limit set in Program.cs.
+            .WithMetadata(new RequestSizeLimitAttribute(maxPhotoBodySize))
             .WithName("UploadNewsPhoto")
             .WithSummary("Upload a photo to embed in a news item's body; returns its served URL.")
             .Produces<UploadNewsPhotoResult>();
@@ -131,6 +147,12 @@ public static class NewsEndpoints
                 return Results.Ok(result);
             })
             .DisableAntiforgery()
+            // Raises this route back above the global JSON-sized Kestrel limit set in Program.cs.
+            .WithMetadata(new RequestSizeLimitAttribute(maxEmbedBodySize))
+            // This route's ceiling comes from UploadNewsEmbedCommandValidator.MaxSizeBytes, not
+            // Upload:MaxFileSizeBytes, so the global multipart form limit can be smaller than what
+            // this route advertises — restate it here for the multipart parser too.
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = maxEmbedBodySize })
             .WithName("UploadNewsEmbed")
             .WithSummary("Upload a standalone HTML document to embed in a news item's body; returns its served URL.")
             .Produces<UploadNewsEmbedResult>();
