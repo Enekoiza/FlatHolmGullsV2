@@ -144,6 +144,48 @@ public sealed class UploadLimitTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task A_truncated_zip_named_xlsx_returns_400_not_500()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        // A ZIP local-file-header signature (PK\x03\x04) followed by a header that declares a
+        // compressed/uncompressed size and filename length far larger than the bytes actually
+        // present, so a compliant ZIP/OPC reader runs off the end of the stream trying to read a
+        // declared-but-absent entry. This pins the truncated-archive case that motivated adding
+        // the IOException arm to IsSpreadsheetParseFailure; the assertion is on the *outcome* (400
+        // with this exact message), not on which specific exception type was caught internally —
+        // whichever arm catches it, the contract is a 400.
+        var payload = new byte[]
+        {
+            0x50, 0x4B, 0x03, 0x04, // local file header signature
+            0x14, 0x00, // version needed to extract
+            0x00, 0x00, // general purpose bit flag
+            0x00, 0x00, // compression method (stored)
+            0x00, 0x00, 0x00, 0x00, // last mod file time/date
+            0x00, 0x00, 0x00, 0x00, // crc-32
+            0xFF, 0xFF, 0x00, 0x00, // compressed size (declared far larger than actually present)
+            0xFF, 0xFF, 0x00, 0x00, // uncompressed size (declared far larger than actually present)
+            0x08, 0x00, // file name length (8)
+            0x00, 0x00, // extra field length
+        };
+        // File name ("xl/wb.xm"), 8 bytes as declared above — but no actual entry data follows,
+        // so the declared compressed size (0xFFFF bytes) runs straight off the end of the stream.
+        var fileName = "xl/wb.xm"u8.ToArray();
+        var truncated = payload.Concat(fileName).ToArray();
+
+        var fileContent = new ByteArrayContent(truncated);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        var form = new MultipartFormDataContent { { fileContent, "file", "birds.xlsx" } };
+
+        var response = await client.PostAsync("/admin/import/preview", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe("That file could not be read as a spreadsheet.");
+    }
+
+    [Fact]
     public async Task An_import_file_over_the_test_harness_photo_derived_form_limit_still_reaches_the_spreadsheet_reader()
     {
         var client = await this.CreateAuthenticatedClientAsync();

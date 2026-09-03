@@ -11,6 +11,13 @@ const EMPTY = 'py-10 text-center text-[13.5px] text-slate';
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
   'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal';
+// Mirrors the backend's Upload:MaxFileSizeBytes (PhotoUploadOptions.MaxFileSizeBytes) and
+// UploadNewsEmbedCommandValidator.MaxSizeBytes — the server enforces the real limit regardless.
+// Checked client-side, before the upload starts, so an oversized file is rejected instantly with
+// the real reason instead of a possible bare network error from a large upload being aborted
+// mid-flight, and without wasting bandwidth uploading bytes that were always going to be rejected.
+const MAX_NEWS_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_NEWS_EMBED_BYTES = 2 * 1024 * 1024;
 
 // Body is sanitized server-side before storage, so it's safe to render directly — this wrapper
 // just gives the small allowed tag set (p/ul/ol/li/h3/h4/a/strong/em/u) sane spacing, since
@@ -116,6 +123,10 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     const file = e.target.files?.[0] ?? null;
     e.target.value = ''; // lets the same file be picked again later
     if (!file) return;
+    if (file.size > MAX_NEWS_PHOTO_BYTES) {
+      setFormError('The photo must be 5 MB or smaller.');
+      return;
+    }
 
     setUploadingPhoto(true);
     setFormError('');
@@ -137,6 +148,10 @@ export function NewsPage({ signedIn }: NewsPageProps) {
     const file = e.target.files?.[0] ?? null;
     e.target.value = ''; // lets the same file be picked again later
     if (!file) return;
+    if (file.size > MAX_NEWS_EMBED_BYTES) {
+      setFormError('The file must be 2 MB or smaller.');
+      return;
+    }
 
     setUploadingEmbed(true);
     setFormError('');

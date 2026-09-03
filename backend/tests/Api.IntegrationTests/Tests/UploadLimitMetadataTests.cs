@@ -15,8 +15,20 @@ using Xunit;
 // a transport-level test (POST an oversized body, expect 413) would pass whether or not the
 // RequestSizeLimitAttribute metadata exists on the route. Asserting the metadata directly is the
 // only thing that actually fails when a route loses its ceiling.
-public sealed class UploadLimitMetadataTests : IntegrationTestBase
+//
+// Deliberately does not derive from IntegrationTestBase: every fact in this file reads only
+// Services/EndpointDataSource, which are fixed at host start-up, so the per-test Respawn DB reset
+// and output-cache eviction IntegrationTestBase performs on every test buy nothing here. The
+// collection fixture still supplies the shared FlatHolmGullsWebAppFactory directly.
+[Collection(IntegrationCollection.Name)]
+public sealed class UploadLimitMetadataTests
 {
+    private readonly FlatHolmGullsWebAppFactory factory;
+
+    public UploadLimitMetadataTests(FlatHolmGullsWebAppFactory factory)
+    {
+        this.factory = factory;
+    }
     // The routes whose ceiling isn't derived from Upload:* and therefore must restate it for the
     // multipart parser too (see RequestLimits.cs's comment) — RequestSizeLimitAttribute alone only
     // raises Kestrel's transport ceiling, not FormOptions.MultipartBodyLengthLimit.
@@ -82,17 +94,13 @@ public sealed class UploadLimitMetadataTests : IntegrationTestBase
         "BirdDocument",
     ];
 
-    public UploadLimitMetadataTests(FlatHolmGullsWebAppFactory factory) : base(factory)
-    {
-    }
-
     [Fact]
     public void Every_upload_route_declares_the_expected_request_size_limit()
     {
-        var uploadOptions = this.Factory.Services.GetRequiredService<PhotoUploadOptions>();
+        var uploadOptions = this.factory.Services.GetRequiredService<PhotoUploadOptions>();
         var expected = ExpectedUploadLimits(uploadOptions);
 
-        var endpoints = this.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
+        var endpoints = this.factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
         foreach (var (name, expectedBytes) in expected)
         {
@@ -115,10 +123,10 @@ public sealed class UploadLimitMetadataTests : IntegrationTestBase
     [Fact]
     public void Every_route_either_declares_a_request_size_limit_or_is_on_the_no_upload_allowlist()
     {
-        var uploadOptions = this.Factory.Services.GetRequiredService<PhotoUploadOptions>();
+        var uploadOptions = this.factory.Services.GetRequiredService<PhotoUploadOptions>();
         var expected = ExpectedUploadLimits(uploadOptions);
 
-        var endpoints = this.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
+        var endpoints = this.factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
         var named = endpoints
             .Select(e => (Endpoint: e, Name: e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName))
@@ -155,4 +163,14 @@ public sealed class UploadLimitMetadataTests : IntegrationTestBase
             ["UploadNewsPhoto"] = RequestLimits.MultipartBodyBytes(1, uploadOptions.MaxFileSizeBytes),
             ["UploadNewsEmbed"] = RequestLimits.MultipartBodyBytes(1, UploadNewsEmbedCommandValidator.MaxSizeBytes),
         };
+
+    [Fact]
+    public void The_multipart_ceiling_formula_allows_one_extra_file_of_headroom()
+    {
+        // Every other assertion in this file computes both sides with RequestLimits.MultipartBodyBytes,
+        // so a change to the formula itself would move every route's ceiling in lockstep and still pass.
+        // This pins the intent — one file's worth of headroom for part headers and form fields — so that
+        // change has to be deliberate.
+        RequestLimits.MultipartBodyBytes(3, 2000).ShouldBe(8000);
+    }
 }
