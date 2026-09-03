@@ -47,12 +47,18 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     // InvalidOperation, OperationCanceled, OutOfMemory) stays a 500 on purpose — that's a real
     // bug, not a client mistake — as does the BadRequestException ReadExcelCore throws itself.
     //
-    // IOException is included because everything inside ReadExcelCore reads from a MemoryStream
-    // over an already-buffered byte[] — there is no disk or network I/O in scope, so the only
-    // realistic way an IOException (in practice EndOfStreamException, which derives from
-    // IOException, from a truncated ZIP entry) arises here is a malformed payload, not an
-    // infrastructure fault. If SpreadsheetReader is ever changed to read from a file or network
-    // stream, this reasoning breaks and this arm would start swallowing real I/O failures as 400s.
+    // IOException is defensive and, as of ClosedXML 0.105.1, unverified: no corrupt payload shape
+    // tried (random bytes, a hand-crafted truncated ZIP, an empty array, a real .xlsx truncated at
+    // several points) actually reaches it. System.IO.Packaging.ZipPackage translates the underlying
+    // InvalidDataException into FileFormatException before it escapes new XLWorkbook(stream), so
+    // truncated archives land on the FormatException arm; a real .xlsx with corrupted bytes
+    // mid-stream lands on InvalidDataException. The arm is kept because everything inside
+    // ReadExcelCore reads from a MemoryStream over an already-buffered byte[] — there is no disk or
+    // network I/O in scope, so any IOException that did arise here could only be a malformed
+    // payload, never an infrastructure fault. That reasoning is load-bearing: if content ever stops
+    // being a pre-buffered byte[] and this reads from a file or network stream, BadHttpRequestException
+    // and ConnectionResetException (both IOException subclasses) would start being reported as 400s,
+    // and this arm must be removed.
     //
     // ArgumentException is included but narrowed to exclude its two subclasses:
     // ArgumentNullException/ArgumentOutOfRangeException. ClosedXML throws plain ArgumentException

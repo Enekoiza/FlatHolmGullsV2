@@ -151,10 +151,11 @@ public sealed class UploadLimitTests : IntegrationTestBase
         // A ZIP local-file-header signature (PK\x03\x04) followed by a header that declares a
         // compressed/uncompressed size and filename length far larger than the bytes actually
         // present, so a compliant ZIP/OPC reader runs off the end of the stream trying to read a
-        // declared-but-absent entry. This pins the truncated-archive case that motivated adding
-        // the IOException arm to IsSpreadsheetParseFailure; the assertion is on the *outcome* (400
-        // with this exact message), not on which specific exception type was caught internally —
-        // whichever arm catches it, the contract is a 400.
+        // declared-but-absent entry. This pins the corrupt-archive -> 400 contract; this payload lands
+        // on the FormatException arm of IsSpreadsheetParseFailure (System.IO.FileFormatException, via
+        // System.IO.Packaging), and the IOException arm there remains defensive and untested. The
+        // assertion is on the *outcome* (400 with this exact message), not on which specific exception
+        // type was caught internally — whichever arm catches it, the contract is a 400.
         var payload = new byte[]
         {
             0x50, 0x4B, 0x03, 0x04, // local file header signature
