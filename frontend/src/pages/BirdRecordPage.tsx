@@ -30,7 +30,6 @@ export function BirdRecordPage({
   selectedSpotId?: number | null;
 }) {
   const bird = record.bird;
-  const hasColourRing = Boolean(bird.colourRingCode);
   const ring = displayRing(bird);
 
   const entries = useMemo<Entry[]>(() => {
@@ -152,9 +151,6 @@ export function BirdRecordPage({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="m-0 font-serif text-[32px] font-semibold text-ink">{ring}</h1>
-            {hasColourRing && (
-              <span className="font-mono text-[13px] text-[#6b7a7d]">{bird.publicId}</span>
-            )}
             <span
               className={`rounded-[20px] px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.05em] ${
                 bird.alive
