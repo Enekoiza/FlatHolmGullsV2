@@ -1,11 +1,26 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { clearCarriedObserver, peekCarriedObserver, setCarriedObserver } from '../services/carried-observer';
 import * as api from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RecordPage } from '../pages/RecordPage';
 import type { SubmitPayload } from '../pages/RecordPage';
+import type { RepeatSighting } from '../types';
 
 export function RecordRoute({ colours }: { colours: string[] }) {
   const navigate = useNavigate();
+  const fromState = (useLocation().state as { repeatSighting?: RepeatSighting } | null)?.repeatSighting;
+  const [initialValues] = useState(() =>
+    fromState
+      ? { ring: fromState.ring, colour: fromState.colour, species: fromState.species, ...peekCarriedObserver() }
+      : undefined,
+  );
+  // Clear on every mount, never in a cleanup: the details are meant for exactly one form, and
+  // only when it was opened by "Add another" (router state present). Any other visit to the
+  // record form discards them.
+  useEffect(() => {
+    clearCarriedObserver();
+  }, []);
 
   const submitSighting = async ({
     ring,
@@ -38,8 +53,12 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     // Routed by PublicId — unique to this exact bird — rather than colour ring code, which a
     // reused ring could share with another bird. BirdRecordRoute stays on this URL (it never
     // rewrites an already-safe one), so this is also the sighting's final address.
+    setCarriedObserver({ observer, email });
     navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
-      state: { newSpotId: result.spotId },
+      state: {
+        newSpotId: result.spotId,
+        repeatSighting: { ring, colour, species } satisfies RepeatSighting,
+      },
     });
   };
 
@@ -50,7 +69,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
         description="Report a sighting of a colour-ringed Lesser Black-backed Gull from the Flat Holm Ringing Group in the Bristol Channel."
         path="/"
       />
-      <RecordPage onSubmit={submitSighting} colours={colours} />
+      <RecordPage onSubmit={submitSighting} colours={colours} initialValues={initialValues} />
     </>
   );
 }

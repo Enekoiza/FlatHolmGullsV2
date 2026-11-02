@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
 import { Header } from './components/Header';
@@ -15,6 +15,7 @@ const AdminRoute = lazy(() => import('./routes/AdminRoute').then((m) => ({ defau
 const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const PrivacyRoute = lazy(() => import('./routes/PrivacyRoute').then((m) => ({ default: m.PrivacyRoute })));
 const UnsubscribeRoute = lazy(() =>
   import('./routes/UnsubscribeRoute').then((m) => ({ default: m.UnsubscribeRoute })),
 );
@@ -154,6 +155,7 @@ export function App() {
               <Route path="/news" element={<NewsPage signedIn={signedIn} />} />
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
+              <Route path="/privacy" element={<PrivacyRoute />} />
               <Route path="/unsubscribe/:token" element={<UnsubscribeRoute />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
@@ -180,6 +182,9 @@ export function App() {
 
       <footer className="flex flex-wrap items-center gap-2 bg-navy px-[26px] py-[22px] text-[12.5px] text-mist">
         <span>Flat Holm Gulls · Flat Holm Ringing Group</span>
+        <Link to="/privacy" className="text-mist hover:text-cream-2">
+          Privacy
+        </Link>
         <a href="mailto:enizamartin@gmail.com" className="ml-auto text-mist hover:text-cream-2">
           Developed by Eneko (enizamartin@gmail.com)
         </a>

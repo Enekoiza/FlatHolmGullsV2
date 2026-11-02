@@ -1,26 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as api from '../services/api';
 import type { MySubscription } from '../services/api';
-
-function Switch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={onChange}
-      className={`relative h-6 w-11 flex-none cursor-pointer rounded-full transition-colors ${
-        checked ? 'bg-[#1c6b4a]' : 'bg-line-2'
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? 'translate-x-[22px]' : 'translate-x-0.5'
-        }`}
-      />
-    </button>
-  );
-}
+import { Switch } from '../components/Switch';
 
 export function UnsubscribePage({ token }: { token: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
@@ -115,7 +96,7 @@ export function UnsubscribePage({ token }: { token: string }) {
             {subscriptions.map((s) => (
               <div key={s.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
                 <span className="font-mono text-[14.5px] text-ink">{s.ring}</span>
-                <Switch checked={s.isActive} onChange={() => toggle(s.id)} />
+                <Switch checked={s.isActive} onChange={() => toggle(s.id)} aria-label={`Email updates for ${s.ring}`} />
               </div>
             ))}
           </div>
