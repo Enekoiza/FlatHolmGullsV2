@@ -14,7 +14,7 @@ function StateProbe() {
   return <pre data-testid="nav-state">{JSON.stringify(useLocation().state)}</pre>;
 }
 
-function renderRoute(entry: InitialEntry) {
+function renderRoute(entry: InitialEntry, { strict = false }: { strict?: boolean } = {}) {
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
@@ -22,6 +22,7 @@ function renderRoute(entry: InitialEntry) {
         <Route path="/bird/:ring" element={<StateProbe />} />
       </Routes>
     </MemoryRouter>,
+    { reactStrictMode: strict },
   );
 }
 
@@ -41,9 +42,12 @@ afterEach(() => {
 });
 
 describe('RecordRoute observer handoff', () => {
-  it('uses the in-memory name and email once', () => {
+  it.each([
+    { mode: 'without StrictMode', strict: false },
+    { mode: 'under StrictMode', strict: true },
+  ])('uses the in-memory name and email once ($mode)', ({ strict }) => {
     setCarriedObserver({ observer: 'Ann', email: 'ann@example.com' });
-    const { unmount } = renderRoute(repeatEntry);
+    const { unmount } = renderRoute(repeatEntry, { strict });
 
     expect(ringInput().value).toBe('J64');
     expect(nameInput().value).toBe('Ann');
@@ -53,7 +57,7 @@ describe('RecordRoute observer handoff', () => {
     expect(peekCarriedObserver()).toBeNull();
 
     unmount();
-    renderRoute(repeatEntry);
+    renderRoute(repeatEntry, { strict });
 
     expect(ringInput().value).toBe('J64');
     expect(nameInput().value).toBe('');
