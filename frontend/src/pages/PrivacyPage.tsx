@@ -56,7 +56,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong className="text-ink">Visits.</strong> When the site is opened we record your IP address, the country
-            and city it maps to, the time, and whether you used a mobile device. We do not store your browser&apos;s
+            and city it maps to, the time, whether you used a mobile device, and whether you submitted a sighting, a
+            photo or an email address during that visit. We do not store your browser&apos;s
             identification string. We use this to count visitors and see where they come from, and to help keep the site
             secure. Administrators can see these records, including the IP address.
           </li>
@@ -82,7 +83,10 @@ export function PrivacyPage() {
           <li>IONOS hosts our server, which is located in the UK.</li>
           <li>Resend sends our emails, from notifications@flatholmgulls.com.</li>
           <li>Google Maps turns the coordinates of a sighting into a place name.</li>
-          <li>ip-api.com receives visitor IP addresses to work out the country and city.</li>
+          <li>
+            ip-api.com receives visitor IP addresses to work out the country and city. This lookup is sent over an
+            unencrypted connection.
+          </li>
           <li>
             OpenStreetMap (map tiles) and Google Fonts are loaded by your browser, so they see your IP address when a
             page loads.
@@ -114,8 +118,8 @@ export function PrivacyPage() {
       <Section title="Storage in your browser">
         <p className={P}>
           We do not use cookies. When you record a sighting you can switch on &quot;Remember my name and email on this
-          computer only&quot;. If you do, your name and email are saved in your browser&apos;s local storage so the form
-          is filled in next time. They are never sent anywhere else because of this, and switching it off deletes them.
+          device&quot;. If you do, your name and email are saved in your browser&apos;s local storage so the form is
+          filled in next time. Remembering them doesn&apos;t send them anywhere, and switching it off deletes them.
           Administrators&apos; browsers also store a login token.
         </p>
       </Section>

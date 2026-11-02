@@ -8,6 +8,7 @@ import { CloseIcon, ImageIcon } from '../components/icons';
 import { RingCodeHint, RING_CODE_HINT } from '../components/RingCodeHint';
 import { Switch } from '../components/Switch';
 import { clearObserverDetails, loadObserverDetails, saveObserverDetails } from '../services/observer-details';
+import type { ObserverDetails } from '../services/observer-details';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -44,7 +45,7 @@ export interface SubmitPayload {
   sighting: Sighting;
 }
 
-const blankForm = (colour: string, carried?: Partial<RepeatSighting>): SightingForm => ({
+const blankForm = (colour: string, carried?: Partial<RepeatSighting & ObserverDetails>): SightingForm => ({
   ring: '',
   colour,
   species: 'Lesser Black-backed Gull',
@@ -70,7 +71,7 @@ export function RecordPage({
 }: {
   onSubmit: (payload: SubmitPayload) => Promise<void>;
   colours: string[];
-  initialValues?: RepeatSighting;
+  initialValues?: RepeatSighting & Partial<ObserverDetails>;
 }) {
   const defaultColour = colours.includes('Blue') ? 'Blue' : colours[0] ?? '';
   const [storedDetails] = useState(loadObserverDetails);
@@ -434,8 +435,10 @@ export function RecordPage({
                 onChange={toggleRememberDetails}
                 aria-labelledby="remember-details-label"
               />
-              <span id="remember-details-label">
-                Remember my name and email on this computer only. They are not sent anywhere else.{' '}
+              <span>
+                <span id="remember-details-label">
+                  Remember my name and email on this device. Remembering them doesn&apos;t send them anywhere.
+                </span>{' '}
                 <Link to="/privacy" className="font-semibold text-teal underline">
                   Privacy
                 </Link>

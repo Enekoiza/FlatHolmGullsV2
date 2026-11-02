@@ -1,15 +1,15 @@
+import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { RecordPage } from './RecordPage';
-import type { RepeatSighting } from '../types';
 
 vi.mock('../maps', () => ({ RecordMap: () => null }));
 
 const COLOURS = ['Blue', 'Orange'];
 
-function renderPage(initialValues?: RepeatSighting, onSubmit = vi.fn().mockResolvedValue(undefined)) {
+function renderPage(initialValues?: ComponentProps<typeof RecordPage>['initialValues'], onSubmit = vi.fn().mockResolvedValue(undefined)) {
   return render(
     <MemoryRouter>
       <RecordPage onSubmit={onSubmit} colours={COLOURS} initialValues={initialValues} />
@@ -51,6 +51,16 @@ describe('RecordPage repeat sightings', () => {
 });
 
 describe('RecordPage remembered details', () => {
+  it('names the remember switch by its label only', () => {
+    renderPage();
+    expect(
+      screen.getByRole('switch', {
+        name: "Remember my name and email on this device. Remembering them doesn't send them anywhere.",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+  });
+
   it('prefills stored details and shows the switch on', () => {
     localStorage.setItem('fh.observerDetails', JSON.stringify({ observer: 'Bob', email: 'bob@example.com' }));
     renderPage();

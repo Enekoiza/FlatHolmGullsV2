@@ -13,6 +13,12 @@ describe('PrivacyPage', () => {
     expect(links[0]).toHaveAttribute('href', 'mailto:flatholmgulls@gmail.com');
   });
 
+  it('discloses the unencrypted lookup and the per-visit submission flags', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/unencrypted connection/i)).toBeInTheDocument();
+    expect(screen.getByText(/submitted a sighting, a photo or an email address/i)).toBeInTheDocument();
+  });
+
   it('warns that original photos keep their location data', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/original file can be opened by anyone/i)).toBeInTheDocument();

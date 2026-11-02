@@ -149,7 +149,17 @@ export function BirdRecordPage({
           {repeatSighting && (
             <button
               type="button"
-              onClick={() => navigate('/', { state: { repeatSighting } })}
+              onClick={() =>
+                navigate('/', {
+                  state: {
+                    repeatSighting: {
+                      ring: repeatSighting.ring,
+                      colour: repeatSighting.colour,
+                      species: repeatSighting.species,
+                    },
+                  },
+                })
+              }
               className="ml-auto cursor-pointer rounded-[9px] border border-[#1c6b4a] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#1c6b4a]"
             >
               Add another sighting of this bird

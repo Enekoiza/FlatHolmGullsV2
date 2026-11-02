@@ -96,7 +96,7 @@ export function UnsubscribePage({ token }: { token: string }) {
             {subscriptions.map((s) => (
               <div key={s.id} className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0">
                 <span className="font-mono text-[14.5px] text-ink">{s.ring}</span>
-                <Switch checked={s.isActive} onChange={() => toggle(s.id)} />
+                <Switch checked={s.isActive} onChange={() => toggle(s.id)} aria-label={`Email updates for ${s.ring}`} />
               </div>
             ))}
           </div>

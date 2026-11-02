@@ -51,13 +51,11 @@ export interface RingColourOption {
   enabled: boolean;
 }
 
-/** What "Add another sighting of this bird" carries into a fresh form. Held in router state only. */
+/** The bird that "Add another sighting of this bird" carries into a fresh form. Travels in router state, which the browser keeps in its history, so it must never hold the observer's name or email (those are handed over in memory by services/carried-observer). */
 export interface RepeatSighting {
   ring: string;
   colour: string;
   species: Species;
-  observer: string;
-  email: string;
 }
 
 export interface SightingForm {
