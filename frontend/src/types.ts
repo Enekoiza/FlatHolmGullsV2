@@ -51,6 +51,15 @@ export interface RingColourOption {
   enabled: boolean;
 }
 
+/** What "Add another sighting of this bird" carries into a fresh form. Held in router state only. */
+export interface RepeatSighting {
+  ring: string;
+  colour: string;
+  species: Species;
+  observer: string;
+  email: string;
+}
+
 export interface SightingForm {
   ring: string;
   colour: string;

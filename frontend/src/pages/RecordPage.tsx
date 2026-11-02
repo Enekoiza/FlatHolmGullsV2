@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import type { LifeStatus, Sighting, SightingForm, Species } from '../types';
+import { Link } from 'react-router-dom';
+import type { LifeStatus, RepeatSighting, Sighting, SightingForm, Species } from '../types';
 import { FH, compressImage, formatDms, parseCoordinates, todayIso } from '../utils';
 import { RecordMap } from '../maps';
 import { CloseIcon, ImageIcon } from '../components/icons';
 import { RingCodeHint, RING_CODE_HINT } from '../components/RingCodeHint';
+import { Switch } from '../components/Switch';
+import { clearObserverDetails, loadObserverDetails, saveObserverDetails } from '../services/observer-details';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -41,7 +44,7 @@ export interface SubmitPayload {
   sighting: Sighting;
 }
 
-const blankForm = (colour: string): SightingForm => ({
+const blankForm = (colour: string, carried?: Partial<RepeatSighting>): SightingForm => ({
   ring: '',
   colour,
   species: 'Lesser Black-backed Gull',
@@ -52,7 +55,10 @@ const blankForm = (colour: string): SightingForm => ({
   email: '',
   notes: '',
   status: 'Alive',
+  // Never carried over or remembered: it subscribes the observer to emails, so it is always an
+  // explicit choice for each sighting.
   notifyOnFutureSightings: false,
+  ...carried,
 });
 
 type Errors = Partial<Record<'ring' | 'colour' | 'date' | 'coords', string>>;
@@ -60,12 +66,19 @@ type Errors = Partial<Record<'ring' | 'colour' | 'date' | 'coords', string>>;
 export function RecordPage({
   onSubmit,
   colours,
+  initialValues,
 }: {
   onSubmit: (payload: SubmitPayload) => Promise<void>;
   colours: string[];
+  initialValues?: RepeatSighting;
 }) {
   const defaultColour = colours.includes('Blue') ? 'Blue' : colours[0] ?? '';
-  const [form, setForm] = useState<SightingForm>(() => blankForm(defaultColour));
+  const [storedDetails] = useState(loadObserverDetails);
+  const [rememberDetails, setRememberDetails] = useState(storedDetails !== null);
+  // Values carried over from the previous sighting win over the stored ones.
+  const [form, setForm] = useState<SightingForm>(() =>
+    blankForm(defaultColour, { ...storedDetails, ...initialValues }),
+  );
   const [errors, setErrors] = useState<Errors>({});
   const [photos, setPhotos] = useState<{ id: number; file: File }[]>([]);
   const [processingPhotos, setProcessingPhotos] = useState(false);
@@ -125,6 +138,13 @@ export function RecordPage({
     // `k in errors` stays true forever once a key is ever set to `undefined`, so every
     // subsequent keystroke was dispatching a redundant update.
     setErrors((prev) => (prev[k as keyof Errors] !== undefined ? { ...prev, [k]: undefined } : prev));
+  };
+
+  // Turning the switch off is how an observer withdraws: whatever was stored is deleted at once.
+  // Turning it on stores nothing yet; the details are written once a sighting is saved.
+  const toggleRememberDetails = () => {
+    if (rememberDetails) clearObserverDetails();
+    setRememberDetails(!rememberDetails);
   };
 
   const setPin = useCallback((lat: number, lon: number) => {
@@ -292,7 +312,10 @@ export function RecordPage({
         photos: photos.map((p) => p.file),
         sighting,
       });
-      setForm(blankForm(defaultColour));
+      if (rememberDetails) {
+        saveObserverDetails({ observer: form.observer.trim(), email: form.email.trim() });
+      }
+      setForm(blankForm(defaultColour, { observer: form.observer, email: form.email }));
       setErrors({});
       setPhotos([]);
       setPhotoError('');
@@ -403,6 +426,20 @@ export function RecordPage({
                   className={INPUT}
                 />
               </div>
+            </div>
+
+            <div className="flex items-start gap-3 text-[13px] text-slate">
+              <Switch
+                checked={rememberDetails}
+                onChange={toggleRememberDetails}
+                aria-labelledby="remember-details-label"
+              />
+              <span id="remember-details-label">
+                Remember my name and email on this computer only. They are not sent anywhere else.{' '}
+                <Link to="/privacy" className="font-semibold text-teal underline">
+                  Privacy
+                </Link>
+              </span>
             </div>
 
             {form.email.trim() !== '' && (

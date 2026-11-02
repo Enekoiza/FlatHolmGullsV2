@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
 import { distFromHome, displayRing } from '../utils';
+import type { RepeatSighting } from '../types';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
 import { CheckIcon, FileDownIcon, ImageIcon } from '../components/icons';
@@ -24,11 +26,14 @@ export function BirdRecordPage({
   record,
   newSpotId,
   selectedSpotId = null,
+  repeatSighting = null,
 }: {
   record: BirdRecordDto;
   newSpotId: number | null;
   selectedSpotId?: number | null;
+  repeatSighting?: RepeatSighting | null;
 }) {
+  const navigate = useNavigate();
   const bird = record.bird;
   const ring = displayRing(bird);
 
@@ -141,6 +146,15 @@ export function BirdRecordPage({
         <div className="animate-fh-rise mb-4 flex items-center gap-2.5 rounded-xl border border-[#b9d7c5] bg-[#e6f0e9] px-4 py-3 text-[14px] text-[#1c6b4a]">
           <CheckIcon />
           <span>Sighting recorded — thank you. It’s highlighted below.</span>
+          {repeatSighting && (
+            <button
+              type="button"
+              onClick={() => navigate('/', { state: { repeatSighting } })}
+              className="ml-auto cursor-pointer rounded-[9px] border border-[#1c6b4a] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#1c6b4a]"
+            >
+              Add another sighting of this bird
+            </button>
+          )}
         </div>
       )}
 

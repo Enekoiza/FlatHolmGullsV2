@@ -5,6 +5,7 @@ import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { BirdRecordPage } from '../pages/BirdRecordPage';
 import { displayRing } from '../utils';
+import type { RepeatSighting } from '../types';
 
 const PUBLIC_ID_SHAPE = /^[0-9a-f]{16}$/i;
 
@@ -35,6 +36,7 @@ type LoadState =
 interface BirdNavState {
   newSpotId?: number;
   selectedSpotId?: number;
+  repeatSighting?: RepeatSighting;
 }
 
 export function BirdRecordRoute() {
@@ -142,6 +144,7 @@ export function BirdRecordRoute() {
         record={state.record}
         newSpotId={navState?.newSpotId ?? null}
         selectedSpotId={navState?.selectedSpotId ?? null}
+        repeatSighting={navState?.repeatSighting ?? null}
       />
     </>
   );

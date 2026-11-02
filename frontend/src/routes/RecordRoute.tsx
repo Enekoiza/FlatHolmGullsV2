@@ -1,11 +1,13 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RecordPage } from '../pages/RecordPage';
 import type { SubmitPayload } from '../pages/RecordPage';
+import type { RepeatSighting } from '../types';
 
 export function RecordRoute({ colours }: { colours: string[] }) {
   const navigate = useNavigate();
+  const repeatSighting = (useLocation().state as { repeatSighting?: RepeatSighting } | null)?.repeatSighting;
 
   const submitSighting = async ({
     ring,
@@ -39,7 +41,10 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     // reused ring could share with another bird. BirdRecordRoute stays on this URL (it never
     // rewrites an already-safe one), so this is also the sighting's final address.
     navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
-      state: { newSpotId: result.spotId },
+      state: {
+        newSpotId: result.spotId,
+        repeatSighting: { ring, colour, species, observer, email } satisfies RepeatSighting,
+      },
     });
   };
 
@@ -50,7 +55,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
         description="Report a sighting of a colour-ringed Lesser Black-backed Gull from the Flat Holm Ringing Group in the Bristol Channel."
         path="/"
       />
-      <RecordPage onSubmit={submitSighting} colours={colours} />
+      <RecordPage onSubmit={submitSighting} colours={colours} initialValues={repeatSighting} />
     </>
   );
 }
