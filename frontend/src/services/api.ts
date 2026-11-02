@@ -1,4 +1,5 @@
 import type { LifeStatus, Species } from '../types';
+import { safeGet, safeRemove, safeSet } from './storage';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5297';
 const TOKEN_KEY = 'fhg_token';
@@ -22,34 +23,7 @@ export class ApiError extends Error {
   }
 }
 
-// localStorage can throw (Safari private browsing, cookies/storage blocked, some
-// embedded webviews) — and this module is on the app's entry import path, so an
-// unguarded throw here blanks the whole SPA for every visitor, not just admins.
-// Fall back to session-only (in-memory) auth when storage is unavailable.
-function safeGet(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function safeSet(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Ignored — token/expiry stay in the in-memory variables for this session.
-  }
-}
-
-function safeRemove(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Ignored — see safeSet.
-  }
-}
-
+// Auth falls back to session-only (in-memory) when storage is unavailable — see storage.ts.
 let token: string | null = safeGet(TOKEN_KEY);
 let expiryUtc: string | null = safeGet(EXPIRY_KEY);
 
