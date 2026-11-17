@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PageHeader } from '../components/PageHeader';
 
 const CONTACT_EMAIL = 'flatholmgulls@gmail.com';
 const LAST_UPDATED = '2 November 2026';
@@ -18,11 +19,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function PrivacyPage() {
   return (
-    <div className="max-w-[760px]">
-      <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">Your data</div>
-      <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Privacy notice</h1>
-      <p className="mt-2 text-[13px] text-sand">Last updated {LAST_UPDATED}</p>
+    <div className="mx-auto max-w-[820px]">
+      <PageHeader eyebrow="Your data" title="Privacy notice" description={`Last updated ${LAST_UPDATED}`} />
 
+      <article className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8 [&>section:first-child>h2]:mt-0">
       <Section title="Who we are">
         <p className={P}>
           This website, flatholmgulls.com, is run by the Flat Holm Ringing Group, which decides what happens to the
@@ -139,6 +139,7 @@ export function PrivacyPage() {
       <Section title="Changes">
         <p className={P}>If we change how we handle data, we will update this page and its date.</p>
       </Section>
+      </article>
     </div>
   );
 }
