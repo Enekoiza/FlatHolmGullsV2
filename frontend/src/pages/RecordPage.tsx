@@ -7,6 +7,7 @@ import { RecordMap } from '../maps';
 import { CloseIcon, ImageIcon } from '../components/icons';
 import { RingCodeHint, RING_CODE_HINT } from '../components/RingCodeHint';
 import { Switch } from '../components/Switch';
+import { PageHeader } from '../components/PageHeader';
 import { clearObserverDetails, loadObserverDetails, saveObserverDetails } from '../services/observer-details';
 import type { ObserverDetails } from '../services/observer-details';
 
@@ -331,16 +332,11 @@ export function RecordPage({
 
   return (
     <div>
-      <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-          Public logbook
-        </div>
-        <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Record a sighting</h1>
-        <p className="mt-2 max-w-[640px] text-[15px] text-slate">
-          Spotted a ringed gull? Log the ring code and drop a pin on the map. Every re-sighting
-          helps us trace where our Flat Holm birds travel across the Channel and beyond.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Public logbook"
+        title="Record a sighting"
+        description="Spotted a ringed gull? Log the ring code and drop a pin on the map. Every re-sighting helps us trace where our Flat Holm birds travel across the Channel and beyond."
+      />
 
       <div className="grid grid-cols-1 items-start gap-[22px] lg:grid-cols-2">
         <form

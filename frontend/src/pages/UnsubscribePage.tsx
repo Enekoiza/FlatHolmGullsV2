@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../services/api';
 import type { MySubscription } from '../services/api';
 import { Switch } from '../components/Switch';
+import { PageHeader } from '../components/PageHeader';
 
 export function UnsubscribePage({ token }: { token: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
@@ -77,16 +78,17 @@ export function UnsubscribePage({ token }: { token: string }) {
 
   return (
     <div className="mx-auto max-w-[640px]">
-      <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-          Email preferences
-        </div>
-        <h1 className="m-0 font-serif text-[30px] font-semibold text-ink">Manage your notifications</h1>
-        <p className="mt-2 text-[14.5px] text-slate">
-          Choose which gulls <strong className="text-ink">{email}</strong> gets emailed about when someone reports a
-          new sighting.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Email preferences"
+        title="Manage your notifications"
+        size="compact"
+        description={
+          <>
+            Choose which gulls <strong className="text-ink">{email}</strong> gets emailed about when someone reports a
+            new sighting.
+          </>
+        }
+      />
 
       <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]">
         {subscriptions.length === 0 ? (

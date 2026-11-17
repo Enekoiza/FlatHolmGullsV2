@@ -3,6 +3,7 @@ import type { ChangeEvent, FormEvent } from 'react';
 import * as api from '../services/api';
 import type { NewsItem } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
+import { PageHeader } from '../components/PageHeader';
 import { CloseIcon, ImageIcon, MapIcon, TrashIcon } from '../components/icons';
 
 const CARD =
@@ -268,25 +269,21 @@ export function NewsPage({ signedIn }: NewsPageProps) {
         description="Updates and announcements from the Flat Holm Ringing Group."
         path="/news"
       />
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-            News
-          </div>
-          <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Latest news</h1>
-          <p className="mt-2 max-w-[640px] text-[15px] text-slate">
-            Updates and announcements from the Flat Holm Ringing Group.
-          </p>
-        </div>
-        {signedIn && !formOpen && (
-          <button
-            onClick={startCreate}
-            className="flex-none cursor-pointer rounded-[10px] border border-rust bg-rust px-5 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)]"
-          >
-            Create new
-          </button>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="News"
+        title="Latest news"
+        description="Updates and announcements from the Flat Holm Ringing Group."
+        actions={
+          signedIn && !formOpen ? (
+            <button
+              onClick={startCreate}
+              className="flex-none cursor-pointer rounded-[10px] border border-rust bg-rust px-5 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)]"
+            >
+              Create new
+            </button>
+          ) : undefined
+        }
+      />
 
       {actionError && (
         <div className="mb-5 flex items-center justify-between gap-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-4 py-2.5 text-[13.5px] text-[#9c3a24]">
