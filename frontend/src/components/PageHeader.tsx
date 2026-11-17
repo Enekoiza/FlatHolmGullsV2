@@ -34,7 +34,7 @@ export function PageHeader({
   const centred = align === 'center';
 
   return (
-    <header
+    <div
       className={`mb-5 flex flex-wrap items-start justify-between gap-3.5 rounded-2xl border border-line bg-cream px-[22px] py-5 shadow-[0_5px_20px_rgba(20,38,47,0.06)] ${
         centred ? 'text-center' : ''
       } ${className}`}
@@ -53,6 +53,6 @@ export function PageHeader({
       {actions && (
         <div className={`flex flex-wrap items-center gap-2.5 ${centred ? 'w-full justify-center' : ''}`}>{actions}</div>
       )}
-    </header>
+    </div>
   );
 }

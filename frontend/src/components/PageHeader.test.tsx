@@ -25,4 +25,10 @@ describe('PageHeader', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Gallery' })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('does not create a banner landmark', () => {
+    render(<PageHeader title="Gallery" size="admin" />);
+
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+  });
 });
