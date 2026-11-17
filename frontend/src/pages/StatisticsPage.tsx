@@ -13,6 +13,7 @@ import {
 import * as api from '../services/api';
 import type { StatisticsResult } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
+import { PageHeader } from '../components/PageHeader';
 
 const CARD =
   'rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]';
@@ -80,16 +81,11 @@ export function StatisticsPage() {
         description="Sightings, visitor origins and the oldest living gulls tracked on Flat Holm Island."
         path="/statistics"
       />
-      <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-          Statistics
-        </div>
-        <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Project statistics</h1>
-        <p className="mt-2 max-w-[640px] text-[15px] text-slate">
-          A look at the numbers behind the ringing project: how many sightings come in each year,
-          where our reporters are visiting from, and the oldest gulls still being seen.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Statistics"
+        title="Project statistics"
+        description="A look at the numbers behind the ringing project: how many sightings come in each year, where our reporters are visiting from, and the oldest gulls still being seen."
+      />
 
       {state.status === 'loading' && <div className={EMPTY}>Loading statistics…</div>}
       {state.status === 'error' && (

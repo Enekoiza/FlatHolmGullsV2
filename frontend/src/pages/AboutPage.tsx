@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { SightingsMap } from '../components/SightingsMap';
 import { PageMeta } from '../components/PageMeta';
+import { PageHeader } from '../components/PageHeader';
 
 const P = 'mb-4 text-[15px] leading-relaxed text-slate';
 const H2 = 'font-serif text-[26px] font-semibold text-ink';
@@ -256,12 +257,7 @@ export function AboutPage() {
         description="Learn about the Flat Holm Ringing Group in the Bristol Channel: nest counts, chick ringing, the volunteer team, and the colour-ringing project, including the 2026 field season."
         path="/about"
       />
-      <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-          The project
-        </div>
-        <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">About</h1>
-      </div>
+      <PageHeader eyebrow="The project" title="About" className="mx-auto max-w-[820px]" />
 
       <article className="mx-auto mb-8 max-w-[820px] rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)] md:p-8">
         <CardHeading title="The Flat Holm Colour Ringing Project" year="2026" />

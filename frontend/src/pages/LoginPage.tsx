@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { PageMeta } from '../components/PageMeta';
+import { PageHeader } from '../components/PageHeader';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -39,15 +40,12 @@ export function LoginPage({
   return (
     <div className="mx-auto flex max-w-[440px] flex-col pt-6">
       <PageMeta title="Admin sign in" path="/login" noindex />
-      <div className="mb-5 text-center">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-          Restricted area
-        </div>
-        <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Admin sign in</h1>
-        <p className="mt-2 text-[15px] text-slate">
-          Sign in to manage sightings, verify records and export data.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Restricted area"
+        title="Admin sign in"
+        description="Sign in to manage sightings, verify records and export data."
+        align="center"
+      />
 
       {sessionExpired && (
         <div className="mb-4 rounded-xl border border-[#e6cfa8] bg-[#fbf1dc] px-4 py-3 text-center text-[13.5px] text-[#8a6d2f]">

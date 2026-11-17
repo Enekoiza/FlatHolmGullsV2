@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import * as api from '../services/api';
 import type { BirdRecordDto } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
+import { PageHeader } from '../components/PageHeader';
 import { RingCodeHint } from '../components/RingCodeHint';
 import { ringColourHex } from '../data/ringColours';
 import { displayRing } from '../utils';
@@ -96,16 +97,11 @@ export function TrackingPage() {
         description="Look up a colour-ringed or metal-ringed Lesser Black-backed Gull from Flat Holm Island and see its full sighting history."
         path="/tracking"
       />
-      <div className="mb-5">
-        <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-eyebrow">
-          Ring tracker
-        </div>
-        <h1 className="m-0 font-serif text-[34px] font-semibold text-ink">Tracking</h1>
-        <p className="mt-2 max-w-[640px] text-[15px] text-slate">
-          Look up a ringed bird and its full sighting history. Search by either its colour ring
-          code or its metal ring code — one or the other.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Ring tracker"
+        title="Tracking"
+        description="Look up a ringed bird and its full sighting history. Search by either its colour ring code or its metal ring code — one or the other."
+      />
 
       <form
         onSubmit={search}

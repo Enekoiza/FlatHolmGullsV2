@@ -21,6 +21,7 @@ import type {
 import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
 import { NotificationRecipients } from '../components/NotificationRecipients';
 import { AdminGallery } from '../components/AdminGallery';
+import { PageHeader } from '../components/PageHeader';
 
 interface AdminPageProps {
   tab: AdminTab;
@@ -114,8 +115,11 @@ function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => vo
 
   return (
     <div>
-      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Overview</h1>
-      <p className="m-0 mb-5 text-[14.5px] text-slate">Ringing scheme activity across the Flat Holm colony.</p>
+      <PageHeader
+        size="admin"
+        title="Overview"
+        description="Ringing scheme activity across the Flat Holm colony."
+      />
 
       <div className="mb-[22px] grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
         {cards.map((c) => (
@@ -270,38 +274,39 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Sightings</h1>
-          <p className="m-0 mt-0.5 text-[14px] text-slate">
-            {search.trim()
-              ? `${rows.length} matching on this page — page ${page} of ${totalPages} (${totalCount} total)`
-              : `${rows.length} of ${totalCount} records shown — page ${page} of ${totalPages}`}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            value={search}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-            placeholder="Search this page: ring, place, observer…"
-            className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
-          />
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page <= 1 || loading}
-            className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Prev
-          </button>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page >= totalPages || loading}
-            className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        size="admin"
+        title="Sightings"
+        description={
+          search.trim()
+            ? `${rows.length} matching on this page — page ${page} of ${totalPages} (${totalCount} total)`
+            : `${rows.length} of ${totalCount} records shown — page ${page} of ${totalPages}`
+        }
+        actions={
+          <>
+            <input
+              value={search}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+              placeholder="Search this page: ring, place, observer…"
+              className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+            />
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1 || loading}
+              className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Prev
+            </button>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages || loading}
+              className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Next
+            </button>
+          </>
+        }
+      />
 
       {loading ? (
         <PanelMessage>Loading…</PanelMessage>
@@ -455,21 +460,22 @@ function Observers() {
 
   return (
     <div>
-      <div className="mb-[18px] flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Observers</h1>
-          <p className="m-0 text-[14.5px] text-slate">People who have submitted re-sightings to the scheme.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <input
-            value={search}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-            placeholder="Search name, email…"
-            className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
-          />
-          <CountBadge value={(rows ?? []).length} label="Observers" />
-        </div>
-      </div>
+      <PageHeader
+        size="admin"
+        title="Observers"
+        description="People who have submitted re-sightings to the scheme."
+        actions={
+          <>
+            <input
+              value={search}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+              placeholder="Search name, email…"
+              className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+            />
+            <CountBadge value={(rows ?? []).length} label="Observers" />
+          </>
+        }
+      />
 
       {actionError && (
         <ActionErrorBanner message={actionError} onDismiss={() => setActionError('')} />
@@ -609,24 +615,22 @@ function Subscribers() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="m-0 font-serif text-[28px] font-semibold text-ink">Subscribers</h1>
-          <p className="m-0 mt-0.5 text-[14px] text-slate">
-            People who get an email when a new sighting is logged for a gull they left their email on.
-            Disable a row to stop those emails.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <input
-            value={search}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
-            placeholder="Search ring, name, email…"
-            className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
-          />
-          <CountBadge value={(rows ?? []).length} label="Subscribers" />
-        </div>
-      </div>
+      <PageHeader
+        size="admin"
+        title="Subscribers"
+        description="People who get an email when a new sighting is logged for a gull they left their email on. Disable a row to stop those emails."
+        actions={
+          <>
+            <input
+              value={search}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+              placeholder="Search ring, name, email…"
+              className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
+            />
+            <CountBadge value={(rows ?? []).length} label="Subscribers" />
+          </>
+        }
+      />
 
       {actionError && (
         <ActionErrorBanner message={actionError} onDismiss={() => setActionError('')} />
@@ -800,19 +804,20 @@ function Visitors() {
 
   return (
     <div>
-      <div className="mb-[18px] flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Visitors</h1>
-          <p className="m-0 text-[14.5px] text-slate">
+      <PageHeader
+        size="admin"
+        title="Visitors"
+        description={
+          <>
             People who have opened the public site, with the location derived from their IP address.
             Click a column header to sort.
             {rows && rows.length < total && (
               <> Showing the latest {rows.length.toLocaleString('en-GB')} of {total.toLocaleString('en-GB')} — sorting only applies within this page.</>
             )}
-          </p>
-        </div>
-        <CountBadge value={total} label="IP records" />
-      </div>
+          </>
+        }
+        actions={<CountBadge value={total} label="IP records" />}
+      />
 
       {loading ? (
         <PanelMessage>Loading…</PanelMessage>
@@ -880,11 +885,11 @@ function Import() {
 
   return (
     <div className="max-w-[900px]">
-      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Import</h1>
-      <p className="m-0 mb-5 text-[14.5px] text-slate">
-        Bulk-load data from an Excel (.xlsx) or CSV file. Columns the app can’t recognise are left
-        for you to map before importing.
-      </p>
+      <PageHeader
+        size="admin"
+        title="Import"
+        description="Bulk-load data from an Excel (.xlsx) or CSV file. Columns the app can’t recognise are left for you to map before importing."
+      />
 
       <div className="mb-5 inline-flex overflow-hidden rounded-[10px] border border-line-2">
         {(
@@ -1669,16 +1674,11 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   return (
     <div>
-      <div className="mb-5">
-        <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Data Manipulation</h1>
-        <p className="m-0 text-[14.5px] text-slate">
-          Search for a gull by its metal ring or colour ring code and correct its record — species,
-          alive/dead status, age, colour ring code and colour, and the rest of its stored data. The
-          metal ring cannot be changed here. Changing the colour ring code needs confirmation: past
-          sightings stay linked to this bird, but future submissions and shared links using the old
-          code will no longer find it.
-        </p>
-      </div>
+      <PageHeader
+        size="admin"
+        title="Data Manipulation"
+        description="Search for a gull by its metal ring or colour ring code and correct its record — species, alive/dead status, age, colour ring code and colour, and the rest of its stored data. The metal ring cannot be changed here. Changing the colour ring code needs confirmation: past sightings stay linked to this bird, but future submissions and shared links using the old code will no longer find it."
+      />
 
       <form onSubmit={runSearch} className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-[240px] flex-1">
@@ -2157,11 +2157,11 @@ function Configuration({
 
   return (
     <div className="max-w-[720px]">
-      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Configuration</h1>
-      <p className="m-0 mb-5 text-[14.5px] text-slate">
-        Enable or disable the ring colours offered in the public sighting form. Disabled colours are
-        hidden from the colour selector.
-      </p>
+      <PageHeader
+        size="admin"
+        title="Configuration"
+        description="Enable or disable the ring colours offered in the public sighting form. Disabled colours are hidden from the colour selector."
+      />
 
       <div className="rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
         <div className="mb-4 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
@@ -2258,8 +2258,7 @@ function Export() {
 
   return (
     <div className="max-w-[640px]">
-      <h1 className="m-0 mb-1 font-serif text-[28px] font-semibold text-ink">Export data</h1>
-      <p className="m-0 mb-5 text-[14.5px] text-slate">Download scheme data as a spreadsheet.</p>
+      <PageHeader size="admin" title="Export data" description="Download scheme data as a spreadsheet." />
 
       <div className="mb-5 rounded-2xl border border-line bg-cream p-6 shadow-[0_4px_16px_rgba(20,38,47,0.05)]">
         <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">Gull records</div>
