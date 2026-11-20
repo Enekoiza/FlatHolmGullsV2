@@ -160,3 +160,11 @@ Deploy the `frontend/` folder to Vercel:
 The API subdomain `api.flatholmgulls.com` points (A record) at the server's public IP;
 the apex + `www` point at Vercel. Keep the frontend origins in `Cors__AllowedOrigins__*`
 (in `api.env`) in sync and restart the API after changing them.
+
+### Health checks
+
+- **Backend:** `GET https://api.flatholmgulls.com/health` (reports database status).
+- **Frontend:** `GET https://flatholmgulls.com/health.json` returns `{"status":"healthy"}`.
+  It is a static file (`frontend/public/health.json`) served with `Cache-Control: no-store`,
+  so it only proves the Vercel deployment is live, not that the frontend can reach the API.
+  Do not probe `/health` on the frontend: the SPA rewrite answers every unknown path with `200`.
