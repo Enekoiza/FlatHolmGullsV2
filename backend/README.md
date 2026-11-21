@@ -10,7 +10,7 @@ application — there are no EF Core migrations and `EnsureCreated` is never cal
 |---|---|---|
 | `POST /auth/login` | anonymous | Validate credentials against ASP.NET Core Identity and return a JWT. |
 | `GET /reference` | anonymous | Allowed **Status** and **Species** values for dropdowns (RingColour is free text for now). |
-| `POST /sightings` | anonymous | Submit a sighting (`multipart/form-data`) with one or more photos. Rate-limited. |
+| `POST /sightings` | anonymous | Submit a sighting (`multipart/form-data`) with one or more photos. Rate-limited. Send an optional `Idempotency-Key: <guid>` header so a retried request returns the original result instead of creating a duplicate (a non-GUID value is a 400). |
 | `GET /birds/lookup?metalRing=…` **or** `?colourRingCode=…` | anonymous | Bird details + sighting history (newest first) + photos. |
 | `GET /photos/{name}` | anonymous | Download a stored sighting photo. |
 

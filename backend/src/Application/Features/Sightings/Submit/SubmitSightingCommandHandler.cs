@@ -38,6 +38,17 @@ public sealed class SubmitSightingCommandHandler
 
     public async Task<SubmitSightingResponse> Handle(SubmitSightingCommand request, CancellationToken cancellationToken)
     {
+        // A retry of a submission that already succeeded (the client never saw the response) gets
+        // the original result back: no second sighting, no photos stored again, no emails re-sent.
+        if (request.SubmissionId is { } submissionId)
+        {
+            var existing = await this.FindExistingSubmissionAsync(submissionId, cancellationToken);
+            if (existing is not null)
+            {
+                return existing;
+            }
+        }
+
         var bird = await this.ResolveBirdAsync(request.ColourRingCode, request.RingColour, cancellationToken);
         var metalRing = bird.MetalRing;
 
@@ -148,6 +159,7 @@ public sealed class SubmitSightingCommandHandler
                     PlaceName = placeName,
                     Email = request.Email,
                     Notes = request.Notes,
+                    SubmissionId = request.SubmissionId,
                 };
                 this.dbContext.Spotlogs.Add(spotlog);
 
@@ -204,6 +216,22 @@ public sealed class SubmitSightingCommandHandler
                 await transaction.CommitAsync(cancellationToken);
             });
         }
+        catch (DbUpdateException) when (request.SubmissionId is not null)
+        {
+            // Two requests carrying the same key arrived at once and both passed the check at the
+            // top; the unique index let only one of them in. This one's photos are surplus, and
+            // the caller should get the sighting the winner recorded rather than an error.
+            await this.DeleteStoredPhotosAsync(storedPhotoNames, cancellationToken);
+            this.DetachAddedEntries();
+
+            var existing = await this.FindExistingSubmissionAsync(request.SubmissionId.Value, cancellationToken);
+            if (existing is not null)
+            {
+                return existing;
+            }
+
+            throw;
+        }
         catch
         {
             await this.DeleteStoredPhotosAsync(storedPhotoNames, cancellationToken);
@@ -237,6 +265,30 @@ public sealed class SubmitSightingCommandHandler
         }
 
         return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
+    }
+
+    private async Task<SubmitSightingResponse?> FindExistingSubmissionAsync(Guid submissionId, CancellationToken cancellationToken)
+    {
+        var spotlog = await this.dbContext.Spotlogs.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.SubmissionId == submissionId, cancellationToken);
+
+        if (spotlog is null)
+        {
+            return null;
+        }
+
+        var publicId = await this.dbContext.Birds.AsNoTracking()
+            .Where(b => b.MetalRing == spotlog.MetalRing)
+            .Select(b => b.PublicId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var photoNames = await this.dbContext.Photos.AsNoTracking()
+            .Where(p => p.SpotId == spotlog.SpotId)
+            .OrderBy(p => p.Id)
+            .Select(p => p.PhotoName)
+            .ToListAsync(cancellationToken);
+
+        return new(spotlog.SpotId, publicId ?? string.Empty, photoNames);
     }
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
