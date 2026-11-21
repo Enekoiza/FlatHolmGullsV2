@@ -1,0 +1,210 @@
+import Foundation
+import Observation
+import SwiftData
+
+/// Works through the outbox one sighting at a time.
+///
+/// One at a time (and with a small gap between uploads) keeps the app under the API's rate limit of
+/// 10 submissions a minute per IP address, even when a long queue is flushed after a day without
+/// signal. A 429 reply is treated as "wait", never as a failure.
+@MainActor
+@Observable
+final class UploadService {
+    struct Submitted: Equatable {
+        let publicId: String
+        let spotId: Int
+    }
+
+    /// The most recent sighting the server accepted, shown on the home screen until dismissed.
+    private(set) var lastSubmitted: Submitted?
+
+    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored private let uploader: BackgroundUploader
+    @ObservationIgnored private let network: NetworkMonitor
+    @ObservationIgnored private let baseURL: URL
+    @ObservationIgnored private var inFlightID: UUID?
+    @ObservationIgnored private var lastStartedAt: Date?
+    @ObservationIgnored private var scheduledFlush: Task<Void, Never>?
+
+    init(
+        context: ModelContext,
+        network: NetworkMonitor,
+        uploader: BackgroundUploader = .shared,
+        baseURL: URL = AppConfig.apiBaseURL
+    ) {
+        self.context = context
+        self.network = network
+        self.uploader = uploader
+        self.baseURL = baseURL
+
+        uploader.setHandler { [weak self] result in
+            Task { @MainActor in
+                self?.handle(result)
+            }
+        }
+        network.onBecameOnline = { [weak self] in
+            self?.flush()
+        }
+    }
+
+    /// Call once at launch: recovers sightings that were mid-upload when the app last stopped,
+    /// then starts working through the queue.
+    func start() async {
+        let live = await uploader.activeUploadIDs()
+        inFlightID = live.first
+
+        // An upload for a sighting that was deleted while the app was closed must not hold up the queue.
+        if let orphan = live.first(where: { fetchItem(id: $0) == nil }) {
+            await uploader.cancel(id: orphan)
+            if inFlightID == orphan { inFlightID = nil }
+        }
+
+        for item in fetch(state: .uploading) where !live.contains(item.id) {
+            item.state = .pending
+        }
+        save()
+        flush()
+    }
+
+    func dismissSubmitted() {
+        lastSubmitted = nil
+    }
+
+    // MARK: Queue control
+
+    /// Starts the next upload if there is one that is due, and schedules a wake-up if not.
+    func flush() {
+        guard inFlightID == nil else { return }
+
+        let pending = fetch(state: .pending)
+        guard !pending.isEmpty else { return }
+
+        guard network.isOnline else { return } // the network monitor flushes again when it returns
+
+        let now = Date()
+        let spacingEndsAt = (lastStartedAt ?? .distantPast).addingTimeInterval(AppConfig.minimumSpacingBetweenUploads)
+
+        if let due = pending.first(where: { ($0.nextAttemptAt ?? .distantPast) <= now }) {
+            if spacingEndsAt > now {
+                scheduleFlush(at: spacingEndsAt)
+            } else {
+                begin(due)
+            }
+        } else if let earliest = pending.compactMap(\.nextAttemptAt).min() {
+            scheduleFlush(at: max(earliest, spacingEndsAt))
+        }
+    }
+
+    func retry(_ item: PendingSighting) {
+        item.resetForRetry()
+        save()
+        flush()
+    }
+
+    func discard(_ item: PendingSighting) {
+        let id = item.id
+        let wasInFlight = inFlightID == id
+
+        context.delete(item)
+        save()
+        OutboxFiles.remove(for: id)
+
+        Task {
+            await uploader.cancel(id: id)
+        }
+        if wasInFlight {
+            inFlightID = nil
+            flush()
+        }
+    }
+
+    // MARK: Internals
+
+    private func begin(_ item: PendingSighting) {
+        do {
+            let request = try SubmissionRequestFactory.build(
+                item.payload(), baseURL: baseURL, bodyFile: OutboxFiles.bodyFile(for: item.id))
+
+            item.state = .uploading
+            item.lastError = nil
+            save()
+
+            inFlightID = item.id
+            lastStartedAt = Date()
+            uploader.start(request: request, bodyFile: OutboxFiles.bodyFile(for: item.id), id: item.id)
+        } catch {
+            item.state = .needsAttention
+            item.lastError = "A photo for this sighting could not be read. Edit it and add the photo again."
+            save()
+            flush()
+        }
+    }
+
+    private func handle(_ result: UploadResult) {
+        if inFlightID == result.id {
+            inFlightID = nil
+        }
+        defer { flush() }
+
+        guard let item = fetchItem(id: result.id) else { return }
+
+        let decision = UploadResultClassifier.classify(
+            statusCode: result.statusCode,
+            retryAfterHeader: result.retryAfter,
+            body: result.body,
+            transportError: result.transportError,
+            attempt: item.attempts)
+
+        switch decision {
+        case .succeeded:
+            if let response = try? JSONDecoder().decode(SubmitSightingResponse.self, from: result.body) {
+                lastSubmitted = Submitted(publicId: response.publicId, spotId: response.spotId)
+            }
+            context.delete(item)
+            OutboxFiles.remove(for: result.id)
+
+        case .waitForNetwork:
+            item.state = .pending
+            item.nextAttemptAt = nil
+
+        case .retry(let delay, let message):
+            item.state = .pending
+            item.attempts += 1
+            item.nextAttemptAt = Date().addingTimeInterval(delay)
+            item.lastError = message
+
+        case .needsAttention(let message):
+            item.state = .needsAttention
+            item.lastError = message
+        }
+
+        save()
+    }
+
+    private func scheduleFlush(at date: Date) {
+        scheduledFlush?.cancel()
+        let delay = max(date.timeIntervalSinceNow, 0.5)
+        scheduledFlush = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    private func fetch(state: PendingSighting.State) -> [PendingSighting] {
+        let raw = state.rawValue
+        let descriptor = FetchDescriptor<PendingSighting>(
+            predicate: #Predicate { $0.stateRaw == raw },
+            sortBy: [SortDescriptor(\.createdAt)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    private func fetchItem(id: UUID) -> PendingSighting? {
+        let descriptor = FetchDescriptor<PendingSighting>(predicate: #Predicate { $0.id == id })
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    private func save() {
+        try? context.save()
+    }
+}
