@@ -1,46 +1,56 @@
 import SwiftData
 import SwiftUI
 
-/// Every sighting still on this device, with its status. Rejected ones can be edited or retried.
+/// The history: every sighting recorded on this device, split by whether the API has confirmed it.
 struct OutboxView: View {
     let onEdit: (UUID) -> Void
 
     @Environment(UploadService.self) private var uploads
     @Environment(NetworkMonitor.self) private var network
     @Environment(ReferenceStore.self) private var reference
-    @Query(sort: \PendingSighting.createdAt) private var queue: [PendingSighting]
+    @Query(sort: \PendingSighting.createdAt, order: .reverse) private var sightings: [PendingSighting]
 
     var body: some View {
         Group {
-            if queue.isEmpty {
+            if sightings.isEmpty {
                 ContentUnavailableView(
-                    "Nothing waiting",
+                    "No sightings yet",
                     systemImage: "tray",
-                    description: Text("Sightings you record appear here until they have uploaded."))
+                    description: Text("Sightings you record appear here."))
             } else {
                 List {
-                    ForEach(queue) { sighting in
-                        row(sighting)
-                            .listRowBackground(Theme.Colour.cream)
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    uploads.discard(sighting)
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                            }
-                    }
+                    section("Not submitted", sightings.filter { $0.state != .submitted }, deleteLabel: "Delete")
+                    section("Submitted", sightings.filter { $0.state == .submitted }, deleteLabel: "Remove from history")
                 }
                 .scrollContentBackground(.hidden)
             }
         }
         .background(Theme.Colour.parchment.ignoresSafeArea())
-        .navigationTitle("Waiting to upload")
+        .navigationTitle("Your sightings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.Colour.navy, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .environment(\.locale, Locale(identifier: "en_GB"))
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ items: [PendingSighting], deleteLabel: String) -> some View {
+        if !items.isEmpty {
+            Section(title) {
+                ForEach(items) { sighting in
+                    row(sighting)
+                        .listRowBackground(Theme.Colour.cream)
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                uploads.discard(sighting)
+                            } label: {
+                                Label(deleteLabel, systemImage: "trash")
+                            }
+                        }
+                }
+            }
+        }
     }
 
     private func row(_ sighting: PendingSighting) -> some View {
@@ -63,12 +73,23 @@ struct OutboxView: View {
                     .foregroundStyle(sighting.state == .needsAttention ? Theme.Colour.errorBannerText : Theme.Colour.slate)
             }
 
-            if sighting.state == .needsAttention {
+            if sighting.state == .submitted {
+                if let publicId = sighting.publicId, !publicId.isEmpty {
+                    Link("View this bird", destination: AppConfig.webURL(path: "bird/\(publicId)"))
+                        .font(Theme.Typography.sans(13.5, weight: .semibold, relativeTo: .footnote))
+                        .foregroundStyle(Theme.Colour.teal)
+                        .buttonStyle(.borderless)
+                }
+            } else {
                 HStack(spacing: 10) {
-                    Button("Edit") { onEdit(sighting.id) }
-                        .buttonStyle(SecondaryButtonStyle())
+                    if sighting.state == .needsAttention {
+                        Button("Edit") { onEdit(sighting.id) }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
                     Button("Try again") { uploads.retry(sighting) }
                         .buttonStyle(SecondaryButtonStyle())
+                        .disabled(!network.isOnline)
+                        .opacity(network.isOnline ? 1 : 0.5)
                 }
             }
         }

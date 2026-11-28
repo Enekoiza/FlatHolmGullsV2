@@ -11,9 +11,13 @@ struct HomeView: View {
     @Environment(UploadService.self) private var uploads
     @Environment(NetworkMonitor.self) private var network
     @Environment(ReferenceStore.self) private var reference
-    @Query(sort: \PendingSighting.createdAt) private var queue: [PendingSighting]
+    @Query(sort: \PendingSighting.createdAt) private var sightings: [PendingSighting]
 
     @State private var path: [Route] = []
+
+    private var queue: [PendingSighting] {
+        sightings.filter { $0.state != .submitted }
+    }
 
     private var needsAttentionCount: Int {
         queue.filter { $0.state == .needsAttention }.count
@@ -32,9 +36,6 @@ struct HomeView: View {
                     if let submitted = uploads.lastSubmitted {
                         submittedBanner(submitted)
                     }
-                    if !queue.isEmpty {
-                        queueCard
-                    }
 
                     Button {
                         path.append(.newSighting)
@@ -42,6 +43,8 @@ struct HomeView: View {
                         Text("Record a sighting")
                     }
                     .buttonStyle(PrimaryButtonStyle())
+
+                    queueCard
 
                     Link("Privacy", destination: AppConfig.webURL(path: "privacy"))
                         .font(Theme.Typography.sans(13, weight: .semibold, relativeTo: .footnote))
@@ -104,10 +107,14 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(queue.count == 1 ? "1 sighting waiting to upload" : "\(queue.count) sightings waiting to upload")
+                    Text(queueTitle)
                         .font(Theme.Typography.sans(15, weight: .semibold))
                         .foregroundStyle(Theme.Colour.ink)
-                    if needsAttentionCount > 0 {
+                    if queue.isEmpty {
+                        Text(sightings.isEmpty ? "No sightings yet" : "\(sightings.count) submitted")
+                            .font(Theme.Typography.sans(13, relativeTo: .footnote))
+                            .foregroundStyle(Theme.Colour.slate)
+                    } else if needsAttentionCount > 0 {
                         Text(needsAttentionCount == 1 ? "1 needs your attention" : "\(needsAttentionCount) need your attention")
                             .font(Theme.Typography.sans(13, relativeTo: .footnote))
                             .foregroundStyle(Theme.Colour.rust)
@@ -124,6 +131,14 @@ struct HomeView: View {
             .fhCard(padding: 16)
         }
         .buttonStyle(.plain)
+    }
+
+    private var queueTitle: String {
+        switch queue.count {
+        case 0: "Your sightings"
+        case 1: "1 sighting waiting to upload"
+        default: "\(queue.count) sightings waiting to upload"
+        }
     }
 
     private func submittedBanner(_ submitted: UploadService.Submitted) -> some View {

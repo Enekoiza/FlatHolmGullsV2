@@ -43,7 +43,7 @@ final class UploadService {
             }
         }
         network.onBecameOnline = { [weak self] in
-            self?.flush()
+            self?.resumeNow()
         }
     }
 
@@ -79,7 +79,8 @@ final class UploadService {
         let pending = fetch(state: .pending)
         guard !pending.isEmpty else { return }
 
-        guard network.isOnline else { return } // the network monitor flushes again when it returns
+        // Handed over even when offline: the background session waits for a connection itself,
+        // and can then send it while the app is suspended.
 
         let now = Date()
         let spacingEndsAt = (lastStartedAt ?? .distantPast).addingTimeInterval(AppConfig.minimumSpacingBetweenUploads)
@@ -95,10 +96,37 @@ final class UploadService {
         }
     }
 
-    func retry(_ item: PendingSighting) {
-        item.resetForRetry()
+    /// Ends every retry delay: called when the connection returns or the app is opened.
+    func resumeNow() {
+        for item in fetch(state: .pending) {
+            item.nextAttemptAt = nil
+        }
         save()
         flush()
+    }
+
+    /// The "Try again" button. An upload already in progress is cancelled and started afresh;
+    /// the unchanged id stops the server recording it twice.
+    func retry(_ item: PendingSighting) {
+        guard item.state != .submitted else { return }
+        let id = item.id
+
+        guard inFlightID == id else {
+            item.resetForRetry()
+            save()
+            flush()
+            return
+        }
+
+        Task {
+            await uploader.cancel(id: id)
+            // The reply may have arrived while cancelling.
+            guard let item = fetchItem(id: id), item.state != .submitted else { return }
+            if inFlightID == id { inFlightID = nil }
+            item.resetForRetry()
+            save()
+            flush()
+        }
     }
 
     func discard(_ item: PendingSighting) {
@@ -140,13 +168,13 @@ final class UploadService {
         }
     }
 
-    private func handle(_ result: UploadResult) {
+    func handle(_ result: UploadResult) {
         if inFlightID == result.id {
             inFlightID = nil
         }
         defer { flush() }
 
-        guard let item = fetchItem(id: result.id) else { return }
+        guard let item = fetchItem(id: result.id), item.state != .submitted else { return }
 
         let decision = UploadResultClassifier.classify(
             statusCode: result.statusCode,
@@ -157,15 +185,24 @@ final class UploadService {
 
         switch decision {
         case .succeeded:
+            // Only the API's own confirmation counts. A success status with any other body (a
+            // Wi-Fi sign-in page, say) must not mark the sighting as submitted.
             if let response = try? JSONDecoder().decode(SubmitSightingResponse.self, from: result.body) {
                 lastSubmitted = Submitted(publicId: response.publicId, spotId: response.spotId)
+                item.markSubmitted(response)
+                OutboxFiles.remove(for: result.id)
+            } else {
+                item.state = .pending
+                item.nextAttemptAt = Date().addingTimeInterval(UploadResultClassifier.backoff(attempt: item.attempts))
+                item.attempts += 1
+                item.lastError = "The server's reply could not be read. It will be tried again."
             }
-            context.delete(item)
-            OutboxFiles.remove(for: result.id)
 
         case .waitForNetwork:
+            // The delay stops a tight loop when the phone is online but the API is unreachable.
             item.state = .pending
-            item.nextAttemptAt = nil
+            item.nextAttemptAt = Date().addingTimeInterval(UploadResultClassifier.backoff(attempt: 0))
+            item.lastError = "The server could not be reached. It will be tried again."
 
         case .retry(let delay, let message):
             item.state = .pending

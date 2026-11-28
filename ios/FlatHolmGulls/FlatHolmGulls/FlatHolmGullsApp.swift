@@ -29,7 +29,7 @@ struct FlatHolmGullsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            RootView()
                 .environment(network)
                 .environment(reference)
                 .environment(uploads)
@@ -40,7 +40,7 @@ struct FlatHolmGullsApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
-                    uploads.flush()
+                    uploads.resumeNow()
                     Task { await reference.refresh() }
                 }
         }
