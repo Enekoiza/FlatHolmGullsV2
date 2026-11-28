@@ -71,6 +71,22 @@ describe('RecordRoute observer handoff', () => {
     expect(peekCarriedObserver()).toBeNull();
   });
 
+  it('passes the submission id to the API', async () => {
+    vi.mocked(api.submitSighting).mockResolvedValue({ publicId: '0123456789abcdef', spotId: 7 } as Awaited<
+      ReturnType<typeof api.submitSighting>
+    >);
+    renderRoute('/');
+
+    await userEvent.type(ringInput(), 'J64');
+    await userEvent.type(document.querySelector('input[type="date"]') as HTMLInputElement, '2026-10-01');
+    await userEvent.type(screen.getByPlaceholderText(/e\.g\. .*36\.7509/), '36.7509, -4.0527');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save sighting' }));
+
+    await screen.findByTestId('nav-state');
+    expect(vi.mocked(api.submitSighting).mock.calls[0][0].submissionId).toEqual(expect.any(String));
+  });
+
   it('keeps name and email out of router state', async () => {
     vi.mocked(api.submitSighting).mockResolvedValue({ publicId: '0123456789abcdef', spotId: 7 } as Awaited<
       ReturnType<typeof api.submitSighting>

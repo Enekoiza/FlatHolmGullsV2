@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { RecordPage } from './RecordPage';
+import { ApiError } from '../services/api';
 
 vi.mock('../maps', () => ({ RecordMap: () => null }));
 
@@ -124,5 +125,145 @@ describe('RecordPage remembered details', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save sighting' }));
 
     expect(localStorage.getItem('fh.observerDetails')).toBeNull();
+  });
+});
+
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const saveButton = () => screen.getByRole('button', { name: 'Save sighting' });
+
+async function fillRequiredFields() {
+  await userEvent.type(ringInput(), 'J64');
+  await userEvent.type(document.querySelector('input[type="date"]') as HTMLInputElement, '2026-10-01');
+  await userEvent.type(screen.getByPlaceholderText(/e\.g\. .*36\.7509/), '36.7509, -4.0527');
+  await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+}
+
+const sentId = (onSubmit: ReturnType<typeof vi.fn>, call: number): string | undefined =>
+  onSubmit.mock.calls[call][0].submissionId;
+
+describe('RecordPage submission id', () => {
+  // Restored by hand: vi.unstubAllGlobals() would also remove the localStorage stub that
+  // vitest.setup.ts installs.
+  const realCrypto = globalThis.crypto;
+  afterEach(() => vi.stubGlobal('crypto', realCrypto));
+
+  it('sends a submission id with the sighting', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+
+    expect(sentId(onSubmit, 0)).toMatch(GUID_RE);
+  });
+
+  it('reuses the submission id when retrying after a failure', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+    await userEvent.click(saveButton());
+
+    expect(sentId(onSubmit, 0)).toMatch(GUID_RE);
+    expect(sentId(onSubmit, 1)).toBe(sentId(onSubmit, 0));
+  });
+
+  it('keeps the submission id when the details are edited before retrying', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+    await userEvent.type(nameInput(), 'Ann');
+    await userEvent.click(saveButton());
+
+    expect(sentId(onSubmit, 0)).toMatch(GUID_RE);
+    expect(sentId(onSubmit, 1)).toBe(sentId(onSubmit, 0));
+  });
+
+  it('uses a new submission id after a successful save', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+
+    expect(sentId(onSubmit, 1)).toMatch(GUID_RE);
+    expect(sentId(onSubmit, 1)).not.toBe(sentId(onSubmit, 0));
+  });
+
+  it('submits without an id when randomUUID is unavailable', async () => {
+    vi.stubGlobal('crypto', {});
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(sentId(onSubmit, 0)).toBeUndefined();
+  });
+});
+
+describe('RecordPage submission errors', () => {
+  const problem = (code: string, message: string) => new ApiError(message, 422, {}, code);
+  const keyReused = () => problem('idempotency_key_reused', 'This sighting was already recorded with different details.');
+  const saveAsNewButton = () => screen.queryByRole('button', { name: 'Save as a new sighting' });
+
+  it('offers to save as new when the key was already used', async () => {
+    renderPage(undefined, vi.fn().mockRejectedValue(keyReused()));
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+
+    expect(screen.getByText(/already recorded with different details/)).toBeInTheDocument();
+    expect(screen.getByText(/Your earlier attempt was saved/)).toBeInTheDocument();
+    expect(saveAsNewButton()).toBeInTheDocument();
+  });
+
+  it('saves with a new id when the observer chooses to save as new', async () => {
+    const onSubmit = vi.fn().mockRejectedValueOnce(keyReused()).mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Save as a new sighting' }));
+
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(sentId(onSubmit, 1)).toMatch(GUID_RE);
+    expect(sentId(onSubmit, 1)).not.toBe(sentId(onSubmit, 0));
+    expect(saveAsNewButton()).not.toBeInTheDocument();
+    expect(ringInput().value).toBe('');
+  });
+
+  it('does not offer to save as new for other errors', async () => {
+    renderPage(undefined, vi.fn().mockRejectedValue(problem('species_mismatch', 'The specie is not correct')));
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+
+    expect(screen.getByText('The specie is not correct')).toBeInTheDocument();
+    expect(saveAsNewButton()).not.toBeInTheDocument();
+  });
+
+  it('discards the id when the submission was removed', async () => {
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValueOnce(problem('submission_deleted', 'This sighting was removed by an administrator.'))
+      .mockResolvedValue(undefined);
+    renderPage(undefined, onSubmit);
+
+    await fillRequiredFields();
+    await userEvent.click(saveButton());
+    expect(screen.getByText('This sighting was removed by an administrator.')).toBeInTheDocument();
+    expect(saveAsNewButton()).not.toBeInTheDocument();
+    await userEvent.click(saveButton());
+
+    expect(sentId(onSubmit, 1)).toMatch(GUID_RE);
+    expect(sentId(onSubmit, 1)).not.toBe(sentId(onSubmit, 0));
   });
 });
