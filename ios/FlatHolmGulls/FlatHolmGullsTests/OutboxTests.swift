@@ -133,6 +133,43 @@ struct OutboxTests {
         #expect(sighting.sightingDay != "2026-01-10")
     }
 
+    @Test func editingAFutureSavedDayShowsAndKeepsThatDay() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        let savedDay = SubmissionFormatting.date(Date().addingTimeInterval(36 * 60 * 60))
+        sighting.sightingDay = savedDay
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        #expect(SubmissionFormatting.date(model.date) == savedDay)
+        #expect(model.date > Date())
+        #expect(model.latestSelectableDate == model.date)
+
+        model.coordinate = GeoPoint(latitude: 51.38, longitude: -3.12)
+        model.validate(coloursAreFixed: false)
+        #expect(model.errors[.date] == nil)
+        try model.save(in: context, replacing: sighting)
+
+        #expect(sighting.sightingDay == savedDay)
+    }
+
+    @Test func pickingALaterFutureDayIsRejected() {
+        let sighting = makeSighting()
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        model.date = Date().addingTimeInterval(72 * 60 * 60)
+
+        #expect(!model.validate(coloursAreFixed: false))
+        #expect(model.errors[.date] == "The date cannot be in the future.")
+    }
+
+    @Test func newSightingsCannotPickFutureDays() {
+        let model = SightingFormModel(defaultSpecies: "HerringGull")
+
+        #expect(abs(model.latestSelectableDate.timeIntervalSinceNow) < 1)
+    }
+
     private func makeService(_ context: ModelContext) -> UploadService {
         UploadService(context: context, network: NetworkMonitor(), baseURL: URL(string: "http://127.0.0.1:1")!)
     }

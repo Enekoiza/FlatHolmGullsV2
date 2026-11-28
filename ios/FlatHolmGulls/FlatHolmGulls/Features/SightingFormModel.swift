@@ -52,6 +52,9 @@ final class SightingFormModel {
         max(AppConfig.maxPhotos - photos.count, 0)
     }
 
+    /// The latest day the picker offers: today, or the saved day when editing a sighting saved in a time zone that is already on a later day.
+    var latestSelectableDate: Date { max(Date(), originalDate ?? .distantPast) }
+
     init(editing sighting: PendingSighting? = nil, defaultSpecies: String, defaultStatus: String = "Alive") {
         species = defaultSpecies
         status = defaultStatus
@@ -61,8 +64,7 @@ final class SightingFormModel {
             ringCode = sighting.colourRingCode
             species = sighting.species
             let savedDay = sighting.sightingDay ?? SubmissionFormatting.date(sighting.sightingDate)
-            // The picker does not allow future dates, which midday today can be.
-            date = SubmissionFormatting.date(fromDay: savedDay).map { min($0, Date()) } ?? sighting.sightingDate
+            date = SubmissionFormatting.date(fromDay: savedDay) ?? sighting.sightingDate
             originalDate = date
             originalDay = savedDay
             colour = sighting.ringColour
@@ -174,7 +176,8 @@ final class SightingFormModel {
             found[.colour] = "The ring colour must be 20 characters or fewer."
         }
 
-        if date > Date().addingTimeInterval(24 * 60 * 60) {
+        // The untouched saved day is exempt: it was valid where it was recorded.
+        if date != originalDate && date > Date().addingTimeInterval(24 * 60 * 60) {
             found[.date] = "The date cannot be in the future."
         }
 

@@ -260,7 +260,7 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
         var client = this.CreateClient();
 
         (await client.SendAsync(Request(Guid.NewGuid().ToString()))).StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await this.GetSpotlogAsync()).SubmissionFingerprint.ShouldNotBeNull().ShouldMatch("^[0-9a-f]{64}$");
+        (await this.GetSpotlogAsync()).SubmissionFingerprint.ShouldNotBeNull().ShouldMatch("^v1:[0-9a-f]{64}$");
 
         await this.Factory.ResetAsync();
         await this.SeedBirdAsync();
@@ -435,6 +435,46 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
     }
 
     [Fact]
+    public void Fingerprint_comparison_uses_the_stored_version()
+    {
+        var command = new SubmitSightingCommand(
+            Ring, "Orange", SightingStatus.Alive, GullSpecies.HerringGull, new DateOnly(2026, 1, 10),
+            51.38m, -3.12m, "Sam", "observer@example.test", null, false, [], Guid.NewGuid());
+        var changed = command with { Notes = "x" };
+
+        SubmissionFingerprint.Contradicts(null, command).ShouldBeFalse();
+        SubmissionFingerprint.Contradicts(SubmissionFingerprint.Compute(command), command).ShouldBeFalse();
+        SubmissionFingerprint.Contradicts(SubmissionFingerprint.Compute(changed), command).ShouldBeTrue();
+        SubmissionFingerprint.Contradicts("v9:" + new string('0', 64), command).ShouldBeFalse();
+        SubmissionFingerprint.Contradicts(new string('0', 64), command).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_fingerprint_with_an_unknown_version_replays()
+    {
+        await this.SeedBirdAsync();
+        var key = Guid.NewGuid();
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            var spot = SeedData.Sighting("GJIDEMP64");
+            spot.SubmissionId = key;
+            spot.SubmissionFingerprint = "v9:" + new string('a', 64);
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.SendAsync(Request(key.ToString(), notes: "different", withPhoto: true));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        body!.SpotId.ShouldBe(spotId);
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Retry_after_an_admin_deletes_the_sighting_is_rejected()
     {
         await this.SeedBirdAsync();
@@ -598,6 +638,45 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
         var db = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
         (await db.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeFalse();
         (await db.DeletedSubmissions.AnyAsync(d => d.SubmissionId == key)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Deleting_a_sighting_whose_key_is_already_tombstoned_succeeds()
+    {
+        await this.SeedBirdAsync();
+        var key = Guid.NewGuid();
+        var firstDeletion = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var spotId = 0;
+
+        // The state left when a retry recreates a sighting while an admin is deleting it.
+        await this.SeedAsync(async db =>
+        {
+            db.DeletedSubmissions.Add(new DeletedSubmission { SubmissionId = key, DeletedTs = firstDeletion });
+            var spot = SeedData.Sighting("GJIDEMP64");
+            spot.SubmissionId = key;
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+        });
+        var admin = await this.CreateAuthenticatedClientAsync();
+
+        var deleted = await admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+        (await this.CountSpotlogsAsync()).ShouldBe(0);
+
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+            var tombstone = await db.DeletedSubmissions.AsNoTracking().SingleAsync(d => d.SubmissionId == key);
+            tombstone.DeletedTs.ShouldBe(firstDeletion);
+        }
+
+        var retry = await this.CreateClient().SendAsync(Request(key.ToString()));
+
+        retry.StatusCode.ShouldBe((HttpStatusCode)422, await retry.Content.ReadAsStringAsync());
+        (await ProblemCodeAsync(retry)).ShouldBe("submission_deleted");
+        (await this.CountSpotlogsAsync()).ShouldBe(0);
     }
 
     private async Task SubmitAndDeleteAsync(HttpClient client, string? idempotencyKey)

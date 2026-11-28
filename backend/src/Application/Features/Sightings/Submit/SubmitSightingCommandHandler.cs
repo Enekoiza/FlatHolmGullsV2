@@ -131,7 +131,10 @@ public sealed class SubmitSightingCommandHandler
                 wasAlive = bird.Alive;
 
                 // Checked again here: an admin may have deleted this submission's sighting while
-                // the geocoding and photo uploads above were still running.
+                // the geocoding and photo uploads above were still running. This only fully excludes
+                // a concurrent delete when the delete locks this same bird row; see
+                // DeleteSpotlogCommandHandler for the residual race when the spotlog's ring and this
+                // request's colour ring resolve to different birds.
                 if (request.SubmissionId is { } key)
                 {
                     await this.RejectIfDeletedAsync(key, cancellationToken);
@@ -244,8 +247,8 @@ public sealed class SubmitSightingCommandHandler
             }
 
             // The winner's sighting was deleted by an administrator before this lookup ran (the
-            // delete waits for the bird lock this request held, so it can commit right after the
-            // rollback).
+            // delete either waited for the bird lock this request held or took a different bird's
+            // lock, so it can commit right after the rollback).
             await this.RejectIfDeletedAsync(request.SubmissionId.Value, cancellationToken);
 
             throw;
@@ -304,9 +307,9 @@ public sealed class SubmitSightingCommandHandler
 
         // The request is compared with the fingerprint stored at insert, never with the current
         // rows: admins may since have edited the spotlog, its photos or the bird's ring. A row
-        // without a fingerprint has nothing to compare against.
-        if (spotlog.SubmissionFingerprint is not null
-            && !string.Equals(spotlog.SubmissionFingerprint, SubmissionFingerprint.Compute(request), StringComparison.Ordinal))
+        // without a fingerprint, or with a version this build does not know, has nothing to compare
+        // against.
+        if (SubmissionFingerprint.Contradicts(spotlog.SubmissionFingerprint, request))
         {
             throw new SightingRuleException(
                 ErrorCodes.IdempotencyKeyReused,
