@@ -49,6 +49,8 @@ public sealed class SubmitSightingCommandHandler
             {
                 return existing;
             }
+
+            await this.RejectIfDeletedAsync(request.SubmissionId.Value, cancellationToken);
         }
 
         var bird = await this.ResolveBirdAsync(request.ColourRingCode, request.RingColour, cancellationToken);
@@ -127,6 +129,13 @@ public sealed class SubmitSightingCommandHandler
                 // would silently read the pre-lock, possibly stale, Alive value.
                 await this.dbContext.LockBirdForUpdateAsync(metalRing, cancellationToken);
                 wasAlive = bird.Alive;
+
+                // Checked again here: an admin may have deleted this submission's sighting while
+                // the geocoding and photo uploads above were still running.
+                if (request.SubmissionId is { } key)
+                {
+                    await this.RejectIfDeletedAsync(key, cancellationToken);
+                }
 
                 var latestExisting = await this.dbContext.Spotlogs.AsNoTracking()
                     .Where(s => s.MetalRing == metalRing)
@@ -311,6 +320,19 @@ public sealed class SubmitSightingCommandHandler
             .ToListAsync(cancellationToken);
 
         return new(spotlog.SpotId, publicId ?? string.Empty, photoNames);
+    }
+
+    private async Task RejectIfDeletedAsync(Guid submissionId, CancellationToken cancellationToken)
+    {
+        var wasDeleted = await this.dbContext.DeletedSubmissions.AsNoTracking()
+            .AnyAsync(d => d.SubmissionId == submissionId, cancellationToken);
+
+        if (wasDeleted)
+        {
+            throw new SightingRuleException(
+                ErrorCodes.SubmissionDeleted,
+                "This sighting was removed by an administrator.");
+        }
     }
 
     private static DateTime ToSightingUtc(DateOnly date) =>

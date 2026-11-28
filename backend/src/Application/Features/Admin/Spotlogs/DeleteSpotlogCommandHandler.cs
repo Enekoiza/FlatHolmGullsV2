@@ -4,6 +4,7 @@ using System.Text.Json;
 using Application.Abstractions;
 using Application.Common;
 using Application.Common.Exceptions;
+using Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
@@ -13,13 +14,15 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
     private readonly IApplicationDbContext dbContext;
     private readonly IPhotoStorage photoStorage;
     private readonly IAuditLogger auditLogger;
+    private readonly IDateTimeProvider clock;
 
     public DeleteSpotlogCommandHandler(
-        IApplicationDbContext dbContext, IPhotoStorage photoStorage, IAuditLogger auditLogger)
+        IApplicationDbContext dbContext, IPhotoStorage photoStorage, IAuditLogger auditLogger, IDateTimeProvider clock)
     {
         this.dbContext = dbContext;
         this.photoStorage = photoStorage;
         this.auditLogger = auditLogger;
+        this.clock = clock;
     }
 
     public async Task Handle(DeleteSpotlogCommand request, CancellationToken cancellationToken)
@@ -42,6 +45,15 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
         // 404 every time it's viewed. Delete the DB rows first, then the files.
         this.dbContext.Photos.RemoveRange(photos);
         this.dbContext.Spotlogs.Remove(spotlog);
+
+        // Saved together with the removal, so there is never a moment at which the sighting is
+        // gone and a retry of its submission is not yet blocked.
+        if (spotlog.SubmissionId is { } submissionId)
+        {
+            this.dbContext.DeletedSubmissions.Add(
+                new DeletedSubmission { SubmissionId = submissionId, DeletedTs = this.clock.UtcNow });
+        }
+
         await this.dbContext.SaveChangesAsync(cancellationToken);
 
         // The deleted spotlog might have been the one holding the bird's current Alive value —

@@ -434,6 +434,92 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
         }
     }
 
+    [Fact]
+    public async Task Retry_after_an_admin_deletes_the_sighting_is_rejected()
+    {
+        await this.SeedBirdAsync();
+        await this.SeedAdminRecipientAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid().ToString();
+        await this.SubmitAndDeleteAsync(client, key);
+        var emailsAfterDeletion = this.Factory.EmailQueue.Enqueued.Count;
+
+        var retry = await client.SendAsync(Request(key, withPhoto: true));
+
+        retry.StatusCode.ShouldBe((HttpStatusCode)422, await retry.Content.ReadAsStringAsync());
+        (await ProblemCodeAsync(retry)).ShouldBe("submission_deleted");
+        (await retry.Content.ReadAsStringAsync()).ShouldContain("This sighting was removed by an administrator.");
+        (await this.CountSpotlogsAsync()).ShouldBe(0);
+        (await this.CountPhotoRowsAsync()).ShouldBe(0);
+        this.Factory.PhotoStorage.Count.ShouldBe(0);
+        this.Factory.EmailQueue.Enqueued.Count.ShouldBe(emailsAfterDeletion);
+    }
+
+    [Fact]
+    public async Task Retry_with_different_details_after_deletion_is_rejected_as_deleted()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid().ToString();
+        await this.SubmitAndDeleteAsync(client, key);
+
+        var retry = await client.SendAsync(Request(key, notes: "changed"));
+
+        retry.StatusCode.ShouldBe((HttpStatusCode)422, await retry.Content.ReadAsStringAsync());
+        (await ProblemCodeAsync(retry)).ShouldBe("submission_deleted");
+        (await this.CountSpotlogsAsync()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Deleting_a_sighting_does_not_block_other_keys()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        await this.SubmitAndDeleteAsync(client, Guid.NewGuid().ToString());
+        await this.SubmitAndDeleteAsync(client, idempotencyKey: null);
+
+        var response = await client.SendAsync(Request(Guid.NewGuid().ToString()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_deletion_during_processing_still_rejects_the_retry()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid();
+
+        // The lookup runs after the first check and before the insert, which is where a deletion
+        // can slip in while a retry is still being processed.
+        this.Factory.Geocoder.BeforeReturn = () => this.SeedAsync(db =>
+        {
+            db.DeletedSubmissions.Add(
+                new DeletedSubmission { SubmissionId = key, DeletedTs = this.Factory.Clock.UtcNow });
+            return Task.CompletedTask;
+        });
+
+        var response = await client.SendAsync(Request(key.ToString(), withPhoto: true));
+
+        response.StatusCode.ShouldBe((HttpStatusCode)422, await response.Content.ReadAsStringAsync());
+        (await ProblemCodeAsync(response)).ShouldBe("submission_deleted");
+        (await this.CountSpotlogsAsync()).ShouldBe(0);
+        (await this.CountPhotoRowsAsync()).ShouldBe(0);
+        this.Factory.PhotoStorage.Count.ShouldBe(0);
+    }
+
+    private async Task SubmitAndDeleteAsync(HttpClient client, string? idempotencyKey)
+    {
+        var submitted = await client.SendAsync(Request(idempotencyKey, withPhoto: true));
+        submitted.StatusCode.ShouldBe(HttpStatusCode.Created, await submitted.Content.ReadAsStringAsync());
+        var body = await submitted.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+
+        var admin = await this.CreateAuthenticatedClientAsync();
+        var deleted = await admin.DeleteAsync($"/admin/spotlogs/{body!.SpotId}");
+        deleted.IsSuccessStatusCode.ShouldBeTrue(await deleted.Content.ReadAsStringAsync());
+    }
+
     private static HttpRequestMessage Request(
         string? idempotencyKey,
         string colourRingCode = Ring,
