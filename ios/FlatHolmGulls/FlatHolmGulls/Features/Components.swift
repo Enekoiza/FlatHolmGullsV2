@@ -20,6 +20,7 @@ struct StatusChip: View {
         case .pending: isOnline ? "Waiting" : "Waiting for connection"
         case .uploading: isOnline ? "Uploading" : "Waiting for connection"
         case .needsAttention: "Needs attention"
+        case .submitted: "Submitted"
         }
     }
 
@@ -28,6 +29,7 @@ struct StatusChip: View {
         case .pending: Theme.Colour.sand
         case .uploading: Theme.Colour.teal
         case .needsAttention: Theme.Colour.rust
+        case .submitted: Theme.Colour.alive
         }
     }
 }

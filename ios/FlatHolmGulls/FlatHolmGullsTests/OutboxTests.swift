@@ -77,4 +77,69 @@ struct OutboxTests {
         #expect(payload.id == sighting.id)
         #expect(payload.photoFiles == [OutboxFiles.url(of: "photo-1.jpg", for: sighting.id)])
     }
+
+    private func makeService(_ context: ModelContext) -> UploadService {
+        UploadService(context: context, network: NetworkMonitor(), baseURL: URL(string: "http://127.0.0.1:1")!)
+    }
+
+    private func result(
+        _ id: UUID, status: Int? = nil, body: String = "", error: URLError.Code? = nil
+    ) -> UploadResult {
+        UploadResult(id: id, statusCode: status, retryAfter: nil, body: Data(body.utf8), transportError: error)
+    }
+
+    @Test func confirmedSightingsStayInTheHistoryWithoutPhotos() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.photoFileNames = try OutboxFiles.savePhotos([Data([1])], for: sighting.id)
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, status: 201, body: #"{"spotId":7,"publicId":"abc","photoNames":[]}"#))
+
+        #expect(try context.fetch(FetchDescriptor<PendingSighting>()).count == 1)
+        #expect(sighting.state == .submitted)
+        #expect(sighting.spotId == 7)
+        #expect(sighting.publicId == "abc")
+        #expect(sighting.submittedAt != nil)
+        #expect(sighting.photoFileNames.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: OutboxFiles.directory(for: sighting.id).path))
+
+        // A late or repeated reply must not put it back in the queue.
+        service.handle(result(sighting.id, status: 500))
+        #expect(sighting.state == .submitted)
+    }
+
+    @Test func anUnreadableSuccessReplyIsNotTreatedAsSubmitted() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, status: 200, body: "<html>Sign in to Wi-Fi</html>"))
+
+        #expect(sighting.state == .pending)
+        #expect(sighting.nextAttemptAt != nil)
+        #expect(sighting.submittedAt == nil)
+    }
+
+    @Test func anUnreachableServerKeepsTheSightingAndWaitsBeforeRetrying() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, error: .cannotConnectToHost))
+
+        #expect(sighting.state == .pending)
+        #expect((sighting.nextAttemptAt ?? .distantPast) > .now)
+        #expect(sighting.attempts == 0)
+
+        service.resumeNow()
+        #expect(sighting.nextAttemptAt == nil)
+        service.discard(sighting)
+    }
 }

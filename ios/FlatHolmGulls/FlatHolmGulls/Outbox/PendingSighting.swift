@@ -1,9 +1,9 @@
 import Foundation
 import SwiftData
 
-/// A sighting saved on this device, waiting to be uploaded. It is the app's outbox: the form
-/// writes one of these and returns at once, and the upload service works through them whenever
-/// there is a connection. A record is deleted as soon as the server accepts it.
+/// A sighting saved on this device. It is both the app's outbox and its history: the form writes
+/// one of these and returns at once, and the upload service works through them whenever there is
+/// a connection. Once the server accepts it, the record stays as history and its photos are deleted.
 @Model
 final class PendingSighting {
     enum State: String {
@@ -13,6 +13,8 @@ final class PendingSighting {
         case uploading
         /// The server rejected it (for example, an unknown ring). The person must edit or delete it.
         case needsAttention
+        /// The server confirmed it. Kept only as history; never sent again.
+        case submitted
     }
 
     @Attribute(.unique) var id: UUID
@@ -39,6 +41,11 @@ final class PendingSighting {
     var attempts: Int
     var nextAttemptAt: Date?
     var lastError: String?
+
+    /// Filled in from the server's reply.
+    var submittedAt: Date?
+    var publicId: String?
+    var spotId: Int?
 
     var state: State {
         get { State(rawValue: stateRaw) ?? .pending }
@@ -96,6 +103,17 @@ final class PendingSighting {
             notes: notes,
             notifyOnFutureSightings: notifyOnFutureSightings,
             photoFiles: photoFileNames.map { OutboxFiles.url(of: $0, for: id) })
+    }
+
+    /// Records the server's confirmation. The photos are dropped; the caller removes the files.
+    func markSubmitted(_ response: SubmitSightingResponse, at date: Date = .now) {
+        state = .submitted
+        submittedAt = date
+        publicId = response.publicId
+        spotId = response.spotId
+        photoFileNames = []
+        nextAttemptAt = nil
+        lastError = nil
     }
 
     /// Puts a rejected or stuck sighting back in the queue.
