@@ -11,7 +11,7 @@ on the device straight away and uploaded in the background once there is a conne
 | Outbox | `Outbox/PendingSighting.swift`, `OutboxFiles.swift` | SwiftData record per sighting; photos are copied into the app's own storage. Once the server confirms it, the record stays as history and the photos are deleted. |
 | Upload engine | `Outbox/UploadService.swift`, `BackgroundUploader.swift` | Sends one sighting at a time through a background `URLSession`, so uploads finish even when the app is suspended. |
 | Retry rules | `Outbox/UploadResultClassifier.swift` | No connection or unreachable server: keep it and retry (30 s, or at once when the network returns or the app is opened). 429: wait for `Retry-After`. 5xx or timeout: back off (30 s, doubling, max 1 h). 400/422: mark "needs attention". |
-| No duplicates | `Outbox/SightingPayload.swift` | The sighting's id is sent as an `Idempotency-Key` header, so a retry after a lost reply returns the original result. Needs the backend change on this branch. |
+| No duplicates | `Outbox/SightingPayload.swift` | The sighting's submission key (replaced only after the server reports it was used for different details) is sent as an `Idempotency-Key` header, so a retry after a lost reply returns the original result. Needs the backend change on this branch. |
 | Form | `Features/SightingFormView.swift` | Same fields, order and wording as the website's `RecordPage`. |
 | Dropdowns | `Reference/ReferenceStore.swift` | Species, status and ring colours from `GET /reference` and `GET /ring-colours`, cached for offline use. Nothing is hard-coded. |
 | Theme | `Theme/` | The website's colours and fonts (tokens copied from `frontend/src/index.css`). |

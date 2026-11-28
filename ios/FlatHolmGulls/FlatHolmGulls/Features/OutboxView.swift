@@ -86,10 +86,12 @@ struct OutboxView: View {
                         Button("Edit") { onEdit(sighting.id) }
                             .buttonStyle(SecondaryButtonStyle())
                     }
-                    Button("Try again") { uploads.retry(sighting) }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(!network.isOnline)
-                        .opacity(network.isOnline ? 1 : 0.5)
+                    if sighting.state != .needsAttention {
+                        Button("Try again") { uploads.retry(sighting) }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(!network.isOnline)
+                            .opacity(network.isOnline ? 1 : 0.5)
+                    }
                 }
             }
         }

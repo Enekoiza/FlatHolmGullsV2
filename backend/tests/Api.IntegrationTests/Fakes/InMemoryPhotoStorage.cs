@@ -12,6 +12,9 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
     /// <summary>1-based call number of SaveAsync that should throw, to simulate storage failing partway through a submission. Null (default) never fails.</summary>
     public int? FailOnCall { get; set; }
 
+    /// <summary>Number of photos currently held.</summary>
+    public int Count => this.photos.Count;
+
     public Task<string> SaveAsync(PhotoContent photo, CancellationToken cancellationToken)
     {
         var call = Interlocked.Increment(ref this.callCount);

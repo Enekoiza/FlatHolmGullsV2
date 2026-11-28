@@ -30,6 +30,7 @@ struct ProblemDetails: Decodable, Sendable {
     let title: String?
     let detail: String?
     let errors: [String: [String]]?
+    let code: String?
 
     /// A single message fit to show a person.
     var message: String {

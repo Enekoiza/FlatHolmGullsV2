@@ -4,6 +4,7 @@ import Foundation
 /// the request is easy to test and safe to hand between threads.
 struct SightingPayload: Sendable {
     let id: UUID
+    let submissionKey: UUID
     let colourRingCode: String
     let ringColour: String
     let status: String
@@ -21,8 +22,8 @@ struct SightingPayload: Sendable {
 enum SubmissionRequestFactory {
     /// Writes the multipart body to `bodyFile` and returns the matching request.
     ///
-    /// The sighting's own id is sent as `Idempotency-Key`, so if an upload reaches the server but
-    /// the reply is lost, the retry gets the original result back instead of a duplicate record.
+    /// The sighting's submission key is sent as `Idempotency-Key`, so if an upload reaches the
+    /// server but the reply is lost, the retry gets the original result back instead of a duplicate record.
     static func build(_ payload: SightingPayload, baseURL: URL, bodyFile: URL) throws -> URLRequest {
         var parts: [MultipartBodyBuilder.Part] = [
             .text("ColourRingCode", payload.colourRingCode),
@@ -57,7 +58,7 @@ enum SubmissionRequestFactory {
         request.timeoutInterval = 120
         request.setValue(builder.contentType, forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(payload.id.uuidString, forHTTPHeaderField: "Idempotency-Key")
+        request.setValue(payload.submissionKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
         return request
     }
 }

@@ -213,6 +213,11 @@ final class UploadService {
         case .needsAttention(let message):
             item.state = .needsAttention
             item.lastError = message
+
+        case .alreadySentWithDifferentDetails(let message):
+            item.state = .needsAttention
+            item.lastError = message
+            item.submissionKey = UUID()
         }
 
         save()

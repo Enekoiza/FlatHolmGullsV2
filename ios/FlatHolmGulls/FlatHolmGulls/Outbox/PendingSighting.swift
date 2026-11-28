@@ -47,6 +47,10 @@ final class PendingSighting {
     var publicId: String?
     var spotId: Int?
 
+    /// Sent as the Idempotency-Key. Nil means the sighting's own id; replaced only after the
+    /// server reports the key was already used for different details.
+    var submissionKey: UUID?
+
     var state: State {
         get { State(rawValue: stateRaw) ?? .pending }
         set { stateRaw = newValue.rawValue }
@@ -91,6 +95,7 @@ final class PendingSighting {
     func payload() -> SightingPayload {
         SightingPayload(
             id: id,
+            submissionKey: submissionKey ?? id,
             colourRingCode: colourRingCode,
             ringColour: ringColour,
             status: status,

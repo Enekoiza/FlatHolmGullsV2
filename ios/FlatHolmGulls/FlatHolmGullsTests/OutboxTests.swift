@@ -75,6 +75,7 @@ struct OutboxTests {
         let payload = sighting.payload()
 
         #expect(payload.id == sighting.id)
+        #expect(payload.submissionKey == sighting.id)
         #expect(payload.photoFiles == [OutboxFiles.url(of: "photo-1.jpg", for: sighting.id)])
     }
 
@@ -123,6 +124,21 @@ struct OutboxTests {
         #expect(sighting.state == .pending)
         #expect(sighting.nextAttemptAt != nil)
         #expect(sighting.submittedAt == nil)
+    }
+
+    @Test func aReusedKeyRejectionRotatesTheSubmissionKey() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, status: 422, body: #"{"detail":"This sighting was already recorded with different details.","code":"idempotency_key_reused"}"#))
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.submissionKey != nil)
+        #expect(sighting.submissionKey != sighting.id)
+        #expect(sighting.payload().submissionKey == sighting.submissionKey)
     }
 
     @Test func anUnreachableServerKeepsTheSightingAndWaitsBeforeRetrying() throws {

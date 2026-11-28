@@ -37,6 +37,7 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         this.Factory.Clock.UtcNow = new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
         this.Factory.EmailSender.Sent.Clear();
         this.Factory.EmailQueue.Enqueued.Clear();
+        this.Factory.EmailQueue.BeforeEnqueue = null;
         this.Factory.PhotoStorage.Reset();
         this.Factory.EmbedStorage.Reset();
         this.Factory.Geocoder.Reset();

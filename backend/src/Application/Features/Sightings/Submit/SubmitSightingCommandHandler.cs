@@ -40,9 +40,11 @@ public sealed class SubmitSightingCommandHandler
     {
         // A retry of a submission that already succeeded (the client never saw the response) gets
         // the original result back: no second sighting, no photos stored again, no emails re-sent.
-        if (request.SubmissionId is { } submissionId)
+        // That only holds if it carries the same details; a reused key with different details is
+        // rejected.
+        if (request.SubmissionId is not null)
         {
-            var existing = await this.FindExistingSubmissionAsync(submissionId, cancellationToken);
+            var existing = await this.FindExistingSubmissionAsync(request, cancellationToken);
             if (existing is not null)
             {
                 return existing;
@@ -55,7 +57,7 @@ public sealed class SubmitSightingCommandHandler
         VerifySpecies(bird, request.Species);
 
         var isAlive = request.Status == SightingStatus.Alive;
-        var sightingUtc = DateTime.SpecifyKind(request.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        var sightingUtc = ToSightingUtc(request.Date);
         var placeName = await this.geocoder.GetPlaceNameAsync(request.Latitude, request.Longitude, cancellationToken);
 
         // Upload every photo to storage before writing anything to the database. Photo storage
@@ -224,7 +226,7 @@ public sealed class SubmitSightingCommandHandler
             await this.DeleteStoredPhotosAsync(storedPhotoNames, cancellationToken);
             this.DetachAddedEntries();
 
-            var existing = await this.FindExistingSubmissionAsync(request.SubmissionId.Value, cancellationToken);
+            var existing = await this.FindExistingSubmissionAsync(request, cancellationToken);
             if (existing is not null)
             {
                 return existing;
@@ -242,14 +244,20 @@ public sealed class SubmitSightingCommandHandler
         // completion, at which point spotlog is always assigned.
         var savedSpotlog = spotlog!;
 
+        // The sighting is committed. From here on, a client hanging up must not cancel its
+        // follow-up work: a retry with the same key takes the replay path above and never reaches
+        // these steps again, so anything cancelled here would be lost for good. Same reasoning as
+        // AuditBehaviour.
+        var afterCommit = CancellationToken.None;
+
         // Deliberately after the spotlog is safely committed, in its own isolated save: this is
         // the only write in the whole request that can race a concurrent submission for the same
         // email against the unique index, and losing that race must never cost the caller their
         // sighting (mirrors SubscribeToRingAsync below).
-        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, cancellationToken);
+        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, afterCommit);
 
-        await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
-        await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, cancellationToken);
+        await this.NotifySubscribersAsync(bird, request.Email, afterCommit);
+        await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, afterCommit);
 
         // Deliberately last: this is the only write in the whole request that can race a
         // concurrent submission for the same ring/email pair against a unique index. Isolating
@@ -261,14 +269,15 @@ public sealed class SubmitSightingCommandHandler
         // enrolled to receive future sighting emails for this ring.
         if (request.NotifyOnFutureSightings)
         {
-            await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
+            await this.SubscribeToRingAsync(metalRing, request.Email, afterCommit);
         }
 
         return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
     }
 
-    private async Task<SubmitSightingResponse?> FindExistingSubmissionAsync(Guid submissionId, CancellationToken cancellationToken)
+    private async Task<SubmitSightingResponse?> FindExistingSubmissionAsync(SubmitSightingCommand request, CancellationToken cancellationToken)
     {
+        var submissionId = request.SubmissionId!.Value;
         var spotlog = await this.dbContext.Spotlogs.AsNoTracking()
             .FirstOrDefaultAsync(s => s.SubmissionId == submissionId, cancellationToken);
 
@@ -277,9 +286,15 @@ public sealed class SubmitSightingCommandHandler
             return null;
         }
 
-        var publicId = await this.dbContext.Birds.AsNoTracking()
+        var (withPrefix, withoutPrefix) = ColourRingCode.Variants(request.ColourRingCode);
+
+        var bird = await this.dbContext.Birds.AsNoTracking()
             .Where(b => b.MetalRing == spotlog.MetalRing)
-            .Select(b => b.PublicId)
+            .Select(b => new
+            {
+                b.PublicId,
+                SameRing = (b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix) && b.ColourRingColour == request.RingColour,
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
         var photoNames = await this.dbContext.Photos.AsNoTracking()
@@ -288,8 +303,30 @@ public sealed class SubmitSightingCommandHandler
             .Select(p => p.PhotoName)
             .ToListAsync(cancellationToken);
 
-        return new(spotlog.SpotId, publicId ?? string.Empty, photoNames);
+        // SubmissionTs and PlaceName are server-derived, and ObserverName,
+        // NotifyOnFutureSightings and Species are not stored on the spotlog, so none of them is
+        // compared. Coordinates are rounded the way MySQL rounds them into decimal(9,6).
+        var isSame = (bird is null || bird.SameRing)
+            && spotlog.Ts == ToSightingUtc(request.Date)
+            && spotlog.Latitude == Math.Round(request.Latitude, 6, MidpointRounding.AwayFromZero)
+            && spotlog.Longitude == Math.Round(request.Longitude, 6, MidpointRounding.AwayFromZero)
+            && spotlog.IsAlive == (request.Status == SightingStatus.Alive)
+            && string.Equals(spotlog.Email, request.Email, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(spotlog.Notes, request.Notes, StringComparison.Ordinal)
+            && photoNames.Count == request.Photos.Count;
+
+        if (!isSame)
+        {
+            throw new SightingRuleException(
+                ErrorCodes.IdempotencyKeyReused,
+                "This sighting was already recorded with different details.");
+        }
+
+        return new(spotlog.SpotId, bird?.PublicId ?? string.Empty, photoNames);
     }
+
+    private static DateTime ToSightingUtc(DateOnly date) =>
+        DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
     {
