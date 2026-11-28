@@ -40,13 +40,17 @@ public sealed class SubmitSightingCommandHandler
     {
         // A retry of a submission that already succeeded (the client never saw the response) gets
         // the original result back: no second sighting, no photos stored again, no emails re-sent.
-        if (request.SubmissionId is { } submissionId)
+        // That only holds if it carries the same details; a reused key with different details is
+        // rejected.
+        if (request.SubmissionId is not null)
         {
-            var existing = await this.FindExistingSubmissionAsync(submissionId, cancellationToken);
+            var existing = await this.FindExistingSubmissionAsync(request, cancellationToken);
             if (existing is not null)
             {
                 return existing;
             }
+
+            await this.RejectIfDeletedAsync(request.SubmissionId.Value, cancellationToken);
         }
 
         var bird = await this.ResolveBirdAsync(request.ColourRingCode, request.RingColour, cancellationToken);
@@ -55,7 +59,7 @@ public sealed class SubmitSightingCommandHandler
         VerifySpecies(bird, request.Species);
 
         var isAlive = request.Status == SightingStatus.Alive;
-        var sightingUtc = DateTime.SpecifyKind(request.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+        var sightingUtc = ToSightingUtc(request.Date);
         var placeName = await this.geocoder.GetPlaceNameAsync(request.Latitude, request.Longitude, cancellationToken);
 
         // Upload every photo to storage before writing anything to the database. Photo storage
@@ -99,6 +103,7 @@ public sealed class SubmitSightingCommandHandler
         // this whole delegate from scratch on a transient failure. Geocoding and photo storage
         // stay outside (external I/O, not safe to retry blindly), which is exactly why they're
         // resolved above, before this block.
+        var fingerprint = request.SubmissionId is null ? null : SubmissionFingerprint.Compute(request);
         var wasAlive = bird.Alive;
         var isMostRecent = false;
         var becameDead = false;
@@ -124,6 +129,16 @@ public sealed class SubmitSightingCommandHandler
                 // would silently read the pre-lock, possibly stale, Alive value.
                 await this.dbContext.LockBirdForUpdateAsync(metalRing, cancellationToken);
                 wasAlive = bird.Alive;
+
+                // Checked again here: an admin may have deleted this submission's sighting while
+                // the geocoding and photo uploads above were still running. This only fully excludes
+                // a concurrent delete when the delete locks this same bird row; see
+                // DeleteSpotlogCommandHandler for the residual race when the spotlog's ring and this
+                // request's colour ring resolve to different birds.
+                if (request.SubmissionId is { } key)
+                {
+                    await this.RejectIfDeletedAsync(key, cancellationToken);
+                }
 
                 var latestExisting = await this.dbContext.Spotlogs.AsNoTracking()
                     .Where(s => s.MetalRing == metalRing)
@@ -160,6 +175,7 @@ public sealed class SubmitSightingCommandHandler
                     Email = request.Email,
                     Notes = request.Notes,
                     SubmissionId = request.SubmissionId,
+                    SubmissionFingerprint = fingerprint,
                 };
                 this.dbContext.Spotlogs.Add(spotlog);
 
@@ -224,11 +240,16 @@ public sealed class SubmitSightingCommandHandler
             await this.DeleteStoredPhotosAsync(storedPhotoNames, cancellationToken);
             this.DetachAddedEntries();
 
-            var existing = await this.FindExistingSubmissionAsync(request.SubmissionId.Value, cancellationToken);
+            var existing = await this.FindExistingSubmissionAsync(request, cancellationToken);
             if (existing is not null)
             {
                 return existing;
             }
+
+            // The winner's sighting was deleted by an administrator before this lookup ran (the
+            // delete either waited for the bird lock this request held or took a different bird's
+            // lock, so it can commit right after the rollback).
+            await this.RejectIfDeletedAsync(request.SubmissionId.Value, cancellationToken);
 
             throw;
         }
@@ -242,14 +263,20 @@ public sealed class SubmitSightingCommandHandler
         // completion, at which point spotlog is always assigned.
         var savedSpotlog = spotlog!;
 
+        // The sighting is committed. From here on, a client hanging up must not cancel its
+        // follow-up work: a retry with the same key takes the replay path above and never reaches
+        // these steps again, so anything cancelled here would be lost for good. Same reasoning as
+        // AuditBehaviour.
+        var afterCommit = CancellationToken.None;
+
         // Deliberately after the spotlog is safely committed, in its own isolated save: this is
         // the only write in the whole request that can race a concurrent submission for the same
         // email against the unique index, and losing that race must never cost the caller their
         // sighting (mirrors SubscribeToRingAsync below).
-        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, cancellationToken);
+        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, afterCommit);
 
-        await this.NotifySubscribersAsync(bird, request.Email, cancellationToken);
-        await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, cancellationToken);
+        await this.NotifySubscribersAsync(bird, request.Email, afterCommit);
+        await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, afterCommit);
 
         // Deliberately last: this is the only write in the whole request that can race a
         // concurrent submission for the same ring/email pair against a unique index. Isolating
@@ -261,20 +288,32 @@ public sealed class SubmitSightingCommandHandler
         // enrolled to receive future sighting emails for this ring.
         if (request.NotifyOnFutureSightings)
         {
-            await this.SubscribeToRingAsync(metalRing, request.Email, cancellationToken);
+            await this.SubscribeToRingAsync(metalRing, request.Email, afterCommit);
         }
 
         return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
     }
 
-    private async Task<SubmitSightingResponse?> FindExistingSubmissionAsync(Guid submissionId, CancellationToken cancellationToken)
+    private async Task<SubmitSightingResponse?> FindExistingSubmissionAsync(SubmitSightingCommand request, CancellationToken cancellationToken)
     {
+        var submissionId = request.SubmissionId!.Value;
         var spotlog = await this.dbContext.Spotlogs.AsNoTracking()
             .FirstOrDefaultAsync(s => s.SubmissionId == submissionId, cancellationToken);
 
         if (spotlog is null)
         {
             return null;
+        }
+
+        // The request is compared with the fingerprint stored at insert, never with the current
+        // rows: admins may since have edited the spotlog, its photos or the bird's ring. A row
+        // without a fingerprint, or with a version this build does not know, has nothing to compare
+        // against.
+        if (SubmissionFingerprint.Contradicts(spotlog.SubmissionFingerprint, request))
+        {
+            throw new SightingRuleException(
+                ErrorCodes.IdempotencyKeyReused,
+                "This sighting was already recorded with different details.");
         }
 
         var publicId = await this.dbContext.Birds.AsNoTracking()
@@ -290,6 +329,22 @@ public sealed class SubmitSightingCommandHandler
 
         return new(spotlog.SpotId, publicId ?? string.Empty, photoNames);
     }
+
+    private async Task RejectIfDeletedAsync(Guid submissionId, CancellationToken cancellationToken)
+    {
+        var wasDeleted = await this.dbContext.DeletedSubmissions.AsNoTracking()
+            .AnyAsync(d => d.SubmissionId == submissionId, cancellationToken);
+
+        if (wasDeleted)
+        {
+            throw new SightingRuleException(
+                ErrorCodes.SubmissionDeleted,
+                "This sighting was removed by an administrator.");
+        }
+    }
+
+    private static DateTime ToSightingUtc(DateOnly date) =>
+        DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
     {

@@ -11,7 +11,8 @@ final class PendingSighting {
         case pending
         /// Handed to the background upload session.
         case uploading
-        /// The server rejected it (for example, an unknown ring). The person must edit or delete it.
+        /// The server rejected it (for example, an unknown ring). The person must edit or delete it
+        /// (or only delete it, if an administrator removed it).
         case needsAttention
         /// The server confirmed it. Kept only as history; never sent again.
         case submitted
@@ -27,6 +28,9 @@ final class PendingSighting {
     /// An API species value such as `HerringGull`.
     var species: String
     var sightingDate: Date
+    /// The calendar day (`yyyy-MM-dd`) fixed when the sighting was saved, so every upload sends the
+    /// same one even if the phone changes time zone. Nil only on sightings queued by older versions.
+    var sightingDay: String?
     var latitude: Double
     var longitude: Double
     var observerName: String?
@@ -47,9 +51,25 @@ final class PendingSighting {
     var publicId: String?
     var spotId: Int?
 
+    /// Sent as the Idempotency-Key. Nil means the sighting's own id; replaced only after the
+    /// server reports the key was already used for different details.
+    var submissionKey: UUID?
+
+    /// Set when the server reports an administrator removed this sighting. Removal is final: it can
+    /// no longer be edited or sent again, only deleted. Nil on sightings saved by older versions.
+    var removedByAdministrator: Bool?
+
     var state: State {
         get { State(rawValue: stateRaw) ?? .pending }
         set { stateRaw = newValue.rawValue }
+    }
+
+    var isRemovedByAdministrator: Bool {
+        removedByAdministrator == true
+    }
+
+    var canBeEdited: Bool {
+        state == .needsAttention && !isRemovedByAdministrator
     }
 
     init(
@@ -75,6 +95,7 @@ final class PendingSighting {
         self.status = status
         self.species = species
         self.sightingDate = sightingDate
+        self.sightingDay = SubmissionFormatting.date(sightingDate)
         self.latitude = latitude
         self.longitude = longitude
         self.observerName = observerName
@@ -91,11 +112,12 @@ final class PendingSighting {
     func payload() -> SightingPayload {
         SightingPayload(
             id: id,
+            submissionKey: submissionKey ?? id,
             colourRingCode: colourRingCode,
             ringColour: ringColour,
             status: status,
             species: species,
-            date: sightingDate,
+            day: sightingDay ?? SubmissionFormatting.date(sightingDate),
             latitude: latitude,
             longitude: longitude,
             observerName: observerName,
@@ -103,6 +125,18 @@ final class PendingSighting {
             notes: notes,
             notifyOnFutureSightings: notifyOnFutureSightings,
             photoFiles: photoFileNames.map { OutboxFiles.url(of: $0, for: id) })
+    }
+
+    /// The sighting's day as shown to the person, `dd/MM/yyyy`.
+    var displayDay: String {
+        SubmissionFormatting.displayDay(sightingDay ?? SubmissionFormatting.date(sightingDate))
+    }
+
+    /// Fixes the day of a sighting queued before the day was stored.
+    func freezeSightingDay() {
+        if sightingDay == nil {
+            sightingDay = SubmissionFormatting.date(sightingDate)
+        }
     }
 
     /// Records the server's confirmation. The photos are dropped; the caller removes the files.
@@ -116,8 +150,10 @@ final class PendingSighting {
         lastError = nil
     }
 
-    /// Puts a rejected or stuck sighting back in the queue.
+    /// Puts a rejected or stuck sighting back in the queue. A sighting an administrator removed
+    /// stays where it is.
     func resetForRetry() {
+        guard !isRemovedByAdministrator else { return }
         state = .pending
         attempts = 0
         nextAttemptAt = nil

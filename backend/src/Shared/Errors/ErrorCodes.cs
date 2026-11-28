@@ -8,6 +8,10 @@ public static class ErrorCodes
 
     public const string BirdMarkedDead = "bird_marked_dead";
 
+    public const string IdempotencyKeyReused = "idempotency_key_reused";
+
+    public const string SubmissionDeleted = "submission_deleted";
+
     public const string BirdNotFound = "bird_not_found";
 
     public const string ObserverNotFound = "observer_not_found";

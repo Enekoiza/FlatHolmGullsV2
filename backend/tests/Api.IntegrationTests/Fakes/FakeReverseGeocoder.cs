@@ -9,11 +9,24 @@ public sealed class FakeReverseGeocoder : IReverseGeocoder
 
     public int CallCount { get; private set; }
 
-    public Task<string?> GetPlaceNameAsync(decimal latitude, decimal longitude, CancellationToken cancellationToken)
+    /// <summary>Runs during the lookup, so a test can change data while a submission is in progress.</summary>
+    public Func<Task>? BeforeReturn { get; set; }
+
+    public async Task<string?> GetPlaceNameAsync(decimal latitude, decimal longitude, CancellationToken cancellationToken)
     {
         this.CallCount++;
-        return Task.FromResult<string?>(PlaceName);
+
+        if (this.BeforeReturn is not null)
+        {
+            await this.BeforeReturn();
+        }
+
+        return PlaceName;
     }
 
-    public void Reset() => this.CallCount = 0;
+    public void Reset()
+    {
+        this.CallCount = 0;
+        this.BeforeReturn = null;
+    }
 }

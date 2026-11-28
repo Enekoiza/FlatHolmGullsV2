@@ -62,6 +62,26 @@ struct UploadResultClassifierTests {
         #expect(classify(status: 422, body: body) == .needsAttention(message: "The specie is not correct"))
     }
 
+    @Test func keyReusedAsksForANewKey() {
+        let body = #"{"detail":"This sighting was already recorded with different details.","code":"idempotency_key_reused"}"#
+        guard case .alreadySentWithDifferentDetails = classify(status: 422, body: body) else {
+            Issue.record("Expected alreadySentWithDifferentDetails")
+            return
+        }
+    }
+
+    @Test func otherRuleCodesStillNeedAttention() {
+        let body = #"{"detail":"This gull was marked as dead and cannot be reported as alive.","code":"bird_marked_dead"}"#
+        #expect(classify(status: 422, body: body)
+            == .needsAttention(message: "This gull was marked as dead and cannot be reported as alive."))
+    }
+
+    @Test func deletedSubmissionShowsTheServerMessage() {
+        let body = #"{"detail":"This sighting was removed by an administrator.","code":"submission_deleted"}"#
+        #expect(classify(status: 422, body: body)
+            == .removedByAdministrator(message: "This sighting was removed by an administrator."))
+    }
+
     @Test func validationErrorsAreListedByField() {
         let body = #"{"title":"One or more validation errors occurred.","errors":{"ColourRingCode":["The format of the Colour Ring Code is not correct."]}}"#
         #expect(classify(status: 400, body: body)

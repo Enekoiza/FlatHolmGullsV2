@@ -34,4 +34,12 @@ public sealed class Spotlog
     /// rows and for submissions made without one.
     /// </summary>
     public Guid? SubmissionId { get; set; }
+
+    /// <summary>
+    /// Versioned digest (<c>v&lt;n&gt;:&lt;hex&gt;</c>) of the details originally submitted with
+    /// <see cref="SubmissionId"/>, used to tell a retry from a reused key. Set only when
+    /// SubmissionId is set, and null on rows created before
+    /// 0025_spotlog_submission_fingerprint.sql. Admin paths must never update it.
+    /// </summary>
+    public string? SubmissionFingerprint { get; set; }
 }

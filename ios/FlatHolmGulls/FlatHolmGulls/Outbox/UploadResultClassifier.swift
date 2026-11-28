@@ -10,6 +10,10 @@ enum UploadDecision: Equatable {
     case retry(after: TimeInterval, message: String)
     /// The server will never accept it as it is: the person must change or delete it.
     case needsAttention(message: String)
+    /// The server already holds this sighting with other details: it needs a new key before it can be sent again.
+    case alreadySentWithDifferentDetails(message: String)
+    /// An administrator removed this sighting. Final: it must not be edited or sent again, only deleted.
+    case removedByAdministrator(message: String)
 }
 
 /// Turns an HTTP status, or a transport error, into a decision. Pure, so every case is unit-tested.
@@ -51,6 +55,12 @@ enum UploadResultClassifier {
         case 413:
             return .needsAttention(message: "The photos are too large. Remove one and try again.")
 
+        case 422 where problemCode(from: body) == "idempotency_key_reused":
+            return .alreadySentWithDifferentDetails(message: "This sighting was already sent with different details. Edit and save it to send your changes as a new sighting, or delete it to keep the one already sent.")
+
+        case 422 where problemCode(from: body) == "submission_deleted":
+            return .removedByAdministrator(message: problemMessage(from: body) ?? "This sighting was removed by an administrator.")
+
         default:
             return .needsAttention(message: problemMessage(from: body) ?? "The server could not accept this sighting.")
         }
@@ -72,5 +82,10 @@ enum UploadResultClassifier {
     private static func problemMessage(from body: Data?) -> String? {
         guard let body, !body.isEmpty else { return nil }
         return (try? JSONDecoder().decode(ProblemDetails.self, from: body))?.message
+    }
+
+    private static func problemCode(from body: Data?) -> String? {
+        guard let body, !body.isEmpty else { return nil }
+        return (try? JSONDecoder().decode(ProblemDetails.self, from: body))?.code
     }
 }

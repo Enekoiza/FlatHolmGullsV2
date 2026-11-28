@@ -13,6 +13,8 @@ public interface IApplicationDbContext : IAsyncDisposable
 
     DbSet<Spotlog> Spotlogs { get; }
 
+    DbSet<DeletedSubmission> DeletedSubmissions { get; }
+
     DbSet<Photo> Photos { get; }
 
     DbSet<EmailContact> EmailContacts { get; }

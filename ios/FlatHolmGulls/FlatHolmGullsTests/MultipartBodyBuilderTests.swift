@@ -37,10 +37,10 @@ struct MultipartBodyBuilderTests {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let id = UUID()
+        let key = UUID()
         let payload = SightingPayload(
-            id: id, colourRingCode: "F:J64", ringColour: "Orange", status: "Alive", species: "HerringGull",
-            date: Date(timeIntervalSince1970: 1_768_000_000), latitude: 51.38, longitude: -3.12,
+            id: UUID(), submissionKey: key, colourRingCode: "F:J64", ringColour: "Orange", status: "Alive", species: "HerringGull",
+            day: "2026-01-10", latitude: 51.38, longitude: -3.12,
             observerName: "Sam", email: nil, notes: nil, notifyOnFutureSightings: false, photoFiles: [])
 
         let bodyFile = directory.appending(path: "body.tmp")
@@ -49,7 +49,7 @@ struct MultipartBodyBuilderTests {
 
         #expect(request.url?.absoluteString == "https://api.example.test/sightings")
         #expect(request.httpMethod == "POST")
-        #expect(request.value(forHTTPHeaderField: "Idempotency-Key") == id.uuidString)
+        #expect(request.value(forHTTPHeaderField: "Idempotency-Key") == key.uuidString)
         #expect(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
 
         let text = String(decoding: try Data(contentsOf: bodyFile), as: UTF8.self)
@@ -57,6 +57,7 @@ struct MultipartBodyBuilderTests {
             #expect(text.contains("name=\"\(field)\""), "missing \(field)")
         }
         #expect(!text.contains("name=\"Email\""))
+        #expect(text.contains("name=\"Date\"\r\n\r\n2026-01-10\r\n"))
         #expect(text.contains("51.380000"))
         #expect(text.contains("-3.120000"))
     }

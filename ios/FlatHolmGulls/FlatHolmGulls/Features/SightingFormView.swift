@@ -129,7 +129,7 @@ struct SightingFormView: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(text: "Date seen", required: true)
-                DatePicker("Date seen", selection: $model.date, in: ...Date.now, displayedComponents: .date)
+                DatePicker("Date seen", selection: $model.date, in: ...model.latestSelectableDate, displayedComponents: .date)
                     .labelsHidden()
                     .tint(Theme.Colour.rust)
                     .frame(maxWidth: .infinity, alignment: .leading)

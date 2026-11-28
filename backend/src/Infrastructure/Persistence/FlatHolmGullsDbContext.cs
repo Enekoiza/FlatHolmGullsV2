@@ -13,6 +13,8 @@ public sealed class FlatHolmGullsDbContext(DbContextOptions<FlatHolmGullsDbConte
 
     public DbSet<Spotlog> Spotlogs => Set<Spotlog>();
 
+    public DbSet<DeletedSubmission> DeletedSubmissions => Set<DeletedSubmission>();
+
     public DbSet<Photo> Photos => Set<Photo>();
 
     public DbSet<EmailContact> EmailContacts => Set<EmailContact>();

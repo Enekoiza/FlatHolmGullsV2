@@ -63,7 +63,7 @@ struct OutboxView: View {
                 StatusChip(state: sighting.state, isOnline: network.isOnline)
             }
 
-            Text("\(reference.label(forSpecies: sighting.species)) · \(sighting.sightingDate.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(Locale(identifier: "en_GB"))))")
+            Text("\(reference.label(forSpecies: sighting.species)) · \(sighting.displayDay)")
                 .font(Theme.Typography.sans(13, relativeTo: .footnote))
                 .foregroundStyle(Theme.Colour.slate)
 
@@ -82,14 +82,20 @@ struct OutboxView: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    if sighting.state == .needsAttention {
+                    if sighting.canBeEdited {
                         Button("Edit") { onEdit(sighting.id) }
                             .buttonStyle(SecondaryButtonStyle())
                     }
-                    Button("Try again") { uploads.retry(sighting) }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(!network.isOnline)
-                        .opacity(network.isOnline ? 1 : 0.5)
+                    if sighting.isRemovedByAdministrator {
+                        Button("Delete", role: .destructive) { uploads.discard(sighting) }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    if sighting.state != .needsAttention {
+                        Button("Try again") { uploads.retry(sighting) }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(!network.isOnline)
+                            .opacity(network.isOnline ? 1 : 0.5)
+                    }
                 }
             }
         }

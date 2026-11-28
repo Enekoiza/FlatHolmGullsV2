@@ -75,7 +75,99 @@ struct OutboxTests {
         let payload = sighting.payload()
 
         #expect(payload.id == sighting.id)
+        #expect(payload.submissionKey == sighting.id)
         #expect(payload.photoFiles == [OutboxFiles.url(of: "photo-1.jpg", for: sighting.id)])
+    }
+
+    @Test func payloadKeepsTheSavedDay() {
+        let sighting = makeSighting()
+        // An instant that no time zone would format as the saved day.
+        sighting.sightingDate = Date(timeIntervalSince1970: 1_700_000_000)
+        sighting.sightingDay = "2026-01-10"
+
+        #expect(sighting.payload().day == "2026-01-10")
+        #expect(sighting.displayDay == "10/01/2026")
+    }
+
+    @Test func startFreezesTheDayOfQueuedSightings() async throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.sightingDay = nil
+        // Not pending, so starting the service does not upload it.
+        sighting.state = .needsAttention
+        context.insert(sighting)
+        let service = makeService(context)
+
+        await service.start()
+
+        #expect(sighting.sightingDay == SubmissionFormatting.date(sighting.sightingDate))
+    }
+
+    @Test func editingWithoutChangingTheDateKeepsTheDay() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.sightingDate = Date(timeIntervalSince1970: 1_700_000_000)
+        sighting.sightingDay = "2026-01-10"
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        #expect(SubmissionFormatting.date(model.date) == "2026-01-10")
+        try model.save(in: context, replacing: sighting)
+
+        #expect(sighting.sightingDay == "2026-01-10")
+    }
+
+    @Test func changingTheDateUpdatesTheDay() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.sightingDay = "2026-01-10"
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        model.date = Date(timeIntervalSince1970: 1_700_000_000)
+        try model.save(in: context, replacing: sighting)
+
+        #expect(sighting.sightingDay == SubmissionFormatting.date(model.date))
+        #expect(sighting.sightingDay != "2026-01-10")
+    }
+
+    @Test func editingAFutureSavedDayShowsAndKeepsThatDay() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        let savedDay = SubmissionFormatting.date(Date().addingTimeInterval(36 * 60 * 60))
+        sighting.sightingDay = savedDay
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        #expect(SubmissionFormatting.date(model.date) == savedDay)
+        #expect(model.date > Date())
+        #expect(model.latestSelectableDate == model.date)
+
+        model.coordinate = GeoPoint(latitude: 51.38, longitude: -3.12)
+        model.validate(coloursAreFixed: false)
+        #expect(model.errors[.date] == nil)
+        try model.save(in: context, replacing: sighting)
+
+        #expect(sighting.sightingDay == savedDay)
+    }
+
+    @Test func pickingALaterFutureDayIsRejected() {
+        let sighting = makeSighting()
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        model.date = Date().addingTimeInterval(72 * 60 * 60)
+
+        #expect(!model.validate(coloursAreFixed: false))
+        #expect(model.errors[.date] == "The date cannot be in the future.")
+    }
+
+    @Test func newSightingsCannotPickFutureDays() {
+        let model = SightingFormModel(defaultSpecies: "HerringGull")
+
+        #expect(abs(model.latestSelectableDate.timeIntervalSinceNow) < 1)
     }
 
     private func makeService(_ context: ModelContext) -> UploadService {
@@ -123,6 +215,103 @@ struct OutboxTests {
         #expect(sighting.state == .pending)
         #expect(sighting.nextAttemptAt != nil)
         #expect(sighting.submittedAt == nil)
+    }
+
+    @Test func aReusedKeyRejectionRotatesTheSubmissionKey() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, status: 422, body: #"{"detail":"This sighting was already recorded with different details.","code":"idempotency_key_reused"}"#))
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.submissionKey != nil)
+        #expect(sighting.submissionKey != sighting.id)
+        #expect(sighting.payload().submissionKey == sighting.submissionKey)
+    }
+
+    private let removedBody = #"{"detail":"This sighting was removed by an administrator.","code":"submission_deleted"}"#
+
+    /// A sighting the server has just reported as removed by an administrator.
+    private func makeRemovedSighting(in context: ModelContext, service: UploadService) -> PendingSighting {
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        service.handle(result(sighting.id, status: 422, body: removedBody))
+        return sighting
+    }
+
+    @Test func aDeletedSubmissionRejectionIsFinalAndKeepsTheKey() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.isRemovedByAdministrator)
+        #expect(sighting.submissionKey == nil)
+        #expect(sighting.payload().submissionKey == sighting.id)
+        #expect(sighting.lastError == "This sighting was removed by an administrator.")
+        #expect(!sighting.canBeEdited)
+    }
+
+    @Test func retryDoesNotRequeueARemovedSighting() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        service.retry(sighting)
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.lastError == "This sighting was removed by an administrator.")
+    }
+
+    @Test func aLateReplyDoesNotRequeueARemovedSighting() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        service.handle(result(sighting.id, status: 500))
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.nextAttemptAt == nil)
+    }
+
+    @Test func savingAnEditDoesNotRequeueARemovedSighting() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        sighting.resetForRetry()
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.lastError == "This sighting was removed by an administrator.")
+    }
+
+    @Test func ordinaryRejectionsCanStillBeEdited() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, status: 422, body: #"{"detail":"The specie is not correct"}"#))
+
+        #expect(sighting.state == .needsAttention)
+        #expect(!sighting.isRemovedByAdministrator)
+        #expect(sighting.canBeEdited)
+    }
+
+    @Test func aRemovedSightingCanBeDeleted() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        service.discard(sighting)
+
+        #expect(try context.fetch(FetchDescriptor<PendingSighting>()).isEmpty)
     }
 
     @Test func anUnreachableServerKeepsTheSightingAndWaitsBeforeRetrying() throws {
