@@ -39,11 +39,8 @@ source folders are synchronised, so new files are picked up automatically.
 
 ## Running it
 
-- **Simulator**: start the API locally (`dotnet run --project backend/src/Api`, port 5297).
-  Debug builds use `http://localhost:5297`.
-- **Real iPhone**: `localhost` is the phone itself. Put your Mac's address in
-  `Config/Debug.xcconfig` (for example `http:/$()/192.168.1.20:5297`) and make sure the API listens
-  on that address. The `/$()/` is needed because `//` starts a comment in an `.xcconfig`.
+- **API**: every build, Debug included, uses `https://api.flatholmgulls.com`. Sightings submitted
+  while developing are real records.
 - **Tests**: ⌘U, or
   `xcodebuild test -scheme FlatHolmGulls -destination 'platform=iOS Simulator,name=iPhone 17'`.
 
