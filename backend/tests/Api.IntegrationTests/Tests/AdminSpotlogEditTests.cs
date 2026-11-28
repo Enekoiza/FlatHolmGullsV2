@@ -312,6 +312,36 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_legacy_spotlogs_without_a_bird_row_or_ring_succeeds()
+    {
+        var spotIds = new int[2];
+        await this.SeedAsync(async db =>
+        {
+            var withoutBird = SeedData.Sighting("GJNOBIRD");
+            var withoutRing = SeedData.Sighting("GJNOBIRD");
+            withoutRing.MetalRing = null;
+            withoutRing.SubmissionId = Guid.NewGuid();
+            db.Spotlogs.Add(withoutBird);
+            db.Spotlogs.Add(withoutRing);
+            await db.SaveChangesAsync();
+            spotIds[0] = withoutBird.SpotId;
+            spotIds[1] = withoutRing.SpotId;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        foreach (var spotId in spotIds)
+        {
+            var response = await client.DeleteAsync($"/admin/spotlogs/{spotId}");
+
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+            using var scope = this.Factory.Services.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+            (await dbContext.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
     public async Task Deleting_the_most_recent_dead_spotlog_revives_the_bird()
     {
         var spotIdToDelete = 0;

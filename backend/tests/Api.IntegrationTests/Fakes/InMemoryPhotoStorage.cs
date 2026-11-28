@@ -12,6 +12,9 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
     /// <summary>1-based call number of SaveAsync that should throw, to simulate storage failing partway through a submission. Null (default) never fails.</summary>
     public int? FailOnCall { get; set; }
 
+    /// <summary>Runs at the start of DeleteAsync, so a test can change data while a failed submission cleans up.</summary>
+    public Func<Task>? BeforeDelete { get; set; }
+
     /// <summary>Number of photos currently held.</summary>
     public int Count => this.photos.Count;
 
@@ -44,10 +47,14 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
     public Task<StoredPhoto?> OpenThumbnailAsync(string fileName, CancellationToken cancellationToken) =>
         this.OpenAsync(fileName, cancellationToken);
 
-    public Task DeleteAsync(string fileName, CancellationToken cancellationToken)
+    public async Task DeleteAsync(string fileName, CancellationToken cancellationToken)
     {
+        if (this.BeforeDelete is not null)
+        {
+            await this.BeforeDelete();
+        }
+
         this.photos.TryRemove(fileName, out _);
-        return Task.CompletedTask;
     }
 
     /// <summary>Resets all state between tests. FailOnCall is an absolute call number, so it is
@@ -58,5 +65,6 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
         this.photos.Clear();
         Interlocked.Exchange(ref this.callCount, 0);
         this.FailOnCall = null;
+        this.BeforeDelete = null;
     }
 }

@@ -243,6 +243,11 @@ public sealed class SubmitSightingCommandHandler
                 return existing;
             }
 
+            // The winner's sighting was deleted by an administrator before this lookup ran (the
+            // delete waits for the bird lock this request held, so it can commit right after the
+            // rollback).
+            await this.RejectIfDeletedAsync(request.SubmissionId.Value, cancellationToken);
+
             throw;
         }
         catch

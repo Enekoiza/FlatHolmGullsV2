@@ -509,6 +509,97 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
         this.Factory.PhotoStorage.Count.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task A_deletion_during_the_duplicate_key_recovery_is_reported_as_deleted()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid();
+        var spotId = 0;
+
+        // The winner commits after this request's first check, so its insert hits the unique key.
+        this.Factory.Geocoder.BeforeReturn = () => this.SeedAsync(async db =>
+        {
+            var spot = SeedData.Sighting("GJIDEMP64");
+            spot.SubmissionId = key;
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+        });
+
+        // Photo cleanup runs between the failed insert and the lookup of the winner's sighting.
+        this.Factory.PhotoStorage.BeforeDelete = async () =>
+        {
+            this.Factory.PhotoStorage.BeforeDelete = null;
+            var admin = await this.CreateAuthenticatedClientAsync();
+            var deleted = await admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+            deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+        };
+
+        var response = await client.SendAsync(Request(key.ToString(), withPhoto: true));
+
+        response.StatusCode.ShouldBe((HttpStatusCode)422, await response.Content.ReadAsStringAsync());
+        (await ProblemCodeAsync(response)).ShouldBe("submission_deleted");
+        (await this.CountSpotlogsAsync()).ShouldBe(0);
+        (await this.CountPhotoRowsAsync()).ShouldBe(0);
+        this.Factory.PhotoStorage.Count.ShouldBe(0);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await db.DeletedSubmissions.AnyAsync(d => d.SubmissionId == key)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Admin_delete_waits_for_a_submission_holding_the_bird_lock()
+    {
+        await this.SeedBirdAsync();
+        var key = Guid.NewGuid();
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            var spot = SeedData.Sighting("GJIDEMP64");
+            spot.SubmissionId = key;
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+        });
+
+        // Signed in before the lock is taken, so only the delete itself is timed against it.
+        var admin = await this.CreateAuthenticatedClientAsync();
+        Task<HttpResponseMessage>? deleteTask = null;
+
+        using (var lockScope = this.Factory.Services.CreateScope())
+        {
+            var lockDb = lockScope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+            await lockDb.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                // Stands in for a submission that is between its tombstone check and its commit.
+                await using var transaction = await lockDb.Database.BeginTransactionAsync();
+                await lockDb.LockBirdForUpdateAsync("GJIDEMP64", CancellationToken.None);
+
+                deleteTask = admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+                var finished = await Task.WhenAny(deleteTask, Task.Delay(TimeSpan.FromSeconds(2)));
+                finished.ShouldNotBe(deleteTask);
+
+                using (var readScope = this.Factory.Services.CreateScope())
+                {
+                    var readDb = readScope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+                    (await readDb.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeTrue();
+                }
+
+                await transaction.RollbackAsync();
+            });
+        }
+
+        var response = await deleteTask!;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        using var scope = this.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await db.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeFalse();
+        (await db.DeletedSubmissions.AnyAsync(d => d.SubmissionId == key)).ShouldBeTrue();
+    }
+
     private async Task SubmitAndDeleteAsync(HttpClient client, string? idempotencyKey)
     {
         var submitted = await client.SendAsync(Request(idempotencyKey, withPhoto: true));

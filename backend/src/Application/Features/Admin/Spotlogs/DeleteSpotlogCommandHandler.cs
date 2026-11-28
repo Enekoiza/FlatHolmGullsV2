@@ -39,22 +39,54 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
             .Where(p => p.SpotId == request.SpotId)
             .ToListAsync(cancellationToken);
 
+        // Built once, outside the delegate below: see the retry note there.
+        var tombstone = spotlog.SubmissionId is { } submissionId
+            ? new DeletedSubmission { SubmissionId = submissionId, DeletedTs = this.clock.UtcNow }
+            : null;
+
+        // A legacy spotlog may have no ring, or a ring with no bird row. No submission can be
+        // racing such a row, and LockBirdForUpdateAsync (which uses FirstAsync) would throw.
+        var ringToLock = spotlog.MetalRing is { } ring
+            && await this.dbContext.Birds.AsNoTracking().AnyAsync(b => b.MetalRing == ring, cancellationToken)
+                ? ring
+                : null;
+
         // Database rows are the source of truth; file cleanup below is best-effort (mirrors
         // SubmitSightingCommandHandler.DeleteStoredPhotosAsync) — a file left behind after the DB
         // rows are gone is just disk waste, but a DB row left behind after a file is gone would
         // 404 every time it's viewed. Delete the DB rows first, then the files.
-        this.dbContext.Photos.RemoveRange(photos);
-        this.dbContext.Spotlogs.Remove(spotlog);
-
-        // Saved together with the removal, so there is never a moment at which the sighting is
-        // gone and a retry of its submission is not yet blocked.
-        if (spotlog.SubmissionId is { } submissionId)
+        //
+        // The execution strategy re-runs this whole delegate on a transient failure without
+        // resetting the change tracker, and repeating the Remove/Add calls is safe. After a
+        // failure before or during SaveChanges the entries are still Deleted/Added, so repeating
+        // them changes nothing. If SaveChanges succeeded but the commit failed, the spotlog and
+        // photos are Detached, and Remove re-attaches them as Deleted; the tombstone is
+        // Unchanged, and Add marks it Added again. A fresh tombstone instance per attempt would
+        // instead hit an identity conflict with the one already tracked.
+        await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            this.dbContext.DeletedSubmissions.Add(
-                new DeletedSubmission { SubmissionId = submissionId, DeletedTs = this.clock.UtcNow });
-        }
+            await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        await this.dbContext.SaveChangesAsync(cancellationToken);
+            // The same bird row lock the submit transaction holds, so a retry's tombstone check
+            // and insert cannot interleave with this delete.
+            if (ringToLock is not null)
+            {
+                await this.dbContext.LockBirdForUpdateAsync(ringToLock, cancellationToken);
+            }
+
+            this.dbContext.Photos.RemoveRange(photos);
+            this.dbContext.Spotlogs.Remove(spotlog);
+
+            // Saved together with the removal, so there is never a moment at which the sighting
+            // is gone and a retry of its submission is not yet blocked.
+            if (tombstone is not null)
+            {
+                this.dbContext.DeletedSubmissions.Add(tombstone);
+            }
+
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
 
         // The deleted spotlog might have been the one holding the bird's current Alive value —
         // re-derive it from whatever spotlog (if any) is now the most recent for this ring.
