@@ -101,6 +101,7 @@ public sealed class SubmitSightingCommandHandler
         // this whole delegate from scratch on a transient failure. Geocoding and photo storage
         // stay outside (external I/O, not safe to retry blindly), which is exactly why they're
         // resolved above, before this block.
+        var fingerprint = request.SubmissionId is null ? null : SubmissionFingerprint.Compute(request);
         var wasAlive = bird.Alive;
         var isMostRecent = false;
         var becameDead = false;
@@ -162,6 +163,7 @@ public sealed class SubmitSightingCommandHandler
                     Email = request.Email,
                     Notes = request.Notes,
                     SubmissionId = request.SubmissionId,
+                    SubmissionFingerprint = fingerprint,
                 };
                 this.dbContext.Spotlogs.Add(spotlog);
 
@@ -286,15 +288,20 @@ public sealed class SubmitSightingCommandHandler
             return null;
         }
 
-        var (withPrefix, withoutPrefix) = ColourRingCode.Variants(request.ColourRingCode);
+        // The request is compared with the fingerprint stored at insert, never with the current
+        // rows: admins may since have edited the spotlog, its photos or the bird's ring. A row
+        // without a fingerprint has nothing to compare against.
+        if (spotlog.SubmissionFingerprint is not null
+            && !string.Equals(spotlog.SubmissionFingerprint, SubmissionFingerprint.Compute(request), StringComparison.Ordinal))
+        {
+            throw new SightingRuleException(
+                ErrorCodes.IdempotencyKeyReused,
+                "This sighting was already recorded with different details.");
+        }
 
-        var bird = await this.dbContext.Birds.AsNoTracking()
+        var publicId = await this.dbContext.Birds.AsNoTracking()
             .Where(b => b.MetalRing == spotlog.MetalRing)
-            .Select(b => new
-            {
-                b.PublicId,
-                SameRing = (b.ColourRingCode == withPrefix || b.ColourRingCode == withoutPrefix) && b.ColourRingColour == request.RingColour,
-            })
+            .Select(b => b.PublicId)
             .FirstOrDefaultAsync(cancellationToken);
 
         var photoNames = await this.dbContext.Photos.AsNoTracking()
@@ -303,26 +310,7 @@ public sealed class SubmitSightingCommandHandler
             .Select(p => p.PhotoName)
             .ToListAsync(cancellationToken);
 
-        // SubmissionTs and PlaceName are server-derived, and ObserverName,
-        // NotifyOnFutureSightings and Species are not stored on the spotlog, so none of them is
-        // compared. Coordinates are rounded the way MySQL rounds them into decimal(9,6).
-        var isSame = (bird is null || bird.SameRing)
-            && spotlog.Ts == ToSightingUtc(request.Date)
-            && spotlog.Latitude == Math.Round(request.Latitude, 6, MidpointRounding.AwayFromZero)
-            && spotlog.Longitude == Math.Round(request.Longitude, 6, MidpointRounding.AwayFromZero)
-            && spotlog.IsAlive == (request.Status == SightingStatus.Alive)
-            && string.Equals(spotlog.Email, request.Email, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(spotlog.Notes, request.Notes, StringComparison.Ordinal)
-            && photoNames.Count == request.Photos.Count;
-
-        if (!isSame)
-        {
-            throw new SightingRuleException(
-                ErrorCodes.IdempotencyKeyReused,
-                "This sighting was already recorded with different details.");
-        }
-
-        return new(spotlog.SpotId, bird?.PublicId ?? string.Empty, photoNames);
+        return new(spotlog.SpotId, publicId ?? string.Empty, photoNames);
     }
 
     private static DateTime ToSightingUtc(DateOnly date) =>

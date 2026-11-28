@@ -1,8 +1,10 @@
 namespace Api.IntegrationTests.Tests;
 
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Api.Endpoints;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
 using Application.Features.Sightings.Submit;
@@ -251,6 +253,187 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
         (await this.CountSpotlogsAsync()).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task Fingerprint_is_stored_only_for_keyed_submissions()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+
+        (await client.SendAsync(Request(Guid.NewGuid().ToString()))).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await this.GetSpotlogAsync()).SubmissionFingerprint.ShouldNotBeNull().ShouldMatch("^[0-9a-f]{64}$");
+
+        await this.Factory.ResetAsync();
+        await this.SeedBirdAsync();
+
+        (await client.SendAsync(Request(null))).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await this.GetSpotlogAsync()).SubmissionFingerprint.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Retry_after_an_admin_edits_the_spotlog_is_a_replay()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid().ToString();
+
+        var first = await client.SendAsync(Request(key));
+        first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync());
+        var firstBody = await first.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+
+        var admin = await this.CreateAuthenticatedClientAsync();
+        var editedTs = new DateTime(2026, 1, 10, 14, 30, 0, DateTimeKind.Utc);
+        var edit = new UpdateSpotlogRequest(
+            Ts: editedTs,
+            SubmissionTs: this.Factory.Clock.UtcNow,
+            Latitude: 51.4m,
+            Longitude: -3.15m,
+            Email: "changed@example.test",
+            GridRef: null,
+            PlaceName: "Elsewhere",
+            Age: null,
+            Notes: string.Empty,
+            IsAlive: false);
+        var update = await admin.PutAsJsonAsync($"/admin/spotlogs/{firstBody!.SpotId}", edit);
+        update.StatusCode.ShouldBe(HttpStatusCode.OK, await update.Content.ReadAsStringAsync());
+
+        var second = await client.SendAsync(Request(key));
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Created, await second.Content.ReadAsStringAsync());
+        var secondBody = await second.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        secondBody!.SpotId.ShouldBe(firstBody.SpotId);
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+
+        var spotlog = await this.GetSpotlogAsync();
+        spotlog.Ts.ShouldBe(editedTs);
+        spotlog.Latitude.ShouldBe(51.4m);
+        spotlog.Longitude.ShouldBe(-3.15m);
+        spotlog.Email.ShouldBe("changed@example.test");
+        spotlog.Notes.ShouldBe(string.Empty);
+        spotlog.IsAlive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Retry_after_an_admin_removes_a_photo_is_a_replay()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid().ToString();
+
+        var first = await client.SendAsync(Request(key, withPhoto: true));
+        first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync());
+        var firstBody = await first.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+
+        await this.SeedAsync(async db => db.Photos.Remove(await db.Photos.SingleAsync()));
+
+        var second = await client.SendAsync(Request(key, withPhoto: true));
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Created, await second.Content.ReadAsStringAsync());
+        var secondBody = await second.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        secondBody!.SpotId.ShouldBe(firstBody!.SpotId);
+        secondBody.PhotoNames.ShouldBeEmpty();
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+        (await this.CountPhotoRowsAsync()).ShouldBe(0);
+        this.Factory.PhotoStorage.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Retry_after_an_admin_changes_the_birds_colour_ring_is_a_replay()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid().ToString();
+
+        var first = await client.SendAsync(Request(key));
+        first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync());
+        var firstBody = await first.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+
+        await this.SeedAsync(async db =>
+        {
+            var bird = await db.Birds.SingleAsync(b => b.MetalRing == "GJIDEMP64");
+            bird.ColourRingCode = "F:J99";
+            bird.ColourRingColour = "Blue";
+        });
+
+        var second = await client.SendAsync(Request(key));
+
+        second.StatusCode.ShouldBe(HttpStatusCode.Created, await second.Content.ReadAsStringAsync());
+        var secondBody = await second.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        secondBody!.SpotId.ShouldBe(firstBody!.SpotId);
+        secondBody.PublicId.ShouldBe(firstBody.PublicId);
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Retry_with_a_different_case_or_prefix_of_the_same_ring_is_a_replay()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid().ToString();
+
+        var first = await client.SendAsync(Request(key, colourRingCode: "F:J64"));
+        var second = await client.SendAsync(Request(key, colourRingCode: "j64"));
+
+        first.StatusCode.ShouldBe(HttpStatusCode.Created, await first.Content.ReadAsStringAsync());
+        second.StatusCode.ShouldBe(HttpStatusCode.Created, await second.Content.ReadAsStringAsync());
+
+        var firstBody = await first.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        var secondBody = await second.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        secondBody!.SpotId.ShouldBe(firstBody!.SpotId);
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Legacy_keyed_row_without_a_fingerprint_replays()
+    {
+        await this.SeedBirdAsync();
+        var key = Guid.NewGuid();
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            var spot = SeedData.Sighting("GJIDEMP64");
+            spot.SubmissionId = key;
+            spot.SubmissionFingerprint = null;
+            spot.Notes = "legacy";
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.SendAsync(Request(key.ToString(), notes: "different", withPhoto: true));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadFromJsonAsync<SubmitSightingResponse>();
+        body!.SpotId.ShouldBe(spotId);
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
+    public void Fingerprint_distinguishes_null_from_text_and_cannot_be_forged_with_delimiters()
+    {
+        var command = new SubmitSightingCommand(
+            Ring, "Orange", SightingStatus.Alive, GullSpecies.HerringGull, new DateOnly(2026, 1, 10),
+            51.38m, -3.12m, "Sam", "observer@example.test", null, false, [], Guid.NewGuid());
+        var fingerprint = SubmissionFingerprint.Compute(command);
+
+        SubmissionFingerprint.Compute(command with { Notes = "null" }).ShouldNotBe(fingerprint);
+        SubmissionFingerprint.Compute(command with { Notes = "a\",\"b" })
+            .ShouldNotBe(SubmissionFingerprint.Compute(command with { Notes = "a" }));
+        SubmissionFingerprint.Compute(command with { Email = "OBSERVER@Example.Test" }).ShouldBe(fingerprint);
+        SubmissionFingerprint.Compute(command with { Latitude = 51.380000m }).ShouldBe(fingerprint);
+
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            SubmissionFingerprint.Compute(command).ShouldBe(fingerprint);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
     private static HttpRequestMessage Request(
         string? idempotencyKey,
         string colourRingCode = Ring,
@@ -321,6 +504,13 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
             db.Birds.Add(SeedData.Bird("GJIDEMP64", Ring, "Orange"));
             return Task.CompletedTask;
         });
+
+    private async Task<Spotlog> GetSpotlogAsync()
+    {
+        using var scope = this.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        return await db.Spotlogs.AsNoTracking().SingleAsync();
+    }
 
     private async Task<int> CountSpotlogsAsync()
     {
