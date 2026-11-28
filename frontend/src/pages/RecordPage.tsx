@@ -103,7 +103,9 @@ export function RecordPage({
   const mapRef = useRef<HTMLDivElement>(null);
   const hasPinRef = useRef(false);
   // Kept across failed attempts, even if the details are edited: an earlier attempt may have been
-  // saved without the response ever arriving.
+  // saved without the response ever arriving. The API does not compare species, observer name, the
+  // notification opt-in or the photos themselves (only their count), so if only those change, the
+  // retry succeeds and the originally saved values are kept.
   const submissionIdRef = useRef<string | undefined>(undefined);
 
   const alertMissingPin = () => {
