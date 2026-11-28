@@ -33,8 +33,14 @@ public static class SightingEndpoints
                         [new ValidationFailure("Form", "The request must be multipart/form-data.")]);
                 }
 
+                var submissionId = ReadIdempotencyKey(request, out var keyFailure);
+                if (keyFailure is not null)
+                {
+                    throw new ValidationException([keyFailure]);
+                }
+
                 var form = await request.ReadFormAsync(ct);
-                var (command, failures) = await BuildCommandAsync(form, uploadOptions.MaxFileCount, uploadOptions.MaxFileSizeBytes, ct);
+                var (command, failures) = await BuildCommandAsync(form, uploadOptions.MaxFileCount, uploadOptions.MaxFileSizeBytes, submissionId, ct);
 
                 if (failures.Count > 0)
                 {
@@ -77,8 +83,28 @@ public static class SightingEndpoints
         return app;
     }
 
+    // Optional. A client that retries a request it never saw the response to sends the same key
+    // again so the API returns the sighting it already recorded instead of creating a second one.
+    private static Guid? ReadIdempotencyKey(HttpRequest request, out ValidationFailure? failure)
+    {
+        failure = null;
+
+        if (!request.Headers.TryGetValue("Idempotency-Key", out var values) || string.IsNullOrWhiteSpace(values.ToString()))
+        {
+            return null;
+        }
+
+        if (Guid.TryParse(values.ToString(), out var key) && key != Guid.Empty)
+        {
+            return key;
+        }
+
+        failure = new ValidationFailure("Idempotency-Key", "The Idempotency-Key header must be a valid GUID.");
+        return null;
+    }
+
     private static async Task<(SubmitSightingCommand? Command, List<ValidationFailure> Failures)> BuildCommandAsync(
-        IFormCollection form, int maxFileCount, long maxFileSizeBytes, CancellationToken cancellationToken)
+        IFormCollection form, int maxFileCount, long maxFileSizeBytes, Guid? submissionId, CancellationToken cancellationToken)
     {
         var failures = new List<ValidationFailure>();
 
@@ -147,7 +173,8 @@ public static class SightingEndpoints
                 email,
                 notes,
                 notifyOnFutureSightings,
-                photos),
+                photos,
+                submissionId),
             failures);
     }
 

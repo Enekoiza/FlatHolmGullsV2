@@ -24,6 +24,9 @@ public sealed class SpotlogConfiguration : IEntityTypeConfiguration<Spotlog>
         builder.Property(s => s.Notes).HasColumnName("Notes").HasColumnType("text");
         builder.Property(s => s.IsAlive).HasColumnName("IsAlive").HasColumnType("tinyint(1)").HasDefaultValue(true);
 
+        builder.Property(s => s.SubmissionId).HasColumnName("SubmissionId").HasColumnType("char(36)");
+
+        builder.HasIndex(s => s.SubmissionId).IsUnique().HasDatabaseName("UX_Spotlog_SubmissionId");
         builder.HasIndex(s => new { s.MetalRing, s.Ts }).HasDatabaseName("IX_Spotlog_MetalRing_Ts");
         builder.HasIndex(s => s.Ts).HasDatabaseName("IX_Spotlog_Ts");
         builder.HasIndex(s => s.SubmissionTs).HasDatabaseName("IX_Spotlog_SubmissionTs");

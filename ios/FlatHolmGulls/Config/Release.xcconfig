@@ -1,0 +1,5 @@
+// Release build settings (TestFlight and the App Store).
+// See Debug.xcconfig for why URLs are written as "https:/$()/host".
+
+API_BASE_URL = https:/$()/api.flatholmgulls.com
+WEB_BASE_URL = https:/$()/flatholmgulls.com

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Read by AppConfig. The values come from Config/Debug.xcconfig and Config/Release.xcconfig. -->
+	<key>API_BASE_URL</key>
+	<string>$(API_BASE_URL)</string>
+	<key>WEB_BASE_URL</key>
+	<string>$(WEB_BASE_URL)</string>
+
+	<!-- Permission prompts. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Flat Holm Gulls uses the camera so you can photograph the ringed gull you are recording.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Flat Holm Gulls uses your location to fill in where you saw the gull. You can also drop a pin on the map instead.</string>
+
+	<!-- Lets a Debug build reach a plain-http API on your own network. Release uses https only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+
+	<!-- Fonts used by the website. Add the matching .ttf files to the target (see ios/README.md). -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>PublicSans-Regular.ttf</string>
+		<string>PublicSans-SemiBold.ttf</string>
+		<string>PublicSans-Bold.ttf</string>
+		<string>Spectral-SemiBold.ttf</string>
+		<string>IBMPlexMono-Regular.ttf</string>
+		<string>IBMPlexMono-SemiBold.ttf</string>
+	</array>
+</dict>
+</plist>

@@ -28,4 +28,10 @@ public sealed class Spotlog
     public string? Notes { get; set; }
 
     public bool IsAlive { get; set; }
+
+    /// <summary>
+    /// Client-generated identifier that makes a retried submission idempotent. Null for legacy
+    /// rows and for submissions made without one.
+    /// </summary>
+    public Guid? SubmissionId { get; set; }
 }
