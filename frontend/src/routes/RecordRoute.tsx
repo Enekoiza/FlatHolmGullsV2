@@ -34,6 +34,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     notifyOnFutureSightings,
     photos,
     sighting,
+    submissionId,
   }: SubmitPayload) => {
     const result = await api.submitSighting({
       ring,
@@ -48,6 +49,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
       notes,
       notifyOnFutureSightings,
       photos,
+      submissionId,
     });
 
     // Routed by PublicId — unique to this exact bird — rather than colour ring code, which a

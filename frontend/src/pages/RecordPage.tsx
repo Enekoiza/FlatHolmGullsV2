@@ -10,6 +10,7 @@ import { Switch } from '../components/Switch';
 import { PageHeader } from '../components/PageHeader';
 import { clearObserverDetails, loadObserverDetails, saveObserverDetails } from '../services/observer-details';
 import type { ObserverDetails } from '../services/observer-details';
+import { ApiError } from '../services/api';
 
 const LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
 const INPUT =
@@ -44,7 +45,12 @@ export interface SubmitPayload {
   notifyOnFutureSightings: boolean;
   photos: File[];
   sighting: Sighting;
+  submissionId?: string;
 }
+
+// randomUUID only exists in secure contexts and newer browsers. Without it the sighting is sent
+// with no id, which is better than not being able to send it at all.
+const createSubmissionId = (): string | undefined => globalThis.crypto?.randomUUID?.();
 
 const blankForm = (colour: string, carried?: Partial<RepeatSighting & ObserverDetails>): SightingForm => ({
   ring: '',
@@ -89,12 +95,16 @@ export function RecordPage({
   const [flyTo, setFlyTo] = useState<{ lat: number; lon: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [canSaveAsNew, setCanSaveAsNew] = useState(false);
   const [blinkMap, setBlinkMap] = useState(false);
   const [ringHintOpen, setRingHintOpen] = useState(false);
   const [coordInput, setCoordInput] = useState('');
   const [coordInputError, setCoordInputError] = useState('');
   const mapRef = useRef<HTMLDivElement>(null);
   const hasPinRef = useRef(false);
+  // Kept across failed attempts, even if the details are edited: an earlier attempt may have been
+  // saved without the response ever arriving.
+  const submissionIdRef = useRef<string | undefined>(undefined);
 
   const alertMissingPin = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -271,8 +281,7 @@ export function RecordPage({
 
   const ringFormatInvalid = form.ring.trim() !== '' && !RING_CODE_RE.test(form.ring.trim());
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async () => {
     const next: Errors = {};
     if (!form.colour.trim()) next.colour = 'Please enter the ring colour.';
     if (!form.ring.trim()) next.ring = 'Please enter the ring code.';
@@ -300,6 +309,8 @@ export function RecordPage({
 
     setSubmitting(true);
     setSubmitError('');
+    setCanSaveAsNew(false);
+    submissionIdRef.current ??= createSubmissionId();
     try {
       await onSubmit({
         ring: form.ring.trim(),
@@ -313,7 +324,9 @@ export function RecordPage({
         notifyOnFutureSightings: form.email.trim() !== '' && form.notifyOnFutureSightings,
         photos: photos.map((p) => p.file),
         sighting,
+        submissionId: submissionIdRef.current,
       });
+      submissionIdRef.current = undefined;
       if (rememberDetails) {
         saveObserverDetails({ observer: form.observer.trim(), email: form.email.trim() });
       }
@@ -325,9 +338,23 @@ export function RecordPage({
       setCoordInputError('');
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Could not save the sighting. Please try again.');
+      const code = err instanceof ApiError ? err.code : undefined;
+      // The removed sighting's id can never be used again.
+      if (code === 'submission_deleted') submissionIdRef.current = undefined;
+      setCanSaveAsNew(code === 'idempotency_key_reused');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void save();
+  };
+
+  const saveAsNew = () => {
+    submissionIdRef.current = undefined;
+    void save();
   };
 
   return (
@@ -544,6 +571,19 @@ export function RecordPage({
             {submitError && (
               <div className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
                 {submitError}
+                {canSaveAsNew && (
+                  <div className="mt-2 flex flex-col items-start gap-2">
+                    <span>Your earlier attempt was saved. Saving again will create a second record.</span>
+                    <button
+                      type="button"
+                      onClick={saveAsNew}
+                      disabled={submitting || processingPhotos}
+                      className="cursor-pointer rounded-[8px] border border-[#9c3a24] bg-white px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Save as a new sighting
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

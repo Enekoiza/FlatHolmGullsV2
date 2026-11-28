@@ -14,12 +14,15 @@ const SPECIES_ENUM: Record<Species, string> = {
 export class ApiError extends Error {
   status: number;
   fieldErrors: Record<string, string[]>;
+  // The problem-details `code` the API sends, for callers that react to a specific failure.
+  code: string | undefined;
 
-  constructor(message: string, status: number, fieldErrors: Record<string, string[]> = {}) {
+  constructor(message: string, status: number, fieldErrors: Record<string, string[]> = {}, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
 }
 
@@ -114,6 +117,7 @@ async function toApiError(res: Response): Promise<ApiError> {
     detail?: string;
     title?: string;
     errors?: Record<string, string[]>;
+    code?: string;
   } | null = null;
   try {
     body = await res.json();
@@ -124,7 +128,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   const firstFieldError = Object.values(fieldErrors).flat()[0];
   const message =
     firstFieldError ?? body?.detail ?? body?.title ?? `Request failed (${res.status}).`;
-  return new ApiError(message, res.status, fieldErrors);
+  return new ApiError(message, res.status, fieldErrors, body?.code);
 }
 
 export interface LoginResult {
@@ -158,6 +162,8 @@ export interface SubmitSightingInput {
   notes: string;
   notifyOnFutureSightings: boolean;
   photos: File[];
+  // Sent as Idempotency-Key, so retrying the same submission cannot record it twice.
+  submissionId?: string;
 }
 
 export interface SubmitSightingResult {
@@ -915,6 +921,7 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
 
   const res = await fetch(`${API_BASE}/sightings`, {
     method: 'POST',
+    headers: input.submissionId ? { 'Idempotency-Key': input.submissionId } : undefined,
     body: form,
   });
   if (!res.ok) throw await toApiError(res);
