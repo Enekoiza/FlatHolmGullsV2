@@ -40,6 +40,10 @@ final class SightingFormModel {
 
     private(set) var editingID: UUID?
 
+    /// The date shown when editing began, and the day saved with it. An untouched date keeps its day.
+    private var originalDate: Date?
+    private var originalDay: String?
+
     var hasEmail: Bool {
         !email.trimmingCharacters(in: .whitespaces).isEmpty
     }
@@ -56,7 +60,11 @@ final class SightingFormModel {
             editingID = sighting.id
             ringCode = sighting.colourRingCode
             species = sighting.species
-            date = sighting.sightingDate
+            let savedDay = sighting.sightingDay ?? SubmissionFormatting.date(sighting.sightingDate)
+            // The picker does not allow future dates, which midday today can be.
+            date = SubmissionFormatting.date(fromDay: savedDay).map { min($0, Date()) } ?? sighting.sightingDate
+            originalDate = date
+            originalDay = savedDay
             colour = sighting.ringColour
             observerName = sighting.observerName ?? ""
             email = sighting.email ?? ""
@@ -210,6 +218,7 @@ final class SightingFormModel {
         sighting.status = status
         sighting.species = species
         sighting.sightingDate = date
+        sighting.sightingDay = (date == originalDate ? originalDay : nil) ?? SubmissionFormatting.date(date)
         sighting.latitude = coordinate.latitude
         sighting.longitude = coordinate.longitude
         sighting.observerName = trimmedName.isEmpty ? nil : trimmedName

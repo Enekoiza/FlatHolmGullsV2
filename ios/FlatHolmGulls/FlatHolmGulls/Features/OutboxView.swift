@@ -63,7 +63,7 @@ struct OutboxView: View {
                 StatusChip(state: sighting.state, isOnline: network.isOnline)
             }
 
-            Text("\(reference.label(forSpecies: sighting.species)) · \(sighting.sightingDate.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(Locale(identifier: "en_GB"))))")
+            Text("\(reference.label(forSpecies: sighting.species)) · \(sighting.displayDay)")
                 .font(Theme.Typography.sans(13, relativeTo: .footnote))
                 .foregroundStyle(Theme.Colour.slate)
 

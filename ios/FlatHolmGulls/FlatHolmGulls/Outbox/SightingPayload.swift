@@ -9,7 +9,8 @@ struct SightingPayload: Sendable {
     let ringColour: String
     let status: String
     let species: String
-    let date: Date
+    /// The calendar day the bird was seen, as `yyyy-MM-dd`.
+    let day: String
     let latitude: Double
     let longitude: Double
     let observerName: String?
@@ -30,7 +31,7 @@ enum SubmissionRequestFactory {
             .text("RingColour", payload.ringColour),
             .text("Status", payload.status),
             .text("Species", payload.species),
-            .text("Date", SubmissionFormatting.date(payload.date)),
+            .text("Date", payload.day),
             .text("Latitude", SubmissionFormatting.coordinate(payload.latitude)),
             .text("Longitude", SubmissionFormatting.coordinate(payload.longitude)),
             .text("NotifyOnFutureSightings", payload.notifyOnFutureSightings ? "true" : "false"),
@@ -72,6 +73,21 @@ enum SubmissionFormatting {
         formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
+    }
+
+    /// Midday on a `yyyy-MM-dd` day in the given time zone, for showing it in a date picker.
+    static func date(fromDay day: String, timeZone: TimeZone = .current) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "yyyy-MM-dd HH"
+        return formatter.date(from: "\(day) 12")
+    }
+
+    /// Turns `yyyy-MM-dd` into `dd/MM/yyyy`.
+    static func displayDay(_ day: String) -> String {
+        day.split(separator: "-").reversed().joined(separator: "/")
     }
 
     /// Six decimal places with a `.` separator whatever the phone's region is (the API stores

@@ -27,6 +27,9 @@ final class PendingSighting {
     /// An API species value such as `HerringGull`.
     var species: String
     var sightingDate: Date
+    /// The calendar day (`yyyy-MM-dd`) fixed when the sighting was saved, so every upload sends the
+    /// same one even if the phone changes time zone. Nil only on sightings queued by older versions.
+    var sightingDay: String?
     var latitude: Double
     var longitude: Double
     var observerName: String?
@@ -79,6 +82,7 @@ final class PendingSighting {
         self.status = status
         self.species = species
         self.sightingDate = sightingDate
+        self.sightingDay = SubmissionFormatting.date(sightingDate)
         self.latitude = latitude
         self.longitude = longitude
         self.observerName = observerName
@@ -100,7 +104,7 @@ final class PendingSighting {
             ringColour: ringColour,
             status: status,
             species: species,
-            date: sightingDate,
+            day: sightingDay ?? SubmissionFormatting.date(sightingDate),
             latitude: latitude,
             longitude: longitude,
             observerName: observerName,
@@ -108,6 +112,18 @@ final class PendingSighting {
             notes: notes,
             notifyOnFutureSightings: notifyOnFutureSightings,
             photoFiles: photoFileNames.map { OutboxFiles.url(of: $0, for: id) })
+    }
+
+    /// The sighting's day as shown to the person, `dd/MM/yyyy`.
+    var displayDay: String {
+        SubmissionFormatting.displayDay(sightingDay ?? SubmissionFormatting.date(sightingDate))
+    }
+
+    /// Fixes the day of a sighting queued before the day was stored.
+    func freezeSightingDay() {
+        if sightingDay == nil {
+            sightingDay = SubmissionFormatting.date(sightingDate)
+        }
     }
 
     /// Records the server's confirmation. The photos are dropped; the caller removes the files.

@@ -50,6 +50,11 @@ final class UploadService {
     /// Call once at launch: recovers sightings that were mid-upload when the app last stopped,
     /// then starts working through the queue.
     func start() async {
+        // Fixed as early as possible, before the phone has a chance to change time zone again.
+        for state in [PendingSighting.State.pending, .uploading, .needsAttention] {
+            fetch(state: state).forEach { $0.freezeSightingDay() }
+        }
+
         let live = await uploader.activeUploadIDs()
         inFlightID = live.first
 
@@ -106,7 +111,7 @@ final class UploadService {
     }
 
     /// The "Try again" button. An upload already in progress is cancelled and started afresh;
-    /// the unchanged id stops the server recording it twice.
+    /// the unchanged submission key stops the server recording it twice.
     func retry(_ item: PendingSighting) {
         guard item.state != .submitted else { return }
         let id = item.id
@@ -149,6 +154,7 @@ final class UploadService {
     // MARK: Internals
 
     private func begin(_ item: PendingSighting) {
+        item.freezeSightingDay()
         do {
             let request = try SubmissionRequestFactory.build(
                 item.payload(), baseURL: baseURL, bodyFile: OutboxFiles.bodyFile(for: item.id))

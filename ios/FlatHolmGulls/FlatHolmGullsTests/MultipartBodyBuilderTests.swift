@@ -40,7 +40,7 @@ struct MultipartBodyBuilderTests {
         let key = UUID()
         let payload = SightingPayload(
             id: UUID(), submissionKey: key, colourRingCode: "F:J64", ringColour: "Orange", status: "Alive", species: "HerringGull",
-            date: Date(timeIntervalSince1970: 1_768_000_000), latitude: 51.38, longitude: -3.12,
+            day: "2026-01-10", latitude: 51.38, longitude: -3.12,
             observerName: "Sam", email: nil, notes: nil, notifyOnFutureSightings: false, photoFiles: [])
 
         let bodyFile = directory.appending(path: "body.tmp")
@@ -57,6 +57,7 @@ struct MultipartBodyBuilderTests {
             #expect(text.contains("name=\"\(field)\""), "missing \(field)")
         }
         #expect(!text.contains("name=\"Email\""))
+        #expect(text.contains("name=\"Date\"\r\n\r\n2026-01-10\r\n"))
         #expect(text.contains("51.380000"))
         #expect(text.contains("-3.120000"))
     }

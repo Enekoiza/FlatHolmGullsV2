@@ -79,6 +79,60 @@ struct OutboxTests {
         #expect(payload.photoFiles == [OutboxFiles.url(of: "photo-1.jpg", for: sighting.id)])
     }
 
+    @Test func payloadKeepsTheSavedDay() {
+        let sighting = makeSighting()
+        // An instant that no time zone would format as the saved day.
+        sighting.sightingDate = Date(timeIntervalSince1970: 1_700_000_000)
+        sighting.sightingDay = "2026-01-10"
+
+        #expect(sighting.payload().day == "2026-01-10")
+        #expect(sighting.displayDay == "10/01/2026")
+    }
+
+    @Test func startFreezesTheDayOfQueuedSightings() async throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.sightingDay = nil
+        // Not pending, so starting the service does not upload it.
+        sighting.state = .needsAttention
+        context.insert(sighting)
+        let service = makeService(context)
+
+        await service.start()
+
+        #expect(sighting.sightingDay == SubmissionFormatting.date(sighting.sightingDate))
+    }
+
+    @Test func editingWithoutChangingTheDateKeepsTheDay() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.sightingDate = Date(timeIntervalSince1970: 1_700_000_000)
+        sighting.sightingDay = "2026-01-10"
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        #expect(SubmissionFormatting.date(model.date) == "2026-01-10")
+        try model.save(in: context, replacing: sighting)
+
+        #expect(sighting.sightingDay == "2026-01-10")
+    }
+
+    @Test func changingTheDateUpdatesTheDay() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.sightingDay = "2026-01-10"
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        model.date = Date(timeIntervalSince1970: 1_700_000_000)
+        try model.save(in: context, replacing: sighting)
+
+        #expect(sighting.sightingDay == SubmissionFormatting.date(model.date))
+        #expect(sighting.sightingDay != "2026-01-10")
+    }
+
     private func makeService(_ context: ModelContext) -> UploadService {
         UploadService(context: context, network: NetworkMonitor(), baseURL: URL(string: "http://127.0.0.1:1")!)
     }
