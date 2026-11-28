@@ -8,7 +8,7 @@ public sealed class DeletedSubmissionConfiguration : IEntityTypeConfiguration<De
 {
     public void Configure(EntityTypeBuilder<DeletedSubmission> builder)
     {
-        builder.ToTable("deleted_submission");
+        builder.ToTable("deletedsubmission");
         builder.HasKey(d => d.SubmissionId);
 
         builder.Property(d => d.SubmissionId).HasColumnName("SubmissionId").HasColumnType("char(36)").ValueGeneratedNever();

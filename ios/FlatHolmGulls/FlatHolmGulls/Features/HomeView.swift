@@ -72,7 +72,7 @@ struct HomeView: View {
                 case .outbox:
                     OutboxView(onEdit: { path.append(.edit($0)) })
                 case .edit(let id):
-                    if let sighting = queue.first(where: { $0.id == id }) {
+                    if let sighting = queue.first(where: { $0.id == id && !$0.isRemovedByAdministrator }) {
                         SightingFormView(editing: sighting, defaultSpecies: defaultSpecies)
                     }
                 }

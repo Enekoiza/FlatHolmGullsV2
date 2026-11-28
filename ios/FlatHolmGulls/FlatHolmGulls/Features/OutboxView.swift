@@ -82,8 +82,12 @@ struct OutboxView: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    if sighting.state == .needsAttention {
+                    if sighting.canBeEdited {
                         Button("Edit") { onEdit(sighting.id) }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    if sighting.isRemovedByAdministrator {
+                        Button("Delete", role: .destructive) { uploads.discard(sighting) }
                             .buttonStyle(SecondaryButtonStyle())
                     }
                     if sighting.state != .needsAttention {

@@ -113,7 +113,7 @@ final class UploadService {
     /// The "Try again" button. An upload already in progress is cancelled and started afresh;
     /// the unchanged submission key stops the server recording it twice.
     func retry(_ item: PendingSighting) {
-        guard item.state != .submitted else { return }
+        guard item.state != .submitted, !item.isRemovedByAdministrator else { return }
         let id = item.id
 
         guard inFlightID == id else {
@@ -126,7 +126,7 @@ final class UploadService {
         Task {
             await uploader.cancel(id: id)
             // The reply may have arrived while cancelling.
-            guard let item = fetchItem(id: id), item.state != .submitted else { return }
+            guard let item = fetchItem(id: id), item.state != .submitted, !item.isRemovedByAdministrator else { return }
             if inFlightID == id { inFlightID = nil }
             item.resetForRetry()
             save()
@@ -180,7 +180,7 @@ final class UploadService {
         }
         defer { flush() }
 
-        guard let item = fetchItem(id: result.id), item.state != .submitted else { return }
+        guard let item = fetchItem(id: result.id), item.state != .submitted, !item.isRemovedByAdministrator else { return }
 
         let decision = UploadResultClassifier.classify(
             statusCode: result.statusCode,
@@ -224,6 +224,12 @@ final class UploadService {
             item.state = .needsAttention
             item.lastError = message
             item.submissionKey = UUID()
+
+        case .removedByAdministrator(let message):
+            // Final: the key is kept, and nothing puts it back in the queue.
+            item.state = .needsAttention
+            item.lastError = message
+            item.removedByAdministrator = true
         }
 
         save()

@@ -11,7 +11,8 @@ final class PendingSighting {
         case pending
         /// Handed to the background upload session.
         case uploading
-        /// The server rejected it (for example, an unknown ring). The person must edit or delete it.
+        /// The server rejected it (for example, an unknown ring). The person must edit or delete it
+        /// (or only delete it, if an administrator removed it).
         case needsAttention
         /// The server confirmed it. Kept only as history; never sent again.
         case submitted
@@ -54,9 +55,21 @@ final class PendingSighting {
     /// server reports the key was already used for different details.
     var submissionKey: UUID?
 
+    /// Set when the server reports an administrator removed this sighting. Removal is final: it can
+    /// no longer be edited or sent again, only deleted. Nil on sightings saved by older versions.
+    var removedByAdministrator: Bool?
+
     var state: State {
         get { State(rawValue: stateRaw) ?? .pending }
         set { stateRaw = newValue.rawValue }
+    }
+
+    var isRemovedByAdministrator: Bool {
+        removedByAdministrator == true
+    }
+
+    var canBeEdited: Bool {
+        state == .needsAttention && !isRemovedByAdministrator
     }
 
     init(
@@ -137,8 +150,10 @@ final class PendingSighting {
         lastError = nil
     }
 
-    /// Puts a rejected or stuck sighting back in the queue.
+    /// Puts a rejected or stuck sighting back in the queue. A sighting an administrator removed
+    /// stays where it is.
     func resetForRetry() {
+        guard !isRemovedByAdministrator else { return }
         state = .pending
         attempts = 0
         nextAttemptAt = nil

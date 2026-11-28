@@ -79,7 +79,7 @@ struct UploadResultClassifierTests {
     @Test func deletedSubmissionShowsTheServerMessage() {
         let body = #"{"detail":"This sighting was removed by an administrator.","code":"submission_deleted"}"#
         #expect(classify(status: 422, body: body)
-            == .needsAttention(message: "This sighting was removed by an administrator."))
+            == .removedByAdministrator(message: "This sighting was removed by an administrator."))
     }
 
     @Test func validationErrorsAreListedByField() {

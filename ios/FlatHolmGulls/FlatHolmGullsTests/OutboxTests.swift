@@ -195,6 +195,88 @@ struct OutboxTests {
         #expect(sighting.payload().submissionKey == sighting.submissionKey)
     }
 
+    private let removedBody = #"{"detail":"This sighting was removed by an administrator.","code":"submission_deleted"}"#
+
+    /// A sighting the server has just reported as removed by an administrator.
+    private func makeRemovedSighting(in context: ModelContext, service: UploadService) -> PendingSighting {
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        service.handle(result(sighting.id, status: 422, body: removedBody))
+        return sighting
+    }
+
+    @Test func aDeletedSubmissionRejectionIsFinalAndKeepsTheKey() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.isRemovedByAdministrator)
+        #expect(sighting.submissionKey == nil)
+        #expect(sighting.payload().submissionKey == sighting.id)
+        #expect(sighting.lastError == "This sighting was removed by an administrator.")
+        #expect(!sighting.canBeEdited)
+    }
+
+    @Test func retryDoesNotRequeueARemovedSighting() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        service.retry(sighting)
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.lastError == "This sighting was removed by an administrator.")
+    }
+
+    @Test func aLateReplyDoesNotRequeueARemovedSighting() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        service.handle(result(sighting.id, status: 500))
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.nextAttemptAt == nil)
+    }
+
+    @Test func savingAnEditDoesNotRequeueARemovedSighting() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        sighting.resetForRetry()
+
+        #expect(sighting.state == .needsAttention)
+        #expect(sighting.lastError == "This sighting was removed by an administrator.")
+    }
+
+    @Test func ordinaryRejectionsCanStillBeEdited() throws {
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.state = .uploading
+        context.insert(sighting)
+        let service = makeService(context)
+
+        service.handle(result(sighting.id, status: 422, body: #"{"detail":"The specie is not correct"}"#))
+
+        #expect(sighting.state == .needsAttention)
+        #expect(!sighting.isRemovedByAdministrator)
+        #expect(sighting.canBeEdited)
+    }
+
+    @Test func aRemovedSightingCanBeDeleted() throws {
+        let context = try makeContext()
+        let service = makeService(context)
+        let sighting = makeRemovedSighting(in: context, service: service)
+
+        service.discard(sighting)
+
+        #expect(try context.fetch(FetchDescriptor<PendingSighting>()).isEmpty)
+    }
+
     @Test func anUnreachableServerKeepsTheSightingAndWaitsBeforeRetrying() throws {
         let context = try makeContext()
         let sighting = makeSighting()
