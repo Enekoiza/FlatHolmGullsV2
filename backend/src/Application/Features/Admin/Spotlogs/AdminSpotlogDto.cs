@@ -1,5 +1,7 @@
 namespace Application.Features.Admin.Spotlogs;
 
+using Application.Features.Birds.Lookup;
+
 public sealed record AdminSpotlogDto(
     int SpotId,
     DateTime Ts,
@@ -13,4 +15,5 @@ public sealed record AdminSpotlogDto(
     string? Age,
     string? Notes,
     bool IsAlive,
-    int PhotoCount);
+    int PhotoCount,
+    IReadOnlyList<PhotoDto> Photos);
