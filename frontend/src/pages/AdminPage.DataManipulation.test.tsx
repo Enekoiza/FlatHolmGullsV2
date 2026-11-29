@@ -80,6 +80,33 @@ async function openBird(rows: AdminSpotlog[], selected: AdminBird = bird()) {
 
 const card = (date: string) => screen.getByRole('button', { name: `Edit sighting of ${date}` });
 
+/** A bird's entry in the results list; its metal ring also appears in the open panel. */
+const resultButton = (metalRing: string) => screen.getByRole('button', { name: new RegExp(metalRing) });
+
+/** Renders the tab, searches for two birds and selects the first. */
+async function openFirstOfTwoBirds(first: AdminBird = bird()) {
+  const user = userEvent.setup();
+  const second = bird({ metalRing: 'GBT00002', colourRingCode: 'K99' });
+  vi.mocked(api.searchAdminBirds).mockResolvedValue([first, second]);
+  vi.mocked(api.listAdminSpotlogs).mockResolvedValue([spotlog()]);
+
+  render(<AdminPage tab="data-manipulation" ringColours={[]} onToggleColour={noop} onOpenSighting={noop} />);
+
+  await user.type(screen.getByPlaceholderText('e.g. GBT12345 or F:J64'), 'GBT');
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  await screen.findByText('2 birds match — pick one');
+  await user.click(resultButton(first.metalRing));
+  await screen.findByRole('button', { name: /^Edit sighting/ });
+  return user;
+}
+
+async function deleteSighting(user: ReturnType<typeof userEvent.setup>) {
+  vi.mocked(api.deleteAdminSpotlog).mockResolvedValue();
+  await user.click(card('01/01/2026'));
+  await user.click(screen.getByRole('button', { name: 'Delete sighting' }));
+  await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+}
+
 describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
   it('disables the results list while a save is in flight, so a stale response cannot apply to the wrong bird', async () => {
     const user = userEvent.setup();
@@ -618,5 +645,107 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
     expect(screen.queryByText(/status could not be refreshed/)).not.toBeInTheDocument();
+  });
+
+  it('re-reads the status when a bird is picked again after a failed refresh', async () => {
+    const user = await openFirstOfTwoBirds();
+    vi.mocked(api.getAdminBird).mockRejectedValueOnce(new Error('offline'));
+    await deleteSighting(user);
+    await screen.findByText(/status could not be refreshed/);
+
+    const rereadGate = deferred<AdminBird>();
+    vi.mocked(api.getAdminBird).mockReturnValueOnce(rereadGate.promise);
+    vi.mocked(api.updateAdminBird).mockResolvedValue(bird({ alive: false }));
+    await user.click(resultButton('GBT00002'));
+    await user.click(resultButton('GBT00001'));
+
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    rereadGate.resolve(bird({ alive: false }));
+    await screen.findByDisplayValue('Dead');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: false }));
+  });
+
+  it('keeps the bird save blocked when picking it again cannot re-read the status either', async () => {
+    const user = await openFirstOfTwoBirds();
+    vi.mocked(api.getAdminBird).mockRejectedValue(new Error('offline'));
+    await deleteSighting(user);
+    await screen.findByText(/status could not be refreshed/);
+
+    await user.click(resultButton('GBT00002'));
+    await user.click(resultButton('GBT00001'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('status could not be refreshed');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('re-reads the status when a refresh was discarded by picking another bird', async () => {
+    const user = await openFirstOfTwoBirds();
+    const refreshGate = deferred<AdminBird>();
+    vi.mocked(api.getAdminBird)
+      .mockReturnValueOnce(refreshGate.promise)
+      .mockResolvedValue(bird({ alive: false }));
+    await deleteSighting(user);
+    await waitFor(() => expect(api.getAdminBird).toHaveBeenCalledTimes(1));
+
+    await user.click(resultButton('GBT00002'));
+    refreshGate.resolve(bird({ alive: false }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+    await user.click(resultButton('GBT00001'));
+
+    await waitFor(() => expect(api.getAdminBird).toHaveBeenCalledTimes(2));
+    expect(api.getAdminBird).toHaveBeenLastCalledWith('GBT00001');
+    expect(await screen.findByDisplayValue('Dead')).toBeInTheDocument();
+  });
+
+  it('locks the bird selection while resetting to automatic', async () => {
+    const overridden = bird({ aliveManualOverride: true });
+    const user = await openFirstOfTwoBirds(overridden);
+    const resetGate = deferred<AdminBird>();
+    vi.mocked(api.clearBirdAliveOverride).mockReturnValue(resetGate.promise);
+
+    await user.click(screen.getByRole('button', { name: 'Reset to automatic' }));
+
+    expect(resultButton('GBT00002')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+
+    resetGate.resolve(bird());
+    await waitFor(() => expect(resultButton('GBT00002')).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
+  });
+
+  it('re-reads the status when Reset to automatic fails', async () => {
+    const user = await openBird([spotlog()], bird({ alive: true, aliveManualOverride: true }));
+    vi.mocked(api.clearBirdAliveOverride).mockRejectedValue(new Error('Reset refused.'));
+    vi.mocked(api.getAdminBird).mockResolvedValue(bird({ alive: false }));
+
+    await user.click(screen.getByRole('button', { name: 'Reset to automatic' }));
+
+    expect(await screen.findByText('Reset refused.')).toBeInTheDocument();
+    expect(api.getAdminBird).toHaveBeenCalledWith('GBT00001');
+    expect(await screen.findByDisplayValue('Dead')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+  });
+
+  it('blocks the bird save when Reset to automatic and the re-read both fail', async () => {
+    const user = await openBird([spotlog()], bird({ alive: true, aliveManualOverride: true }));
+    vi.mocked(api.clearBirdAliveOverride).mockRejectedValue(new Error('Reset refused.'));
+    vi.mocked(api.getAdminBird).mockRejectedValue(new Error('offline'));
+
+    await user.click(screen.getByRole('button', { name: 'Reset to automatic' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('status could not be refreshed');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  it('does not re-read the status when switching birds without sighting changes', async () => {
+    const user = await openFirstOfTwoBirds();
+
+    await user.click(resultButton('GBT00002'));
+    await user.click(resultButton('GBT00001'));
+
+    expect(api.getAdminBird).not.toHaveBeenCalled();
   });
 });

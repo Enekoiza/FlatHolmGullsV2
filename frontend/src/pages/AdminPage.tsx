@@ -1322,6 +1322,9 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [statusRefreshFailed, setStatusRefreshFailed] = useState(false);
   const statusRequestId = useRef(0);
+  // Metal rings whose status may be stale: a change that can move it has not been followed by a
+  // refresh that landed (it failed, or was discarded because the admin selected a bird meanwhile).
+  const staleStatusRings = useRef(new Set<string>());
   // True once the admin picks a status by hand, until it is saved, reset or discarded by selecting a
   // bird; while true, sighting-driven refreshes leave the form's status alone. A ref rather than
   // state, because refreshes run from stale closures.
@@ -1361,6 +1364,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         if (spotlogsRequestId.current !== requestId) return;
         setSpotlogsLoading(false);
       });
+
+    // A change for this bird has not been reflected yet, so `bird` may carry a stale status; saving
+    // it would record a manual override. Re-read it (saving is blocked while this runs).
+    if (staleStatusRings.current.has(bird.metalRing)) void refreshBirdStatus(bird.metalRing);
   };
 
   const clearAliveOverride = async () => {
@@ -1373,6 +1380,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     try {
       const updated = await api.clearBirdAliveOverride(selected.metalRing);
       if (!isCurrent()) return;
+      staleStatusRings.current.delete(updated.metalRing);
       statusChosenRef.current = false;
       setStatusRefreshFailed(false);
       setSelected(updated);
@@ -1381,6 +1389,9 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     } catch (err) {
       if (!isCurrent()) return;
       setClearOverrideError(err instanceof Error ? err.message : 'Could not reset this to automatic.');
+      // The reset may have reached the server and recalculated the status; re-read it so a later
+      // save cannot send the old value back as a new manual override.
+      void refreshBirdStatus(selected.metalRing);
     } finally {
       // Unconditional, unlike the data writes above: this only gates the local "Resetting…"
       // button state for whichever bird's panel is open right now, not the request that started
@@ -1403,9 +1414,9 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   // The server derives a bird's Alive from its sightings, so changing one can change it. Left
   // stale, the next "Save changes" would send the old value and be recorded as a manual override.
-  const refreshBirdStatus = async () => {
-    if (!selected) return;
-    const { metalRing } = selected;
+  const refreshBirdStatus = async (metalRing = selected?.metalRing) => {
+    if (!metalRing) return;
+    staleStatusRings.current.add(metalRing);
     const selectionId = spotlogsRequestId.current;
     const requestId = ++statusRequestId.current;
     const isCurrent = () => statusRequestId.current === requestId && spotlogsRequestId.current === selectionId;
@@ -1414,6 +1425,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     try {
       const fresh = await api.getAdminBird(metalRing);
       if (!isCurrent()) return;
+      staleStatusRings.current.delete(metalRing);
       setStatusRefreshFailed(false);
       const status = {
         alive: fresh.alive,
@@ -1461,6 +1473,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setForm(null);
     try {
       const birds = await api.searchAdminBirds(q);
+      staleStatusRings.current.clear();
       setResults(birds);
       if (birds.length === 1) {
         selectBird(birds[0]);
@@ -1498,7 +1511,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     // below), so in normal use this can't actually change mid-save; it's a second line of defence
     // against any path that could still change the selection (e.g. a search that resolves to a
     // single match while a previous save is still in flight). The sighting cards are also disabled
-    // while saving, so no sighting change or status refresh can start mid-save.
+    // while saving, so no sighting change or status refresh can start mid-save. The results list and
+    // Search are disabled while resetting to automatic too.
     const selectionId = spotlogsRequestId.current;
     const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
 
@@ -1531,6 +1545,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       });
 
       if (isCurrentSelection()) {
+        staleStatusRings.current.delete(updated.metalRing);
         statusChosenRef.current = false;
         setSelected(updated);
         setForm(toEditForm(updated));
@@ -1573,7 +1588,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         </div>
         <button
           type="submit"
-          disabled={searching || saving}
+          disabled={searching || saving || clearingOverride}
           className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {searching ? 'Searching…' : 'Search'}
@@ -1593,7 +1608,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                 <button
                   type="button"
                   onClick={() => selectBird(bird)}
-                  disabled={saving}
+                  disabled={saving || clearingOverride}
                   className={`flex w-full cursor-pointer items-center justify-between gap-3 px-[18px] py-3 text-left hover:bg-[#eae0c8] disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected?.metalRing === bird.metalRing ? 'bg-[#fff6f2]' : ''
                   }`}
@@ -1816,8 +1831,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-4 py-3 text-[13.5px] text-[#9c3a24]"
             >
               <span>
-                The sighting change was saved, but this bird’s status could not be refreshed. Saving the bird is
-                paused until it is.
+                This bird’s status could not be refreshed after the last change. Saving the bird is paused until it
+                is.
               </span>
               <button
                 type="button"
