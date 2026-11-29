@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
@@ -89,11 +89,13 @@ export function BirdRecordPage({
   // newSpotId/selectedSpotId, not the ring param the route effect keys on — without this, the
   // useState initialiser above only ran once and the map/history kept highlighting the
   // previous selection with no visible feedback.
-  useEffect(() => {
+  const [requestedSpotId, setRequestedSpotId] = useState(initialSpotId);
+  if (requestedSpotId !== initialSpotId) {
+    setRequestedSpotId(initialSpotId);
     if (initialSpotId != null) {
       setSelectedId(`spot-${initialSpotId}`);
     }
-  }, [initialSpotId]);
+  }
 
   const photosBySpotId = useMemo(() => {
     const map = new Map<number, PhotoDto[]>();

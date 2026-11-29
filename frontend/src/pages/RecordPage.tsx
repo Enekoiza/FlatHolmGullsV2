@@ -71,6 +71,21 @@ const blankForm = (colour: string, carried?: Partial<RepeatSighting & ObserverDe
 
 type Errors = Partial<Record<'ring' | 'colour' | 'date' | 'coords', string>>;
 
+// The object URL is created and revoked by the same effect and handed straight to the DOM —
+// creating it in useMemo would leak blob URLs, since React may discard a memo's result (e.g.
+// Strict Mode's double-invoke in development) without ever running the cleanup.
+function PhotoThumbnail({ file }: { file: File }) {
+  const imageRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (imageRef.current) imageRef.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return <img ref={imageRef} alt="" className="h-full w-full object-cover" />;
+}
+
 export function RecordPage({
   onSubmit,
   colours,
@@ -140,10 +155,9 @@ export function RecordPage({
   // from the server — if the form's selected colour isn't in that real list (e.g. an admin
   // disabled it), the <select> would render with no matching <option> and show blank while
   // still silently submitting the stale value. Reconcile onto a valid choice when that happens.
-  useEffect(() => {
-    if (colours.length === 0) return;
-    setForm((f) => (colours.includes(f.colour) ? f : { ...f, colour: colours.includes('Blue') ? 'Blue' : colours[0] }));
-  }, [colours]);
+  if (colours.length > 0 && !colours.includes(form.colour)) {
+    setForm((f) => ({ ...f, colour: defaultColour }));
+  }
 
   const set = (k: keyof SightingForm) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const v = e.target.value;
@@ -242,9 +256,6 @@ export function RecordPage({
         );
       }
       setPhotoError(messages.join(' '));
-      // Only when something was actually accepted: an empty spread still creates a fresh array
-      // identity, which would otherwise churn the thumbnail-strip effect below (revoking and
-      // recreating every existing object URL) for a state update that changed nothing.
       if (usable.length > 0) {
         setPhotos((prev) => [...prev, ...usable.map((file) => ({ id: nextPhotoId.current++, file }))]);
       }
@@ -257,23 +268,6 @@ export function RecordPage({
     setPhotos((prev) => prev.filter((p) => p.id !== id));
     setPhotoError('');
   };
-
-  // One object URL per photo, for the thumbnail strip. Created and revoked together in a
-  // single effect — creating them in useMemo would leak blob URLs, since React may discard a
-  // memo's result (e.g. Strict Mode's double-invoke in development) without ever running the
-  // cleanup that would otherwise revoke it.
-  const [photoPreviews, setPhotoPreviews] = useState<Map<number, string>>(new Map());
-
-  useEffect(() => {
-    const map = new Map<number, string>();
-    for (const p of photos) {
-      map.set(p.id, URL.createObjectURL(p.file));
-    }
-    setPhotoPreviews(map);
-    return () => {
-      map.forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [photos]);
 
   const parsedLat = parseFloat(form.lat);
   const parsedLon = parseFloat(form.lon);
@@ -555,7 +549,7 @@ export function RecordPage({
                 <div className="mt-2.5 flex flex-wrap gap-2.5">
                   {photos.map((p) => (
                     <div key={p.id} className="relative h-[68px] w-[68px] overflow-hidden rounded-[10px] border border-line-2">
-                      <img src={photoPreviews.get(p.id)} alt="" className="h-full w-full object-cover" />
+                      <PhotoThumbnail file={p.file} />
                       <button
                         type="button"
                         onClick={() => removePhoto(p.id)}

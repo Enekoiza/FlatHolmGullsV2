@@ -67,7 +67,6 @@ function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => vo
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getAdminOverview()
       .then((d) => {
@@ -239,7 +238,6 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getAdminSightings(page, SIGHTINGS_PAGE_SIZE)
       .then((r) => {
@@ -276,6 +274,13 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
 
   const totalPages = Math.max(1, Math.ceil(totalCount / SIGHTINGS_PAGE_SIZE));
 
+  // Only called by the buttons, which are disabled at either end, so the page always changes
+  // and the fetch it triggers is what ends the loading state.
+  const goToPage = (next: number) => {
+    setLoading(true);
+    setPage(next);
+  };
+
   return (
     <div>
       <PageHeader
@@ -295,14 +300,14 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
               className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
             />
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => goToPage(page - 1)}
               disabled={page <= 1 || loading}
               className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Prev
             </button>
             <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => goToPage(page + 1)}
               disabled={page >= totalPages || loading}
               className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -411,7 +416,6 @@ function Observers() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getAdminObservers()
       .then((r) => {
@@ -566,7 +570,6 @@ function Subscribers() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getAdminSubscribers()
       .then((r) => {
@@ -761,7 +764,6 @@ function Visitors() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getAdminVisitors()
       .then((r) => {

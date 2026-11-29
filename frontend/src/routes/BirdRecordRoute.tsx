@@ -41,15 +41,20 @@ interface BirdNavState {
 
 export function BirdRecordRoute() {
   const { ring = '' } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const colour = searchParams.get('colour') ?? undefined;
+
+  // Keyed so that looking up another bird starts again from the loading state.
+  return <BirdLookup key={JSON.stringify([ring, colour])} ring={ring} colour={colour} />;
+}
+
+function BirdLookup({ ring, colour }: { ring: string; colour: string | undefined }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
     let active = true;
-    setState({ status: 'loading' });
 
     // A colourless bird's page URL is its PublicId — 16 lowercase hex characters, a shape a
     // real metal ring or colour ring code never takes — so that form is routed as publicId.
@@ -98,6 +103,7 @@ export function BirdRecordRoute() {
     return () => {
       active = false;
     };
+    // Only a different bird should trigger a new lookup, not a change of location or navigate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ring, colour]);
 

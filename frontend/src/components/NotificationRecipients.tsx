@@ -15,7 +15,6 @@ export function NotificationRecipients() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     api
       .getAdminNotificationRecipients()
       .then((r) => {
