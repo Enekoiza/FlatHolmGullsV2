@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { RecordPage } from './RecordPage';
+import type { SubmitPayload } from './RecordPage';
 import { ApiError } from '../services/api';
 
 vi.mock('../maps', () => ({ RecordMap: () => null }));
@@ -18,9 +19,9 @@ function renderPage(initialValues?: ComponentProps<typeof RecordPage>['initialVa
   );
 }
 
-const nameInput = () => screen.getByPlaceholderText('Your name') as HTMLInputElement;
-const emailInput = () => screen.getByPlaceholderText('you@example.com') as HTMLInputElement;
-const ringInput = () => screen.getByPlaceholderText(/e\.g\. F:J64/) as HTMLInputElement;
+const nameInput = () => screen.getByPlaceholderText<HTMLInputElement>('Your name');
+const emailInput = () => screen.getByPlaceholderText<HTMLInputElement>('you@example.com');
+const ringInput = () => screen.getByPlaceholderText<HTMLInputElement>(/e\.g\. F:J64/);
 const rememberSwitch = () => screen.getByRole('switch', { name: /remember my name and email/i });
 
 afterEach(() => localStorage.clear());
@@ -45,7 +46,7 @@ describe('RecordPage repeat sightings', () => {
     expect(ringInput().value).toBe('J64');
     expect(nameInput().value).toBe('Ann');
     expect(emailInput().value).toBe('ann@example.com');
-    expect((screen.getByDisplayValue('Orange') as HTMLSelectElement).value).toBe('Orange');
+    expect(screen.getByDisplayValue<HTMLSelectElement>('Orange').value).toBe('Orange');
     expect((document.querySelector('input[type="date"]') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
@@ -140,7 +141,7 @@ async function fillRequiredFields() {
 }
 
 const sentId = (onSubmit: ReturnType<typeof vi.fn>, call: number): string | undefined =>
-  onSubmit.mock.calls[call][0].submissionId;
+  (onSubmit.mock.calls[call][0] as SubmitPayload).submissionId;
 
 describe('RecordPage submission id', () => {
   // Restored by hand: vi.unstubAllGlobals() would also remove the localStorage stub that

@@ -83,7 +83,7 @@ export function BirdRecordRoute() {
         if (!isAlreadyPublicSafe(ring, record.bird)) {
           const safePath = `/bird/${encodeURIComponent(record.bird.publicId)}`;
           if (`${location.pathname}${location.search}` !== safePath) {
-            navigate(safePath, { replace: true, state: location.state });
+            void navigate(safePath, { replace: true, state: location.state as unknown });
           }
         }
       })

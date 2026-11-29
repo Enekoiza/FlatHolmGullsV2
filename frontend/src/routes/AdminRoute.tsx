@@ -29,7 +29,7 @@ export function AdminRoute({ signedIn, ringColours, onToggleColour }: AdminRoute
     // birds over time, which would silently navigate to the wrong bird's record.
     const ringParam = row.metalRing ?? row.colourRingCode ?? row.ring ?? '';
     if (!ringParam) return;
-    navigate(`/bird/${encodeURIComponent(ringParam)}`, { state: { selectedSpotId: row.spotId } });
+    void navigate(`/bird/${encodeURIComponent(ringParam)}`, { state: { selectedSpotId: row.spotId } });
   };
 
   return (

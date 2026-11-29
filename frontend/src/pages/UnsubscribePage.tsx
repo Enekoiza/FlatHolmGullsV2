@@ -114,7 +114,7 @@ export function UnsubscribePage({ token }: { token: string }) {
           <div className="mt-5 flex items-center gap-3 border-t border-line pt-5">
             <button
               type="button"
-              onClick={save}
+              onClick={() => void save()}
               disabled={saving}
               className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
             >

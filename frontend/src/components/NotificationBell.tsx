@@ -47,14 +47,14 @@ export function NotificationBell() {
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
     // A background tab has no reason to poll every 60s indefinitely — skip ticks while hidden,
     // and refresh immediately on return so the badge isn't stale after switching back.
     const id = setInterval(() => {
-      if (!document.hidden) load({ silent: true });
+      if (!document.hidden) void load({ silent: true });
     }, POLL_MS);
     const onVisible = () => {
-      if (!document.hidden) load({ silent: true });
+      if (!document.hidden) void load({ silent: true });
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -151,7 +151,7 @@ export function NotificationBell() {
             </span>
             {items.length > 0 && (
               <button
-                onClick={markAll}
+                onClick={() => void markAll()}
                 disabled={busy}
                 className="cursor-pointer text-[12px] font-semibold text-teal disabled:opacity-50"
               >
@@ -171,7 +171,7 @@ export function NotificationBell() {
                     <div className="mt-1 font-mono text-[11.5px] text-sand">{n.createdDisplay}</div>
                   </div>
                   <button
-                    onClick={() => markRead([n.id])}
+                    onClick={() => void markRead([n.id])}
                     disabled={busy}
                     aria-label="Mark as read"
                     title="Mark as read"

@@ -299,7 +299,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
       )}
 
       {formOpen && (
-        <form onSubmit={submitForm} className={`${CARD} mb-6`}>
+        <form onSubmit={(e) => void submitForm(e)} className={`${CARD} mb-6`}>
           <div className="mb-1 text-[13px] font-bold uppercase tracking-[0.05em] text-slate-2">
             {editingId !== null ? 'Edit news item' : 'Create a news item'}
           </div>
@@ -349,14 +349,14 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
-                onChange={handlePhotoSelected}
+                onChange={(e) => void handlePhotoSelected(e)}
                 className="hidden"
               />
               <input
                 ref={embedFileInputRef}
                 type="file"
                 accept=".html,text/html"
-                onChange={handleEmbedSelected}
+                onChange={(e) => void handleEmbedSelected(e)}
                 className="hidden"
               />
             </div>
@@ -417,7 +417,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
                         Edit
                       </button>
                       <button
-                        onClick={() => handleDelete(item)}
+                        onClick={() => void handleDelete(item)}
                         disabled={deletingId === item.id}
                         aria-label={`Delete ${item.title}`}
                         title="Delete"

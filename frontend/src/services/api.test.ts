@@ -59,7 +59,7 @@ describe('getAdminBird', () => {
 
     await getAdminBird('GB/1 2');
 
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/admin\/birds\/GB%2F1%202$/);
+    expect(fetchMock.mock.calls[0][0] as string).toMatch(/\/admin\/birds\/GB%2F1%202$/);
   });
 
   it('rejects when the bird is not found', async () => {

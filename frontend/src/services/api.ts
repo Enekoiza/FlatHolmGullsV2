@@ -112,18 +112,20 @@ async function authedError(res: Response, options: { silent?: boolean } = {}): P
   return await toApiError(res);
 }
 
+// `Response.json()` is typed as `any`; this is the one place that trusts the API's response shape.
+async function readJson<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
+interface ProblemBody {
+  detail?: string;
+  title?: string;
+  errors?: Record<string, string[]>;
+  code?: string;
+}
+
 async function toApiError(res: Response): Promise<ApiError> {
-  let body: {
-    detail?: string;
-    title?: string;
-    errors?: Record<string, string[]>;
-    code?: string;
-  } | null = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
+  const body = await readJson<ProblemBody | null>(res).catch(() => null);
   const fieldErrors = body?.errors ?? {};
   const firstFieldError = Object.values(fieldErrors).flat()[0];
   const message =
@@ -144,7 +146,7 @@ export async function login(username: string, password: string): Promise<LoginRe
     body: JSON.stringify({ emailOrUsername: username, password }),
   });
   if (!res.ok) throw await toApiError(res);
-  const data: LoginResult = await res.json();
+  const data = await readJson<LoginResult>(res);
   setToken(data.accessToken, data.expiresAtUtc);
   return data;
 }
@@ -289,7 +291,7 @@ export interface Subscriber {
 export async function getAdminSubscribers(): Promise<Subscriber[]> {
   const res = await fetch(`${API_BASE}/admin/subscribers`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function setSubscriberActive(id: number, isActive: boolean): Promise<void> {
@@ -304,7 +306,7 @@ export async function setSubscriberActive(id: number, isActive: boolean): Promis
 export async function getAdminOverview(): Promise<AdminOverview> {
   const res = await fetch(`${API_BASE}/admin/overview`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export interface Notification {
@@ -325,7 +327,7 @@ export interface NotificationsResponse {
 export async function getNotifications(options: { silent?: boolean } = {}): Promise<NotificationsResponse> {
   const res = await fetch(`${API_BASE}/admin/notifications`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res, options);
-  return await res.json();
+  return await readJson(res);
 }
 
 /** Marks the given notifications as read. An empty list marks every pending one. */
@@ -362,7 +364,7 @@ export async function getAdminSightings(page = 1, pageSize = 200): Promise<Sight
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export interface GalleryPhoto {
@@ -391,7 +393,7 @@ export async function getAdminGalleryPhotos(page = 1, pageSize = 100): Promise<G
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export interface ImportFieldMapping {
@@ -424,7 +426,7 @@ export async function importPreview(file: File): Promise<ImportPreview> {
     body: form,
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function importCommit(
@@ -440,7 +442,7 @@ export async function importCommit(
     body: form,
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function importSpotlogsPreview(file: File): Promise<ImportPreview> {
@@ -452,7 +454,7 @@ export async function importSpotlogsPreview(file: File): Promise<ImportPreview> 
     body: form,
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function importSpotlogsCommit(
@@ -468,7 +470,7 @@ export async function importSpotlogsCommit(
     body: form,
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export type ImportKind = 'gulls' | 'spotlogs';
@@ -562,13 +564,13 @@ export interface VisitorsResponse {
 export async function getAdminVisitors(): Promise<VisitorsResponse> {
   const res = await fetch(`${API_BASE}/admin/visitors`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function getAdminObservers(): Promise<Observer[]> {
   const res = await fetch(`${API_BASE}/admin/observers`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function deleteObserver(email: string): Promise<void> {
@@ -618,13 +620,13 @@ export async function searchAdminBirds(search: string): Promise<AdminBird[]> {
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function getAdminBird(metalRing: string): Promise<AdminBird> {
   const res = await fetch(`${API_BASE}/admin/birds/${encodeURIComponent(metalRing)}`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function updateAdminBird(metalRing: string, payload: UpdateAdminBirdPayload): Promise<AdminBird> {
@@ -634,7 +636,7 @@ export async function updateAdminBird(metalRing: string, payload: UpdateAdminBir
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function clearBirdAliveOverride(metalRing: string): Promise<AdminBird> {
@@ -643,7 +645,7 @@ export async function clearBirdAliveOverride(metalRing: string): Promise<AdminBi
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export interface AdminSpotlog {
@@ -681,7 +683,7 @@ export async function listAdminSpotlogs(metalRing: string): Promise<AdminSpotlog
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function updateAdminSpotlog(spotId: number, payload: UpdateAdminSpotlogPayload): Promise<AdminSpotlog> {
@@ -691,7 +693,7 @@ export async function updateAdminSpotlog(spotId: number, payload: UpdateAdminSpo
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function deleteAdminSpotlog(spotId: number): Promise<void> {
@@ -711,7 +713,7 @@ export interface RingColourDto {
 export async function getRingColours(): Promise<RingColourDto[]> {
   const res = await fetch(`${API_BASE}/ring-colours`);
   if (!res.ok) throw await toApiError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function updateRingColour(name: string, enabled: boolean): Promise<void> {
@@ -733,7 +735,7 @@ export interface NotificationRecipient {
 export async function getAdminNotificationRecipients(): Promise<NotificationRecipient[]> {
   const res = await fetch(`${API_BASE}/admin/notification-recipients`, { headers: authHeaders() });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function addAdminNotificationRecipient(email: string): Promise<NotificationRecipient> {
@@ -743,7 +745,7 @@ export async function addAdminNotificationRecipient(email: string): Promise<Noti
     body: JSON.stringify({ email }),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function setAdminNotificationRecipientActive(id: number, isActive: boolean): Promise<void> {
@@ -777,7 +779,7 @@ export interface MySubscriptionsResult {
 export async function getMySubscriptions(token: string): Promise<MySubscriptionsResult> {
   const res = await fetch(`${API_BASE}/subscriptions/${encodeURIComponent(token)}`);
   if (!res.ok) throw await toApiError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function updateMySubscriptions(
@@ -819,7 +821,7 @@ export interface StatisticsResult {
 export async function getStatistics(): Promise<StatisticsResult> {
   const res = await fetch(`${API_BASE}/statistics`);
   if (!res.ok) throw await toApiError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export interface NewsItem {
@@ -833,7 +835,7 @@ export interface NewsItem {
 export async function getNews(): Promise<NewsItem[]> {
   const res = await fetch(`${API_BASE}/news`);
   if (!res.ok) throw await toApiError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function createNews(title: string, body: string): Promise<NewsItem> {
@@ -843,7 +845,7 @@ export async function createNews(title: string, body: string): Promise<NewsItem>
     body: JSON.stringify({ title, body }),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function updateNews(id: number, title: string, body: string): Promise<NewsItem> {
@@ -853,7 +855,7 @@ export async function updateNews(id: number, title: string, body: string): Promi
     body: JSON.stringify({ title, body }),
   });
   if (!res.ok) throw await authedError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function deleteNews(id: number): Promise<void> {
@@ -874,7 +876,7 @@ export async function uploadNewsPhoto(file: File): Promise<string> {
     body: form,
   });
   if (!res.ok) throw await authedError(res);
-  const result: { url: string } = await res.json();
+  const result = await readJson<{ url: string }>(res);
   return result.url;
 }
 
@@ -888,7 +890,7 @@ export async function uploadNewsEmbed(file: File): Promise<string> {
     body: form,
   });
   if (!res.ok) throw await authedError(res);
-  const result: { url: string } = await res.json();
+  const result = await readJson<{ url: string }>(res);
   return result.url;
 }
 
@@ -906,7 +908,7 @@ export async function lookupBird(params: {
 
   const res = await fetch(`${API_BASE}/birds/lookup?${query.toString()}`);
   if (!res.ok) throw await toApiError(res);
-  return await res.json();
+  return await readJson(res);
 }
 
 export async function submitSighting(input: SubmitSightingInput): Promise<SubmitSightingResult> {
@@ -932,5 +934,5 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
     body: form,
   });
   if (!res.ok) throw await toApiError(res);
-  return await res.json();
+  return await readJson(res);
 }

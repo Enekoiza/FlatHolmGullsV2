@@ -26,9 +26,9 @@ function renderRoute(entry: InitialEntry, { strict = false }: { strict?: boolean
   );
 }
 
-const nameInput = () => screen.getByPlaceholderText('Your name') as HTMLInputElement;
-const emailInput = () => screen.getByPlaceholderText('you@example.com') as HTMLInputElement;
-const ringInput = () => screen.getByPlaceholderText(/e\.g\. F:J64/) as HTMLInputElement;
+const nameInput = () => screen.getByPlaceholderText<HTMLInputElement>('Your name');
+const emailInput = () => screen.getByPlaceholderText<HTMLInputElement>('you@example.com');
+const ringInput = () => screen.getByPlaceholderText<HTMLInputElement>(/e\.g\. F:J64/);
 
 const repeatEntry = {
   pathname: '/',

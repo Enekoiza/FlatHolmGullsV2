@@ -96,7 +96,7 @@ export function NotificationRecipients() {
         Every active address below gets a full summary email whenever a new sighting is submitted.
       </p>
 
-      <form onSubmit={handleAdd} className="mb-4 flex flex-wrap items-start gap-2.5">
+      <form onSubmit={(e) => void handleAdd(e)} className="mb-4 flex flex-wrap items-start gap-2.5">
         <input
           type="email"
           value={email}
@@ -144,7 +144,7 @@ export function NotificationRecipients() {
               <span className="font-mono text-[13px] text-ink">{r.email}</span>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => toggle(r.id, !r.isActive)}
+                  onClick={() => void toggle(r.id, !r.isActive)}
                   disabled={pendingIds.has(r.id)}
                   className={`cursor-pointer rounded-[20px] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.04em] disabled:cursor-not-allowed disabled:opacity-50 ${
                     r.isActive ? 'bg-[#e2f0e8] text-[#1c6b4a]' : 'bg-[#f7ded7] text-[#b8371f]'
@@ -153,7 +153,7 @@ export function NotificationRecipients() {
                   {r.isActive ? 'Active' : 'Disabled'}
                 </button>
                 <button
-                  onClick={() => remove(r.id, r.email)}
+                  onClick={() => void remove(r.id, r.email)}
                   aria-label={`Remove ${r.email}`}
                   title="Remove"
                   className="flex-none cursor-pointer rounded-[8px] border border-line-2 bg-white p-1.5 text-[#b8371f] hover:bg-[#fbeae5]"

@@ -153,13 +153,13 @@ function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => vo
                   key={r.spotId}
                   role={clickable ? 'button' : undefined}
                   tabIndex={clickable ? 0 : undefined}
-                  onClick={clickable ? () => onOpenSighting(r) : undefined}
+                  onClick={clickable ? () => void onOpenSighting(r) : undefined}
                   onKeyDown={
                     clickable
                       ? (ev) => {
                           if (ev.key === 'Enter' || ev.key === ' ') {
                             ev.preventDefault();
-                            onOpenSighting(r);
+                            void onOpenSighting(r);
                           }
                         }
                       : undefined
@@ -356,7 +356,7 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
                       <div className="flex justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => onOpenSighting(s)}
+                          onClick={() => void onOpenSighting(s)}
                           disabled={!canOpen}
                           title={canOpen ? 'View bird record' : 'No ring to look up'}
                           aria-label="View bird record"
@@ -527,7 +527,7 @@ function Observers() {
                         <MailIcon />
                       </a>
                       <button
-                        onClick={() => handleDelete(o.email)}
+                        onClick={() => void handleDelete(o.email)}
                         disabled={!o.email || deleting === o.email}
                         title="Delete observer"
                         aria-label="Delete observer"
@@ -666,7 +666,7 @@ function Subscribers() {
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-slate">{s.createdDisplay}</td>
                     <td className="px-4 py-2.5 text-center">
                       <button
-                        onClick={() => toggle(s.id, !s.isActive)}
+                        onClick={() => void toggle(s.id, !s.isActive)}
                         disabled={pendingIds.has(s.id)}
                         title={s.isActive ? 'Click to disable notifications' : 'Click to enable notifications'}
                         className={`cursor-pointer rounded-[20px] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.04em] disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -1096,7 +1096,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
         </select>
         <button
           type="button"
-          onClick={downloadTemplate}
+          onClick={() => void downloadTemplate()}
           disabled={downloadingTemplate}
           className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1.5 text-[13px] font-semibold text-ink hover:bg-cream-3 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -1122,7 +1122,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
             />
           </label>
           <button
-            onClick={runAnalyse}
+            onClick={() => void runAnalyse()}
             disabled={!file || analysing}
             className="cursor-pointer rounded-[10px] border border-teal bg-teal px-5 py-2.5 text-[14px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -1197,7 +1197,7 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
 
             <div className="mt-5 flex items-center gap-3">
               <button
-                onClick={runImport}
+                onClick={() => void runImport()}
                 disabled={requiredMissing || importing}
                 className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-3 text-[14.5px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -1581,7 +1581,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         description="Search for a gull by its metal ring or colour ring code and correct its record — species, alive/dead status, age, colour ring code and colour, and the rest of its stored data. The metal ring cannot be changed here. Changing the colour ring code needs confirmation: past sightings stay linked to this bird, but future submissions and shared links using the old code will no longer find it."
       />
 
-      <form onSubmit={runSearch} className="mb-5 flex flex-wrap items-end gap-3">
+      <form onSubmit={(e) => void runSearch(e)} className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-[240px] flex-1">
           <label className={DM_LABEL}>Search by metal ring or colour ring code</label>
           <input
@@ -1691,7 +1691,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                   </span>
                   <button
                     type="button"
-                    onClick={clearAliveOverride}
+                    onClick={() => void clearAliveOverride()}
                     disabled={clearingOverride || saving || refreshingStatus}
                     className="cursor-pointer border-none bg-transparent p-0 font-semibold text-rust underline disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -2082,7 +2082,7 @@ function Export() {
           </div>
         </div>
 
-        <button onClick={download} disabled={downloading || !since} className={EXPORT_BTN}>
+        <button onClick={() => void download()} disabled={downloading || !since} className={EXPORT_BTN}>
           <FileDownIcon />
           {downloading ? 'Preparing…' : `Download ${format === 'xlsx' ? 'Excel' : 'CSV'}`}
         </button>
@@ -2125,7 +2125,7 @@ function Export() {
           </div>
         </div>
 
-        <button onClick={downloadVisitors} disabled={visitorDownloading} className={EXPORT_BTN}>
+        <button onClick={() => void downloadVisitors()} disabled={visitorDownloading} className={EXPORT_BTN}>
           <FileDownIcon />
           {visitorDownloading ? 'Preparing…' : `Download ${visitorFormat === 'xlsx' ? 'Excel' : 'CSV'}`}
         </button>

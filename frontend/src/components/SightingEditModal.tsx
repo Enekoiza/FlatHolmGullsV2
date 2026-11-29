@@ -130,7 +130,7 @@ export function SightingEditModal({ sighting, onClose, onSaved, onDeleted }: Sig
       }}
       className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-[720px] overflow-hidden rounded-2xl bg-cream p-0 shadow-[0_20px_60px_rgba(6,20,26,0.4)] backdrop:bg-[rgba(11,35,44,0.72)]"
     >
-      <form onSubmit={save} noValidate className="max-h-[85vh] overflow-y-auto rounded-2xl border border-line p-6">
+      <form onSubmit={(e) => void save(e)} noValidate className="max-h-[85vh] overflow-y-auto rounded-2xl border border-line p-6">
         <div className="mb-5 flex items-center justify-between gap-3 border-b border-line-3 pb-4">
           <h2 id={`${id}-title`} className="m-0 text-[17px] font-semibold text-ink">
             Sighting of {sighting.sightedDateDisplay}
@@ -207,7 +207,7 @@ export function SightingEditModal({ sighting, onClose, onSaved, onDeleted }: Sig
               <button type="button" onClick={() => setConfirmingDelete(false)} disabled={busy} className={SECONDARY}>
                 Keep sighting
               </button>
-              <button type="button" onClick={remove} disabled={busy} className={PRIMARY}>
+              <button type="button" onClick={() => void remove()} disabled={busy} className={PRIMARY}>
                 {deleting ? 'Deleting…' : 'Confirm delete'}
               </button>
             </>

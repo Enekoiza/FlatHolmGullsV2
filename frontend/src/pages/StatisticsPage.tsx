@@ -185,7 +185,13 @@ export function StatisticsPage() {
                     labelFormatter={(label, payload) => {
                       const entry = payload?.[0]?.payload as { ring?: string; ringedYear?: number } | undefined;
                       const displayLabel = entry?.ring ?? label;
-                      return entry?.ringedYear ? `${displayLabel} · ringed ${entry.ringedYear}` : displayLabel;
+                      return entry?.ringedYear ? (
+                        <>
+                          {displayLabel} · ringed {entry.ringedYear}
+                        </>
+                      ) : (
+                        displayLabel
+                      );
                     }}
                   />
                   <Bar

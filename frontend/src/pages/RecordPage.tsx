@@ -545,7 +545,7 @@ export function RecordPage({
                   type="file"
                   accept="image/*"
                   multiple
-                  onChange={onPhoto}
+                  onChange={(e) => void onPhoto(e)}
                   disabled={processingPhotos || photos.length >= MAX_PHOTOS}
                   className="hidden"
                 />
