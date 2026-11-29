@@ -1322,6 +1322,11 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [statusRefreshFailed, setStatusRefreshFailed] = useState(false);
   const statusRequestId = useRef(0);
+  // The Alive value the server last reported for the open bird, i.e. what the form's status was
+  // last synced to. A ref rather than `selected`, because refreshBirdStatus is often called from a
+  // closure captured before an earlier refresh landed (the sighting modal keeps the onSaved/onDeleted
+  // it had when Save was clicked); comparing against that stale copy dropped later refreshes.
+  const storedAliveRef = useRef(false);
 
   // Guards against out-of-order responses: clicking a second bird before the first bird's
   // spotlogs finish loading must not let the first (now-stale) response overwrite the table
@@ -1330,6 +1335,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const selectBird = (bird: AdminBird) => {
     setSelected(bird);
+    storedAliveRef.current = bird.alive;
     setForm(toEditForm(bird));
     setSaveError('');
     setSaved(false);
@@ -1366,6 +1372,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     try {
       const updated = await api.clearBirdAliveOverride(selected.metalRing);
       if (spotlogsRequestId.current !== requestId) return;
+      storedAliveRef.current = updated.alive;
       setSelected(updated);
       setForm((current) => (current ? { ...current, alive: updated.alive } : current));
       setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
@@ -1394,7 +1401,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   // stale, the next "Save changes" would send the old value and be recorded as a manual override.
   const refreshBirdStatus = async () => {
     if (!selected) return;
-    const { metalRing, alive: previousAlive } = selected;
+    const { metalRing } = selected;
     const selectionId = spotlogsRequestId.current;
     const requestId = ++statusRequestId.current;
     const isCurrent = () => statusRequestId.current === requestId && spotlogsRequestId.current === selectionId;
@@ -1404,15 +1411,18 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       const fresh = await api.getAdminBird(metalRing);
       if (!isCurrent()) return;
       setStatusRefreshFailed(false);
+      const baseline = storedAliveRef.current;
+      storedAliveRef.current = fresh.alive;
       const status = {
         alive: fresh.alive,
         aliveManualOverride: fresh.aliveManualOverride,
         aliveOverrideSetUtc: fresh.aliveOverrideSetUtc,
       };
       setSelected((current) => (current ? { ...current, ...status } : current));
-      // A status the admin has changed but not yet saved takes precedence over the refresh.
+      // A status the admin has changed but not yet saved takes precedence over the refresh,
+      // compared with the stored status as it is now, not when this refresh started.
       setForm((current) =>
-        current && current.alive === previousAlive ? { ...current, alive: fresh.alive } : current);
+        current && current.alive === baseline ? { ...current, alive: fresh.alive } : current);
       setResults((current) => (current ?? []).map((b) => (b.metalRing === metalRing ? fresh : b)));
     } catch {
       if (isCurrent()) {
@@ -1520,6 +1530,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       });
 
       if (isCurrentSelection()) {
+        storedAliveRef.current = updated.alive;
         setSelected(updated);
         setForm(toEditForm(updated));
         // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show

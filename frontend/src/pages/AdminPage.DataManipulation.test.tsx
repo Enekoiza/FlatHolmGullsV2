@@ -380,6 +380,43 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(screen.getByDisplayValue('Dead')).toBeInTheDocument();
   });
 
+  it('applies a later status refresh started before an earlier one landed', async () => {
+    const user = await openBird([spotlog(), spotlog({ spotId: 2, sightedDateDisplay: '02/02/2026', notes: 'second notes' })]);
+    const firstRefresh = deferred<AdminBird>();
+    const secondSave = deferred<AdminSpotlog>();
+    vi.mocked(api.getAdminBird)
+      .mockReturnValueOnce(firstRefresh.promise)
+      .mockResolvedValueOnce(bird({ alive: true }));
+    vi.mocked(api.updateAdminSpotlog)
+      .mockResolvedValueOnce(spotlog({ notes: 'first edit' }))
+      .mockReturnValueOnce(secondSave.promise);
+    vi.mocked(api.updateAdminBird).mockResolvedValue(bird());
+
+    await user.click(card('01/01/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' edit');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.getAdminBird).toHaveBeenCalledTimes(1);
+
+    // The second save starts while the first refresh is still pending.
+    await user.click(card('02/02/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' edit');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.updateAdminSpotlog).toHaveBeenCalledTimes(2);
+
+    firstRefresh.resolve(bird({ alive: false }));
+    await screen.findByDisplayValue('Dead');
+
+    secondSave.resolve(spotlog({ spotId: 2, sightedDateDisplay: '02/02/2026', notes: 'second notes edit' }));
+    await waitFor(() => expect(api.getAdminBird).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+    expect(screen.getByDisplayValue('Alive')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Dead')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: true }));
+  });
+
   it('warns when the bird status cannot be refreshed', async () => {
     const user = await openBird([spotlog()]);
     vi.mocked(api.getAdminBird).mockRejectedValue(new Error('offline'));
