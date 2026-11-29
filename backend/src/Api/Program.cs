@@ -3,7 +3,6 @@ using System.Text;
 using Api.Common;
 using Api.Endpoints;
 using Application;
-using Eniflare.Serilog;
 using Infrastructure;
 using Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -11,8 +10,6 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
-using Serilog.Events;
-using Serilog.Filters;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,22 +25,6 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .Enrich.FromLogContext()
         .Enrich.WithProperty("Application", "flat-holm-gulls")
         .Enrich.WithProperty("Environment", context.HostingEnvironment.EnvironmentName);
-
-    var eniflareUrl = context.Configuration["Eniflare:Url"];
-    var eniflareApiKey = context.Configuration["Eniflare:ApiKey"];
-    if (!string.IsNullOrWhiteSpace(eniflareUrl) && !string.IsNullOrWhiteSpace(eniflareApiKey))
-    {
-        configuration.WriteTo.Logger(eniflare => eniflare
-            // Eniflare is a curated observability feed, not a console mirror: drop Microsoft/System
-            // events below Warning here (independent of the root levels, which stay chatty for the
-            // local console/file so things like dev EF SQL logging still work) so startup noise and
-            // framework chatter never reach it. MinimumLevel.Override has no effect on a sub-logger
-            // (it only consults the root logger's override map), so this has to be a filter instead.
-            .Filter.ByExcluding(e => e.Level < LogEventLevel.Warning
-                && (Matching.FromSource("Microsoft")(e) || Matching.FromSource("System")(e)))
-            .Filter.ByExcluding(Matching.FromSource("Serilog.AspNetCore.RequestLoggingMiddleware"))
-            .WriteTo.Eniflare(eniflareUrl, eniflareApiKey));
-    }
 });
 
 builder.Services.AddApplication();

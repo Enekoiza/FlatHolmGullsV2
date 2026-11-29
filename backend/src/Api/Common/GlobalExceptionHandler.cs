@@ -31,11 +31,11 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         {
             // ValidationException is the most common exception in the app and it comes overwhelmingly
             // from the anonymous POST /sightings, so attaching the exception object here let any
-            // unauthenticated caller pump a full FluentValidation stack trace into Serilog (and out to
-            // the Eniflare sink) with one malformed form post, burying the 4xx worth reading. The
-            // mapped code, message and per-field errors already carry everything a validation failure
-            // is worth; the stack trace is still logged for every other 4xx (404s from storage,
-            // BadRequestException from the importer).
+            // unauthenticated caller pump a full FluentValidation stack trace into Serilog with one
+            // malformed form post, burying the 4xx worth reading. The mapped code, message and
+            // per-field errors already carry everything a validation failure is worth; the stack
+            // trace is still logged for every other 4xx (404s from storage, BadRequestException
+            // from the importer).
             Exception? loggedException = exception is ValidationException ? null : exception;
             this.logger.LogWarning(loggedException, "Request failed ({Status} {Code}): {Message}", status, code, exception.Message);
         }
