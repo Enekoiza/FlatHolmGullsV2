@@ -1322,11 +1322,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [statusRefreshFailed, setStatusRefreshFailed] = useState(false);
   const statusRequestId = useRef(0);
-  // The Alive value the server last reported for the open bird, i.e. what the form's status was
-  // last synced to. A ref rather than `selected`, because refreshBirdStatus is often called from a
-  // closure captured before an earlier refresh landed (the sighting modal keeps the onSaved/onDeleted
-  // it had when Save was clicked); comparing against that stale copy dropped later refreshes.
-  const storedAliveRef = useRef(false);
+  // True once the admin picks a status by hand, until it is saved, reset or discarded by selecting a
+  // bird; while true, sighting-driven refreshes leave the form's status alone. A ref rather than
+  // state, because refreshes run from stale closures.
+  const statusChosenRef = useRef(false);
 
   // Guards against out-of-order responses: clicking a second bird before the first bird's
   // spotlogs finish loading must not let the first (now-stale) response overwrite the table
@@ -1335,7 +1334,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const selectBird = (bird: AdminBird) => {
     setSelected(bird);
-    storedAliveRef.current = bird.alive;
+    statusChosenRef.current = false;
     setForm(toEditForm(bird));
     setSaveError('');
     setSaved(false);
@@ -1366,18 +1365,21 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const clearAliveOverride = async () => {
     if (!selected) return;
-    const requestId = spotlogsRequestId.current;
+    const selectionId = spotlogsRequestId.current;
+    const requestId = ++statusRequestId.current;
+    const isCurrent = () => statusRequestId.current === requestId && spotlogsRequestId.current === selectionId;
     setClearingOverride(true);
     setClearOverrideError('');
     try {
       const updated = await api.clearBirdAliveOverride(selected.metalRing);
-      if (spotlogsRequestId.current !== requestId) return;
-      storedAliveRef.current = updated.alive;
+      if (!isCurrent()) return;
+      statusChosenRef.current = false;
+      setStatusRefreshFailed(false);
       setSelected(updated);
       setForm((current) => (current ? { ...current, alive: updated.alive } : current));
       setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
     } catch (err) {
-      if (spotlogsRequestId.current !== requestId) return;
+      if (!isCurrent()) return;
       setClearOverrideError(err instanceof Error ? err.message : 'Could not reset this to automatic.');
     } finally {
       // Unconditional, unlike the data writes above: this only gates the local "Resetting…"
@@ -1385,6 +1387,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       // it — leaving it guarded would strand the button permanently disabled for a newly
       // selected bird if the admin switched away before the original request settled.
       setClearingOverride(false);
+      // Bumping the id makes any refresh it overtook skip its own reset of this flag, so the latest request clears it.
+      if (statusRequestId.current === requestId) setRefreshingStatus(false);
     }
   };
 
@@ -1411,18 +1415,15 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       const fresh = await api.getAdminBird(metalRing);
       if (!isCurrent()) return;
       setStatusRefreshFailed(false);
-      const baseline = storedAliveRef.current;
-      storedAliveRef.current = fresh.alive;
       const status = {
         alive: fresh.alive,
         aliveManualOverride: fresh.aliveManualOverride,
         aliveOverrideSetUtc: fresh.aliveOverrideSetUtc,
       };
       setSelected((current) => (current ? { ...current, ...status } : current));
-      // A status the admin has changed but not yet saved takes precedence over the refresh,
-      // compared with the stored status as it is now, not when this refresh started.
-      setForm((current) =>
-        current && current.alive === baseline ? { ...current, alive: fresh.alive } : current);
+      // A status the admin picked by hand and has not saved takes precedence over every refresh
+      // until it is saved, reset or the bird is reselected.
+      setForm((current) => (current && !statusChosenRef.current ? { ...current, alive: fresh.alive } : current));
       setResults((current) => (current ?? []).map((b) => (b.metalRing === metalRing ? fresh : b)));
     } catch {
       if (isCurrent()) {
@@ -1530,7 +1531,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       });
 
       if (isCurrentSelection()) {
-        storedAliveRef.current = updated.alive;
+        statusChosenRef.current = false;
         setSelected(updated);
         setForm(toEditForm(updated));
         // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show
@@ -1651,7 +1652,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Status</label>
               <select
                 value={form.alive ? 'alive' : 'dead'}
-                onChange={(e) => updateForm({ alive: e.target.value === 'alive' })}
+                onChange={(e) => {
+                  statusChosenRef.current = true;
+                  updateForm({ alive: e.target.value === 'alive' });
+                }}
                 disabled={saving}
                 className={DM_INPUT}
               >
@@ -1666,7 +1670,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                   <button
                     type="button"
                     onClick={clearAliveOverride}
-                    disabled={clearingOverride || saving}
+                    disabled={clearingOverride || saving || refreshingStatus}
                     className="cursor-pointer border-none bg-transparent p-0 font-semibold text-rust underline disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {clearingOverride ? 'Resetting…' : 'Reset to automatic'}
@@ -1818,7 +1822,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <button
                 type="button"
                 onClick={() => void refreshBirdStatus()}
-                disabled={refreshingStatus}
+                disabled={refreshingStatus || clearingOverride}
                 className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-6 py-2.5 text-[14px] font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {refreshingStatus ? 'Refreshing…' : 'Try again'}
@@ -1892,7 +1896,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             <ul className="m-0 grid list-none grid-cols-1 gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3">
               {spotlogs.map((s) => (
                 <li key={s.spotId}>
-                  <SightingCard sighting={s} disabled={saving} onOpen={() => setEditingId(s.spotId)} />
+                  <SightingCard sighting={s} disabled={saving || clearingOverride} onOpen={() => setEditingId(s.spotId)} />
                 </li>
               ))}
             </ul>

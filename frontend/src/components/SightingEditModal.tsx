@@ -103,15 +103,17 @@ export function SightingEditModal({ sighting, onClose, onSaved, onDeleted }: Sig
     <dialog
       ref={dialogRef}
       aria-labelledby={`${id}-title`}
+      // Escape, like the backdrop, is ignored while there are unsaved edits; Cancel and Close discard them.
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) onClose();
+        if (!busy && !dirty) onClose();
       }}
       // Browsers may close a dialog natively despite onCancel (a repeated Escape, for one):
-      // reopen it if a request is still running, otherwise keep React's state in step.
+      // reopen it if a request is running or there are unsaved edits, otherwise keep React's state
+      // in step.
       onClose={(e) => {
         if (e.currentTarget.open) return;
-        if (busy) e.currentTarget.showModal();
+        if (busy || dirty) e.currentTarget.showModal();
         else onClose();
       }}
       // Only the backdrop reports the dialog itself as the target: the content covers the rest.

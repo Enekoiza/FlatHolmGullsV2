@@ -162,12 +162,11 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(dialog.getByLabelText('Notes')).toHaveValue('original notes');
   });
 
-  it('discards edits on Cancel and on Escape', async () => {
+  it('discards edits on Cancel and on the Close button', async () => {
     const user = await openBird([spotlog()]);
     const dismissals = [
       () => user.click(screen.getByRole('button', { name: 'Cancel' })),
-      // jsdom does not turn the Escape key into the dialog's native cancel event.
-      async () => void fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true })),
+      () => user.click(screen.getByRole('button', { name: 'Close' })),
     ];
 
     for (const dismiss of dismissals) {
@@ -194,6 +193,51 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     await user.type(screen.getByLabelText('Notes'), ' changed');
     await user.click(screen.getByRole('dialog'));
     expect(screen.getByLabelText('Notes')).toHaveValue('original notes changed');
+  });
+
+  it('ignores Escape while there are unsaved edits', async () => {
+    const user = await openBird([spotlog()]);
+    // jsdom does not turn the Escape key into the dialog's native cancel event.
+    const pressEscape = () => {
+      const event = new Event('cancel', { cancelable: true });
+      fireEvent(screen.getByRole('dialog'), event);
+      return event;
+    };
+
+    await user.click(card('01/01/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' changed');
+    const event = pressEscape();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByLabelText('Notes')).toHaveValue('original notes changed');
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(card('01/01/2026'));
+    pressEscape();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reopens the dialog if the browser force-closes it with unsaved edits', async () => {
+    const user = await openBird([spotlog()]);
+    const forceClose = () => {
+      const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+      dialog.close();
+      fireEvent(dialog, new Event('close'));
+      return dialog;
+    };
+
+    await user.click(card('01/01/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' changed');
+    const dialog = forceClose();
+
+    expect(dialog.open).toBe(true);
+    expect(screen.getByLabelText('Notes')).toHaveValue('original notes changed');
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(card('01/01/2026'));
+    const clean = forceClose();
+    expect(clean).not.toBeInTheDocument();
   });
 
   it('saves only the edited sighting and closes the dialog', async () => {
@@ -415,6 +459,98 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: true }));
+  });
+
+  it('keeps a status chosen by hand through later refreshes, even when one matches it', async () => {
+    const user = await openBird([spotlog()]);
+    vi.mocked(api.getAdminBird)
+      .mockResolvedValueOnce(bird({ alive: false }))
+      .mockResolvedValueOnce(bird({ alive: true }));
+    vi.mocked(api.updateAdminSpotlog).mockResolvedValue(spotlog());
+    vi.mocked(api.updateAdminBird).mockResolvedValue(bird({ alive: false, aliveManualOverride: true }));
+
+    await user.selectOptions(screen.getByDisplayValue('Alive'), 'dead');
+    for (const refreshes of [1, 2]) {
+      await user.click(card('01/01/2026'));
+      await user.type(screen.getByLabelText('Notes'), ' changed');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.getAdminBird).toHaveBeenCalledTimes(refreshes));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+    }
+
+    expect(screen.getByDisplayValue('Dead')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: false }));
+  });
+
+  it('follows refreshes again once a chosen status is saved', async () => {
+    const user = await openBird([spotlog()]);
+    vi.mocked(api.updateAdminBird).mockResolvedValue(bird({ alive: false, aliveManualOverride: true }));
+    vi.mocked(api.updateAdminSpotlog).mockResolvedValue(spotlog());
+
+    await user.selectOptions(screen.getByDisplayValue('Alive'), 'dead');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Saved.');
+
+    vi.mocked(api.getAdminBird).mockResolvedValue(bird({ alive: true }));
+    await user.click(card('01/01/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' changed');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // The dialog has a status of its own, so wait for it to close before reading the bird's.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByDisplayValue('Alive')).toBeInTheDocument();
+  });
+
+  it('disables Reset to automatic while the status is refreshing', async () => {
+    const user = await openBird([spotlog()], bird({ aliveManualOverride: true }));
+    const refreshGate = deferred<AdminBird>();
+    vi.mocked(api.getAdminBird).mockReturnValueOnce(refreshGate.promise);
+    vi.mocked(api.updateAdminSpotlog).mockResolvedValue(spotlog());
+
+    await user.click(card('01/01/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' changed');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reset to automatic' })).toBeDisabled());
+    refreshGate.resolve(bird({ aliveManualOverride: true }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reset to automatic' })).toBeEnabled());
+  });
+
+  it('disables the sighting cards while resetting to automatic', async () => {
+    const user = await openBird([spotlog()], bird({ aliveManualOverride: true }));
+    const resetGate = deferred<AdminBird>();
+    vi.mocked(api.clearBirdAliveOverride).mockReturnValue(resetGate.promise);
+
+    await user.click(screen.getByRole('button', { name: 'Reset to automatic' }));
+
+    expect(card('01/01/2026')).toBeDisabled();
+    await user.click(card('01/01/2026'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    resetGate.resolve(bird());
+    await waitFor(() => expect(card('01/01/2026')).toBeEnabled());
+  });
+
+  it('a successful reset clears a failed status refresh and cannot be overlapped by Try again', async () => {
+    const user = await openBird([spotlog()], bird({ aliveManualOverride: true }));
+    vi.mocked(api.getAdminBird).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(api.deleteAdminSpotlog).mockResolvedValue();
+    const resetGate = deferred<AdminBird>();
+    vi.mocked(api.clearBirdAliveOverride).mockReturnValue(resetGate.promise);
+
+    await user.click(card('01/01/2026'));
+    await user.click(screen.getByRole('button', { name: 'Delete sighting' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await screen.findByText(/status could not be refreshed/);
+
+    await user.click(screen.getByRole('button', { name: 'Reset to automatic' }));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+
+    resetGate.resolve(bird({ alive: false }));
+    await waitFor(() => expect(screen.queryByText(/status could not be refreshed/)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(screen.getByDisplayValue('Dead')).toBeInTheDocument();
   });
 
   it('warns when the bird status cannot be refreshed', async () => {
