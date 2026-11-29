@@ -56,6 +56,38 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Listing_a_birds_spotlogs_includes_each_sightings_photos()
+    {
+        var spotIds = new int[2];
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS013"));
+            var withPhotos = SeedData.Sighting("GJS013", ts: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            var without = SeedData.Sighting("GJS013", ts: new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            db.Spotlogs.Add(withPhotos);
+            db.Spotlogs.Add(without);
+            await db.SaveChangesAsync();
+            spotIds[0] = withPhotos.SpotId;
+            spotIds[1] = without.SpotId;
+            db.Photos.Add(new Photo { PhotoName = "first one.jpg", MetalRing = "GJS013", SpotId = withPhotos.SpotId });
+            await db.SaveChangesAsync();
+            db.Photos.Add(new Photo { PhotoName = "second.jpg", MetalRing = "GJS013", SpotId = withPhotos.SpotId });
+            // Tied to the bird only, not to either sighting.
+            db.Photos.Add(new Photo { PhotoName = "loose.jpg", MetalRing = "GJS013" });
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var results = await client.GetFromJsonAsync<List<AdminSpotlogDto>>("/admin/birds/GJS013/spotlogs");
+
+        var photos = results![0].Photos;
+        photos.Select(p => p.PhotoName).ShouldBe(["first one.jpg", "second.jpg"]);
+        photos[0].Url.ShouldBe("/photos/first%20one.jpg");
+        photos.ShouldAllBe(p => p.SpotId == spotIds[0]);
+        results[1].SpotId.ShouldBe(spotIds[1]);
+        results[1].Photos.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Updating_a_spotlog_changes_its_fields()
     {
         var spotId = 0;
@@ -94,6 +126,31 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
         spotlog.Email.ShouldBe("changed@example.test");
         spotlog.Notes.ShouldBe("Updated notes");
         spotlog.IsAlive.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Updating_a_spotlog_returns_its_photos()
+    {
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJS014"));
+            var spot = SeedData.Sighting("GJS014");
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+            db.Photos.Add(new Photo { PhotoName = "kept.jpg", MetalRing = "GJS014", SpotId = spotId });
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var request = new UpdateSpotlogRequest(
+            new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc), null, 51.4m, -3.15m, null, null, null, null, null, true);
+
+        var response = await client.PutAsJsonAsync($"/admin/spotlogs/{spotId}", request);
+
+        var updated = await response.Content.ReadFromJsonAsync<AdminSpotlogDto>();
+        updated!.PhotoCount.ShouldBe(1);
+        updated.Photos.Select(p => p.Url).ShouldBe(["/photos/kept.jpg"]);
     }
 
     [Fact]

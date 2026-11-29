@@ -4,6 +4,7 @@ using System.Text.Json;
 using Application.Abstractions;
 using Application.Common;
 using Application.Common.Exceptions;
+using Application.Features.Birds.Lookup;
 using Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -62,10 +63,12 @@ public sealed class UpdateSpotlogCommandHandler : IRequestHandler<UpdateSpotlogC
             await this.WriteAuditAsync(spotlog.SpotId, changes);
         }
 
-        var photoCount = await this.dbContext.Photos.AsNoTracking()
-            .CountAsync(p => p.SpotId == spotlog.SpotId, cancellationToken);
+        var photos = await this.dbContext.Photos.AsNoTracking()
+            .Where(p => p.SpotId == spotlog.SpotId)
+            .OrderBy(p => p.Id)
+            .ToListAsync(cancellationToken);
 
-        return MapSpotlog(spotlog, photoCount);
+        return MapSpotlog(spotlog, photos);
     }
 
     private Dictionary<string, ChangedValue> CaptureChanges(Spotlog spotlog)
@@ -95,7 +98,7 @@ public sealed class UpdateSpotlogCommandHandler : IRequestHandler<UpdateSpotlogC
 
     private sealed record ChangedValue(object? Before, object? After);
 
-    private static AdminSpotlogDto MapSpotlog(Spotlog spotlog, int photoCount) => new(
+    private static AdminSpotlogDto MapSpotlog(Spotlog spotlog, IReadOnlyList<Photo> photos) => new(
         spotlog.SpotId,
         spotlog.Ts,
         spotlog.Ts.ToBritishDate(),
@@ -108,5 +111,6 @@ public sealed class UpdateSpotlogCommandHandler : IRequestHandler<UpdateSpotlogC
         spotlog.Age,
         spotlog.Notes,
         spotlog.IsAlive,
-        photoCount);
+        photos.Count,
+        photos.Select(PhotoDto.From).ToList());
 }

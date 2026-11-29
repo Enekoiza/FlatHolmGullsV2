@@ -1,6 +1,7 @@
 namespace Application.Features.Admin.Spotlogs;
 
 using Application.Abstractions;
+using Application.Features.Birds.Lookup;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Formatting;
@@ -24,11 +25,12 @@ public sealed class ListSpotlogsQueryHandler : IRequestHandler<ListSpotlogsQuery
 
         var spotIds = spotlogs.Select(s => s.SpotId).ToList();
 
-        var photoCounts = await this.dbContext.Photos.AsNoTracking()
+        var photos = await this.dbContext.Photos.AsNoTracking()
             .Where(p => p.SpotId != null && spotIds.Contains(p.SpotId.Value))
-            .GroupBy(p => p.SpotId)
-            .Select(g => new { SpotId = g.Key!.Value, Count = g.Count() })
-            .ToDictionaryAsync(g => g.SpotId, g => g.Count, cancellationToken);
+            .OrderBy(p => p.Id)
+            .ToListAsync(cancellationToken);
+
+        var photosBySpot = photos.ToLookup(p => p.SpotId!.Value, PhotoDto.From);
 
         return spotlogs
             .Select(s => new AdminSpotlogDto(
@@ -44,7 +46,8 @@ public sealed class ListSpotlogsQueryHandler : IRequestHandler<ListSpotlogsQuery
                 s.Age,
                 s.Notes,
                 s.IsAlive,
-                photoCounts.GetValueOrDefault(s.SpotId)))
+                photosBySpot[s.SpotId].Count(),
+                photosBySpot[s.SpotId].ToList()))
             .ToList();
     }
 }
