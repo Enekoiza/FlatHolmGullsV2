@@ -84,7 +84,7 @@ public sealed class LookupBirdQueryHandler
                 sightings.Where(s => string.Equals(s.MetalRing, bird.MetalRing, StringComparison.OrdinalIgnoreCase))
                     .Select(MapSighting).ToList(),
                 photos.Where(p => string.Equals(p.MetalRing, bird.MetalRing, StringComparison.OrdinalIgnoreCase))
-                    .Select(MapPhoto).ToList()))
+                    .Select(PhotoDto.From).ToList()))
             .ToList();
 
         return new(records);
@@ -231,6 +231,4 @@ public sealed class LookupBirdQueryHandler
         s.PlaceName,
         s.GridRef,
         s.Age);
-
-    private static PhotoDto MapPhoto(Photo p) => new(p.Id, p.PhotoName, $"/photos/{Uri.EscapeDataString(p.PhotoName)}", p.SpotId);
 }
