@@ -1366,6 +1366,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         setSpotlogsLoading(false);
       });
 
+    // A refresh still pending belongs to the previous selection: it must not hold this bird's controls.
+    statusRequestId.current += 1;
+    setRefreshingStatus(false);
+
     // A change for this bird has not been reflected yet, so `bird` may carry a stale status; saving
     // it would record a manual override. Re-read it (saving is blocked while this runs).
     if (staleStatusRings.current.has(bird.metalRing)) void refreshBirdStatus(bird.metalRing);

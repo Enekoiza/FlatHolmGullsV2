@@ -761,6 +761,30 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(await screen.findByDisplayValue('Dead')).toBeInTheDocument();
   });
 
+  it('does not hold another bird’s controls while the previous bird’s status is still refreshing', async () => {
+    const user = userEvent.setup();
+    const first = bird();
+    const second = bird({ metalRing: 'GBT00002', colourRingCode: 'K99', aliveManualOverride: true });
+    vi.mocked(api.searchAdminBirds).mockResolvedValue([first, second]);
+    vi.mocked(api.listAdminSpotlogs).mockResolvedValue([spotlog()]);
+    vi.mocked(api.getAdminBird).mockReturnValue(deferred<AdminBird>().promise);
+
+    render(<AdminPage tab="data-manipulation" ringColours={[]} onToggleColour={noop} onOpenSighting={noop} />);
+
+    await user.type(screen.getByPlaceholderText('e.g. GBT12345 or F:J64'), 'GBT');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByText('2 birds match — pick one');
+    await user.click(resultButton(first.metalRing));
+    await screen.findByRole('button', { name: /^Edit sighting/ });
+    await deleteSighting(user);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+    await user.click(resultButton(second.metalRing));
+
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reset to automatic' })).toBeEnabled();
+  });
+
   it('locks the bird selection while resetting to automatic', async () => {
     const overridden = bird({ aliveManualOverride: true });
     const user = await openFirstOfTwoBirds(overridden);
