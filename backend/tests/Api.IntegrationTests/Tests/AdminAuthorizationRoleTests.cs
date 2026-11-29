@@ -29,6 +29,7 @@ public sealed class AdminAuthorizationRoleTests : IntegrationTestBase
         yield return new object[] { HttpMethod.Get, "/admin/birds?search=xx" };
         yield return new object[] { HttpMethod.Get, "/admin/photos" };
         yield return new object[] { HttpMethod.Put, "/admin/birds/DOES-NOT-EXIST" };
+        yield return new object[] { HttpMethod.Get, "/admin/birds/DOES-NOT-EXIST" };
     }
 
     [Theory]

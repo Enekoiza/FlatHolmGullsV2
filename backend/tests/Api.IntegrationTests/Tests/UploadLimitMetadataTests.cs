@@ -67,6 +67,7 @@ public sealed class UploadLimitMetadataTests
         "MarkNotificationsRead",
         "DeleteObserver",
         "SearchAdminBirds",
+        "GetAdminBird",
         "UpdateAdminBird",
         "ClearBirdAliveOverride",
         "ListAdminSpotlogs",

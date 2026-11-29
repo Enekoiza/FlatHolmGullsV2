@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { submitSighting } from './api';
+import { getAdminBird, submitSighting } from './api';
 import type { SubmitSightingInput } from './api';
 
 const input: SubmitSightingInput = {
@@ -50,5 +50,21 @@ describe('submitSighting', () => {
       code: 'idempotency_key_reused',
       message: 'Already recorded.',
     });
+  });
+});
+
+describe('getAdminBird', () => {
+  it('requests the bird by its encoded metal ring', async () => {
+    const fetchMock = stubFetch(200, { metalRing: 'GB/1 2' });
+
+    await getAdminBird('GB/1 2');
+
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/admin\/birds\/GB%2F1%202$/);
+  });
+
+  it('rejects when the bird is not found', async () => {
+    stubFetch(404, { code: 'bird_not_found' });
+
+    await expect(getAdminBird('GBT00001')).rejects.toMatchObject({ status: 404 });
   });
 });

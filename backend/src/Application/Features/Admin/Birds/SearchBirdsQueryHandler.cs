@@ -31,24 +31,6 @@ public sealed class SearchBirdsQueryHandler : IRequestHandler<SearchBirdsQuery, 
             .Take(MaxResults)
             .ToListAsync(cancellationToken);
 
-        return birds.Select(MapBird).ToList();
+        return birds.Select(AdminBirdDto.From).ToList();
     }
-
-    private static AdminBirdDto MapBird(Domain.Entities.BirdBto bird) => new(
-        bird.MetalRing,
-        bird.ColourRingCode,
-        bird.ColourRingColour,
-        bird.Sex,
-        bird.Specie,
-        bird.Alive,
-        bird.Age,
-        bird.ColourRingPosition,
-        bird.Latitude,
-        bird.Longitude,
-        bird.GridRef,
-        bird.PlaceName,
-        bird.Ts,
-        bird.Ts?.ToBritishDate(),
-        bird.AliveManualOverride,
-        bird.AliveOverrideSetUtc);
 }

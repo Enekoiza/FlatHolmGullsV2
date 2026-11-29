@@ -76,7 +76,7 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
             await this.WriteAuditAsync(bird.MetalRing, changes);
         }
 
-        return MapBird(bird);
+        return AdminBirdDto.From(bird);
     }
 
     private Dictionary<string, ChangedValue> CaptureChanges(BirdBto bird)
@@ -105,22 +105,4 @@ public sealed class UpdateBirdCommandHandler : IRequestHandler<UpdateBirdCommand
     }
 
     private sealed record ChangedValue(object? Before, object? After);
-
-    private static AdminBirdDto MapBird(BirdBto bird) => new(
-        bird.MetalRing,
-        bird.ColourRingCode,
-        bird.ColourRingColour,
-        bird.Sex,
-        bird.Specie,
-        bird.Alive,
-        bird.Age,
-        bird.ColourRingPosition,
-        bird.Latitude,
-        bird.Longitude,
-        bird.GridRef,
-        bird.PlaceName,
-        bird.Ts,
-        bird.Ts?.ToBritishDate(),
-        bird.AliveManualOverride,
-        bird.AliveOverrideSetUtc);
 }

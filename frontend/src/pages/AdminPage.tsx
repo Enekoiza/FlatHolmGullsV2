@@ -22,6 +22,10 @@ import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../compon
 import { NotificationRecipients } from '../components/NotificationRecipients';
 import { AdminGallery } from '../components/AdminGallery';
 import { PageHeader } from '../components/PageHeader';
+import { SightingCard } from '../components/SightingCard';
+import { SightingEditModal } from '../components/SightingEditModal';
+import { DM_INPUT, DM_LABEL } from '../components/form-styles';
+import { blankOrNull, parseCoordinate, preserveTimeOfDay } from '../services/spotlog-form';
 
 interface AdminPageProps {
   tab: AdminTab;
@@ -1262,10 +1266,6 @@ function ImportFlow({ kind, description, fileHint, rowNoun, skippedHint, analyse
 
 /* ---------------------- Data Manipulation --------------------------- */
 
-const DM_LABEL = 'mb-1.5 block text-[11.5px] font-bold uppercase tracking-[0.05em] text-slate-2';
-const DM_INPUT =
-  'w-full rounded-[10px] border border-line-2 bg-white px-[13px] py-[11px] text-[14px] text-ink outline-none focus:border-teal';
-
 const SPECIES_OPTIONS = ['Lesser Black-backed Gull', 'Herring Gull', 'Great Black-backed Gull'];
 
 interface BirdEditForm {
@@ -1300,88 +1300,6 @@ function toEditForm(bird: AdminBird): BirdEditForm {
   };
 }
 
-function blankOrNull(value: string): string | null {
-  return value.trim() === '' ? null : value;
-}
-
-interface SpotlogEditForm {
-  ts: string;
-  submissionTs: string;
-  latitude: string;
-  longitude: string;
-  email: string;
-  gridRef: string;
-  placeName: string;
-  age: string;
-  notes: string;
-  isAlive: boolean;
-}
-
-function toSpotlogEditForm(s: AdminSpotlog): SpotlogEditForm {
-  return {
-    ts: s.ts.slice(0, 10),
-    submissionTs: s.submissionTs?.slice(0, 10) ?? '',
-    latitude: s.latitude.toString(),
-    longitude: s.longitude.toString(),
-    email: s.email ?? '',
-    gridRef: s.gridRef ?? '',
-    placeName: s.placeName ?? '',
-    age: s.age ?? '',
-    notes: s.notes ?? '',
-    isAlive: s.isAlive,
-  };
-}
-
-function isSpotlogDirty(original: AdminSpotlog, form: SpotlogEditForm | undefined): boolean {
-  if (!form) return false;
-  const originalForm = toSpotlogEditForm(original);
-  return (Object.keys(originalForm) as (keyof SpotlogEditForm)[]).some((key) => originalForm[key] !== form[key]);
-}
-
-// The date input only edits the calendar day, but ts/submissionTs are full timestamps — Ts's
-// time-of-day is meaningless (public submissions always write midnight), but SubmissionTs is a
-// real clock time used as a tie-break for "which sighting is most recent" (see
-// SubmitSightingCommandHandler). If the admin didn't actually change the date, round-tripping
-// the original timestamp unchanged (instead of always collapsing to midnight) avoids silently
-// discarding that time-of-day on every unrelated edit (e.g. just fixing a typo in Notes).
-function preserveTimeOfDay(originalIso: string | null, editedDateOnly: string): string {
-  return originalIso && originalIso.slice(0, 10) === editedDateOnly ? originalIso : editedDateOnly;
-}
-
-// `Number('')` is 0 and `Number('51,3')` (a decimal comma, the default on Spanish keyboards) is
-// NaN — neither should ever reach the API silently: a NaN latitude/longitude serializes to
-// `null` in JSON and would blank out the coordinate without any error shown, and for the
-// spotlog form (where the field is required, not nullable) it becomes a cryptic 400. `null`
-// return means "blank" (valid for an optional field); `undefined` means "not a valid number".
-function parseCoordinate(value: string): number | null | undefined {
-  const trimmed = value.trim();
-  if (trimmed === '') return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function toSpotlogPayload(
-  original: AdminSpotlog,
-  form: SpotlogEditForm,
-  latitude: number,
-  longitude: number,
-): api.UpdateAdminSpotlogPayload {
-  return {
-    ts: preserveTimeOfDay(original.ts, form.ts),
-    submissionTs: form.submissionTs.trim() === ''
-      ? null
-      : preserveTimeOfDay(original.submissionTs, form.submissionTs),
-    latitude,
-    longitude,
-    email: blankOrNull(form.email),
-    gridRef: blankOrNull(form.gridRef),
-    placeName: blankOrNull(form.placeName),
-    age: blankOrNull(form.age),
-    notes: blankOrNull(form.notes),
-    isAlive: form.isAlive,
-  };
-}
-
 function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) {
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
@@ -1395,13 +1313,23 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [confirmingRingCodeChange, setConfirmingRingCodeChange] = useState(false);
 
   const [spotlogs, setSpotlogs] = useState<AdminSpotlog[] | null>(null);
-  const [spotlogForms, setSpotlogForms] = useState<Record<number, SpotlogEditForm>>({});
   const [spotlogsLoading, setSpotlogsLoading] = useState(false);
   const [spotlogsError, setSpotlogsError] = useState('');
-  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
-  const [rowDeleting, setRowDeleting] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [clearingOverride, setClearingOverride] = useState(false);
   const [clearOverrideError, setClearOverrideError] = useState('');
+
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [statusRefreshFailed, setStatusRefreshFailed] = useState(false);
+  const statusRequestId = useRef(0);
+  // Metal rings whose status may be stale: a change that can move it has not been followed by a
+  // refresh that landed (it failed, or was discarded because the admin selected a bird meanwhile).
+  const staleStatusRings = useRef(new Set<string>());
+  // True while the admin's latest pick of the status differed from the stored status at the time they
+  // picked it, until it is saved, reset or discarded by selecting a bird. Picking the stored value
+  // again clears it. Refreshes do not change it, so a picked status survives even a refresh that
+  // happens to match it. A ref rather than state, because refreshes run from stale closures.
+  const statusChosenRef = useRef(false);
 
   // Guards against out-of-order responses: clicking a second bird before the first bird's
   // spotlogs finish loading must not let the first (now-stale) response overwrite the table
@@ -1410,14 +1338,16 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const selectBird = (bird: AdminBird) => {
     setSelected(bird);
+    statusChosenRef.current = false;
     setForm(toEditForm(bird));
     setSaveError('');
     setSaved(false);
     setConfirmingRingCodeChange(false);
     setSpotlogs(null);
     setSpotlogsError('');
-    setDeleteConfirmId(null);
+    setEditingId(null);
     setClearOverrideError('');
+    setStatusRefreshFailed(false);
 
     const requestId = ++spotlogsRequestId.current;
     setSpotlogsLoading(true);
@@ -1426,7 +1356,6 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       .then((rows) => {
         if (spotlogsRequestId.current !== requestId) return;
         setSpotlogs(rows);
-        setSpotlogForms(Object.fromEntries(rows.map((r) => [r.spotId, toSpotlogEditForm(r)])));
       })
       .catch((err) => {
         if (spotlogsRequestId.current !== requestId) return;
@@ -1436,74 +1365,104 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         if (spotlogsRequestId.current !== requestId) return;
         setSpotlogsLoading(false);
       });
+
+    // A refresh still pending belongs to the previous selection: it must not hold this bird's controls.
+    statusRequestId.current += 1;
+    setRefreshingStatus(false);
+
+    // A change for this bird has not been reflected yet, so `bird` may carry a stale status; saving
+    // it would record a manual override. Re-read it (saving is blocked while this runs).
+    if (staleStatusRings.current.has(bird.metalRing)) void refreshBirdStatus(bird.metalRing);
   };
 
   const clearAliveOverride = async () => {
     if (!selected) return;
-    const requestId = spotlogsRequestId.current;
+    const selectionId = spotlogsRequestId.current;
+    const requestId = ++statusRequestId.current;
+    const isCurrent = () => statusRequestId.current === requestId && spotlogsRequestId.current === selectionId;
     setClearingOverride(true);
     setClearOverrideError('');
     try {
       const updated = await api.clearBirdAliveOverride(selected.metalRing);
-      if (spotlogsRequestId.current !== requestId) return;
+      if (!isCurrent()) return;
+      staleStatusRings.current.delete(updated.metalRing);
+      statusChosenRef.current = false;
+      setStatusRefreshFailed(false);
       setSelected(updated);
       setForm((current) => (current ? { ...current, alive: updated.alive } : current));
       setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
     } catch (err) {
-      if (spotlogsRequestId.current !== requestId) return;
+      if (!isCurrent()) return;
       setClearOverrideError(err instanceof Error ? err.message : 'Could not reset this to automatic.');
+      // The reset may have reached the server and recalculated the status; re-read it so a later
+      // save cannot send the old value back as a new manual override.
+      void refreshBirdStatus(selected.metalRing);
     } finally {
       // Unconditional, unlike the data writes above: this only gates the local "Resetting…"
       // button state for whichever bird's panel is open right now, not the request that started
       // it — leaving it guarded would strand the button permanently disabled for a newly
       // selected bird if the admin switched away before the original request settled.
       setClearingOverride(false);
+      // Bumping the id makes any refresh it overtook skip its own reset of this flag, so the latest request clears it.
+      if (statusRequestId.current === requestId) setRefreshingStatus(false);
     }
   };
 
-  // Every bird-field and sighting-field change routes through one of these two, both of which
-  // clear `saved` — without it, "Saved." stayed on screen through subsequent unsaved edits, and
-  // an admin could navigate away (which unmounts this component, discarding the draft) believing
-  // a change had persisted when it hadn't.
+  // Every bird-field change routes through here, which clears `saved` — without it, "Saved."
+  // stayed on screen through subsequent unsaved edits, and an admin could navigate away (which
+  // unmounts this component, discarding the draft) believing a change had persisted when it
+  // hadn't.
   const updateForm = (patch: Partial<BirdEditForm>) => {
     setForm((current) => (current ? { ...current, ...patch } : current));
     setSaved(false);
   };
 
-  const setSpotlogField = (spotId: number, patch: Partial<SpotlogEditForm>) => {
-    setSpotlogForms((current) => ({ ...current, [spotId]: { ...current[spotId], ...patch } }));
-    setSaved(false);
-  };
-
-  const deleteSpotlog = async (spotId: number) => {
-    // Same selection-generation guard as performSave — without it, picking a different bird
-    // while a row delete is still in flight could apply its outcome to the newly-selected
-    // bird's panel instead of the one it actually belongs to.
+  // The server derives a bird's Alive from its sightings, so changing one can change it. Left
+  // stale, the next "Save changes" would send the old value and be recorded as a manual override.
+  const refreshBirdStatus = async (metalRing = selected?.metalRing) => {
+    if (!metalRing) return;
+    staleStatusRings.current.add(metalRing);
     const selectionId = spotlogsRequestId.current;
-    const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
+    const requestId = ++statusRequestId.current;
+    const isCurrent = () => statusRequestId.current === requestId && spotlogsRequestId.current === selectionId;
 
-    setRowDeleting(spotId);
-    setSpotlogsError('');
+    setRefreshingStatus(true);
     try {
-      await api.deleteAdminSpotlog(spotId);
-      if (isCurrentSelection()) {
-        setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
-        setSpotlogForms((current) => {
-          const next = { ...current };
-          delete next[spotId];
-          return next;
-        });
-      }
-    } catch (err) {
-      if (isCurrentSelection()) {
-        setSpotlogsError(err instanceof Error ? err.message : 'Could not delete that sighting.');
+      const fresh = await api.getAdminBird(metalRing);
+      if (!isCurrent()) return;
+      staleStatusRings.current.delete(metalRing);
+      setStatusRefreshFailed(false);
+      const status = {
+        alive: fresh.alive,
+        aliveManualOverride: fresh.aliveManualOverride,
+        aliveOverrideSetUtc: fresh.aliveOverrideSetUtc,
+      };
+      setSelected((current) => (current ? { ...current, ...status } : current));
+      // A status the admin picked by hand and has not saved takes precedence over every refresh
+      // until it is saved, reset or the bird is reselected.
+      setForm((current) => (current && !statusChosenRef.current ? { ...current, alive: fresh.alive } : current));
+      setResults((current) => (current ?? []).map((b) => (b.metalRing === metalRing ? fresh : b)));
+    } catch {
+      if (isCurrent()) {
+        setStatusRefreshFailed(true);
       }
     } finally {
-      setRowDeleting(null);
-      if (isCurrentSelection()) {
-        setDeleteConfirmId(null);
-      }
+      if (statusRequestId.current === requestId) setRefreshingStatus(false);
     }
+  };
+
+  const applySavedSpotlog = (row: AdminSpotlog) => {
+    setSpotlogs((current) => (current ?? []).map((s) => (s.spotId === row.spotId ? row : s)));
+    setEditingId(null);
+    setSpotlogsError('');
+    void refreshBirdStatus();
+  };
+
+  const removeSpotlog = (spotId: number) => {
+    setSpotlogs((current) => (current ?? []).filter((s) => s.spotId !== spotId));
+    setEditingId(null);
+    setSpotlogsError('');
+    void refreshBirdStatus();
   };
 
   const runSearch = async (e: FormEvent) => {
@@ -1519,6 +1478,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setForm(null);
     try {
       const birds = await api.searchAdminBirds(q);
+      staleStatusRings.current.clear();
       setResults(birds);
       if (birds.length === 1) {
         selectBird(birds[0]);
@@ -1555,12 +1515,13 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     // The results list, search form and every field are also disabled while saving (see the JSX
     // below), so in normal use this can't actually change mid-save; it's a second line of defence
     // against any path that could still change the selection (e.g. a search that resolves to a
-    // single match while a previous save is still in flight).
+    // single match while a previous save is still in flight). The sighting cards are also disabled
+    // while saving, so no sighting change or status refresh can start mid-save. The results list and
+    // Search are disabled while resetting to automatic too.
     const selectionId = spotlogsRequestId.current;
     const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
 
     setSaveError('');
-    setSpotlogsError('');
     setSaved(false);
     setConfirmingRingCodeChange(false);
 
@@ -1569,19 +1530,6 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     if (birdLatitude === undefined || birdLongitude === undefined) {
       setSaveError('Latitude and longitude must be valid numbers, or left blank.');
       return;
-    }
-
-    const dirtyRows = (spotlogs ?? []).filter((s) => isSpotlogDirty(s, spotlogForms[s.spotId]));
-    const dirtyCoordinates = new Map<number, { latitude: number; longitude: number }>();
-    for (const row of dirtyRows) {
-      const rowForm = spotlogForms[row.spotId];
-      const latitude = parseCoordinate(rowForm.latitude);
-      const longitude = parseCoordinate(rowForm.longitude);
-      if (latitude === undefined || longitude === undefined || latitude === null || longitude === null) {
-        setSpotlogsError('Every sighting needs a valid latitude and longitude before saving.');
-        return;
-      }
-      dirtyCoordinates.set(row.spotId, { latitude, longitude });
     }
 
     setSaving(true);
@@ -1602,62 +1550,13 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       });
 
       if (isCurrentSelection()) {
+        staleStatusRings.current.delete(updated.metalRing);
+        statusChosenRef.current = false;
         setSelected(updated);
         setForm(toEditForm(updated));
         // Keep the picked-from list in sync so re-opening it (or searching again) doesn't show
         // stale values for the row just saved.
         setResults((current) => (current ?? []).map((b) => (b.metalRing === updated.metalRing ? updated : b)));
-      }
-
-      let anySpotlogFailed = false;
-      if (dirtyRows.length > 0) {
-        // allSettled rather than all: the bird itself has already saved by this point, so a
-        // rejected sighting update must not be reported as if nothing saved, and the sightings
-        // that did succeed must be reflected rather than left showing pre-save values next to a
-        // "Saved." that then never appears because the whole batch looks failed.
-        const settled = await Promise.allSettled(
-          dirtyRows.map((row) => {
-            const coords = dirtyCoordinates.get(row.spotId)!;
-            return api.updateAdminSpotlog(
-              row.spotId,
-              toSpotlogPayload(row, spotlogForms[row.spotId], coords.latitude, coords.longitude),
-            );
-          }),
-        );
-        const savedRows = settled
-          .filter((r): r is PromiseFulfilledResult<AdminSpotlog> => r.status === 'fulfilled')
-          .map((r) => r.value);
-        const failedDates = dirtyRows
-          .filter((_, i) => settled[i].status === 'rejected')
-          .map((row) => row.sightedDateDisplay);
-        const firstFailureReason = settled.find(
-          (r): r is PromiseRejectedResult => r.status === 'rejected',
-        )?.reason;
-        anySpotlogFailed = failedDates.length > 0;
-
-        if (isCurrentSelection()) {
-          setSpotlogs((current) =>
-            (current ?? []).map((s) => savedRows.find((r) => r.spotId === s.spotId) ?? s));
-          setSpotlogForms((current) => {
-            const next = { ...current };
-            for (const row of savedRows) next[row.spotId] = toSpotlogEditForm(row);
-            return next;
-          });
-
-          if (failedDates.length > 0) {
-            const reasonText = firstFailureReason instanceof Error ? firstFailureReason.message : null;
-            setSpotlogsError(
-              `The bird record saved, but the sighting${failedDates.length === 1 ? '' : 's'} dated ` +
-                `${failedDates.join(', ')} could not be — please try saving again.` +
-                (reasonText ? ` (${reasonText})` : ''),
-            );
-          }
-        }
-      }
-
-      // A partial sighting failure already shows its own message above — showing "Saved." next
-      // to it would read as a contradiction.
-      if (isCurrentSelection() && !anySpotlogFailed) {
         setSaved(true);
       }
     } catch (err) {
@@ -1671,6 +1570,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
   const displayRing = (bird: AdminBird) =>
     [bird.colourRingColour, bird.colourRingCode].filter(Boolean).join(' ') || bird.metalRing;
+
+  const editing = spotlogs?.find((s) => s.spotId === editingId);
 
   return (
     <div>
@@ -1692,7 +1593,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
         </div>
         <button
           type="submit"
-          disabled={searching || saving}
+          disabled={searching || saving || clearingOverride}
           className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {searching ? 'Searching…' : 'Search'}
@@ -1712,7 +1613,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                 <button
                   type="button"
                   onClick={() => selectBird(bird)}
-                  disabled={saving || rowDeleting !== null}
+                  disabled={saving || clearingOverride}
                   className={`flex w-full cursor-pointer items-center justify-between gap-3 px-[18px] py-3 text-left hover:bg-[#eae0c8] disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected?.metalRing === bird.metalRing ? 'bg-[#fff6f2]' : ''
                   }`}
@@ -1771,7 +1672,12 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <label className={DM_LABEL}>Status</label>
               <select
                 value={form.alive ? 'alive' : 'dead'}
-                onChange={(e) => updateForm({ alive: e.target.value === 'alive' })}
+                onChange={(e) => {
+                  const alive = e.target.value === 'alive';
+                  // Picking the stored status again is not a choice: refreshes may move it as before.
+                  statusChosenRef.current = alive !== selected.alive;
+                  updateForm({ alive });
+                }}
                 disabled={saving}
                 className={DM_INPUT}
               >
@@ -1786,7 +1692,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
                   <button
                     type="button"
                     onClick={clearAliveOverride}
-                    disabled={clearingOverride || saving}
+                    disabled={clearingOverride || saving || refreshingStatus}
                     className="cursor-pointer border-none bg-transparent p-0 font-semibold text-rust underline disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {clearingOverride ? 'Resetting…' : 'Reset to automatic'}
@@ -1926,13 +1832,33 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
           )}
 
+          {statusRefreshFailed && (
+            <div
+              role="alert"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-4 py-3 text-[13.5px] text-[#9c3a24]"
+            >
+              <span>
+                This bird’s status could not be refreshed after the last change. Saving the bird is paused until it
+                is.
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshBirdStatus()}
+                disabled={refreshingStatus || clearingOverride}
+                className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-6 py-2.5 text-[14px] font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {refreshingStatus ? 'Refreshing…' : 'Try again'}
+              </button>
+            </div>
+          )}
+
           <div className="mt-5 flex items-center gap-3 border-t border-line-3 pt-4">
             {confirmingRingCodeChange ? (
               <>
                 <button
                   type="button"
                   onClick={save}
-                  disabled={saving}
+                  disabled={saving || refreshingStatus || statusRefreshFailed}
                   className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? 'Saving…' : 'Confirm'}
@@ -1950,7 +1876,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <button
                 type="button"
                 onClick={save}
-                disabled={saving}
+                disabled={saving || refreshingStatus || statusRefreshFailed}
                 className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save changes'}
@@ -1969,8 +1895,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             <div>
               <div className="text-[15px] font-semibold text-ink">Sightings</div>
               <p className="m-0 mt-0.5 text-[13px] text-slate">
-                Every logged sighting for this bird. Edit a field directly, then use “Save changes”
-                above to persist it. Deleting a row also removes any photos attached to it.
+                Every logged sighting for this bird. Select a card to edit or delete that sighting.
+                Deleting it also removes any photos attached to it.
               </p>
             </div>
             {spotlogs && <CountBadge value={spotlogs.length} label="Sightings" />}
@@ -1989,154 +1915,23 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
           )}
 
           {!spotlogsLoading && spotlogs && spotlogs.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] border-collapse text-[13.5px]">
-                <thead>
-                  <tr className="border-b border-line-3 text-slate-2">
-                    <th className={TH} />
-                    <th className={TH}>Date</th>
-                    <th className={TH}>Status</th>
-                    <th className={TH}>Latitude</th>
-                    <th className={TH}>Longitude</th>
-                    <th className={TH}>Place</th>
-                    <th className={TH}>Grid ref</th>
-                    <th className={TH}>Email</th>
-                    <th className={TH}>Age</th>
-                    <th className={TH}>Notes</th>
-                    <th className={TH}>Photos</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {spotlogs.map((s) => {
-                    const rowForm = spotlogForms[s.spotId];
-                    if (!rowForm) return null;
-                    const confirming = deleteConfirmId === s.spotId;
-                    const busy = rowDeleting === s.spotId;
-                    return (
-                      <tr key={s.spotId} className="border-b border-line-3 align-top last:border-b-0">
-                        <td className="px-3 py-2.5">
-                          {!confirming ? (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteConfirmId(s.spotId)}
-                              disabled={saving}
-                              aria-label="Delete sighting"
-                              className="cursor-pointer rounded-[8px] p-1.5 text-[#9c3a24] hover:bg-[#fbeae5] disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <TrashIcon />
-                            </button>
-                          ) : (
-                            <div className="flex min-w-[190px] flex-col gap-1.5">
-                              <span className="text-[12px] text-[#9c3a24]">
-                                {s.photoCount > 0
-                                  ? `Delete this sighting and its ${s.photoCount} photo${s.photoCount === 1 ? '' : 's'}?`
-                                  : 'Delete this sighting?'}
-                              </span>
-                              <div className="flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => deleteSpotlog(s.spotId)}
-                                  disabled={busy || saving}
-                                  className="cursor-pointer rounded-[8px] border border-rust bg-rust px-3 py-1 text-[12.5px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  {busy ? 'Deleting…' : 'Confirm'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteConfirmId(null)}
-                                  disabled={busy || saving}
-                                  className="cursor-pointer rounded-[8px] border border-line-2 bg-white px-3 py-1 text-[12.5px] font-medium text-ink"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            type="date"
-                            value={rowForm.ts}
-                            onChange={(e) => setSpotlogField(s.spotId, { ts: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[135px]`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <select
-                            value={rowForm.isAlive ? 'alive' : 'dead'}
-                            onChange={(e) => setSpotlogField(s.spotId, { isAlive: e.target.value === 'alive' })}
-                            disabled={saving}
-                            className={DM_INPUT}
-                          >
-                            <option value="alive">Alive</option>
-                            <option value="dead">Dead</option>
-                          </select>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={rowForm.latitude}
-                            onChange={(e) => setSpotlogField(s.spotId, { latitude: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[100px] font-mono`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={rowForm.longitude}
-                            onChange={(e) => setSpotlogField(s.spotId, { longitude: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[100px] font-mono`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={rowForm.placeName}
-                            onChange={(e) => setSpotlogField(s.spotId, { placeName: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[140px]`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={rowForm.gridRef}
-                            onChange={(e) => setSpotlogField(s.spotId, { gridRef: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[100px] font-mono`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={rowForm.email}
-                            onChange={(e) => setSpotlogField(s.spotId, { email: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[160px]`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            value={rowForm.age}
-                            onChange={(e) => setSpotlogField(s.spotId, { age: e.target.value })}
-                            disabled={saving}
-                            className={`${DM_INPUT} min-w-[90px]`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <textarea
-                            value={rowForm.notes}
-                            onChange={(e) => setSpotlogField(s.spotId, { notes: e.target.value })}
-                            disabled={saving}
-                            rows={1}
-                            className={`${DM_INPUT} min-w-[160px] resize-y`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5 text-center text-slate">{s.photoCount || '—'}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ul className="m-0 grid list-none grid-cols-1 gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3">
+              {spotlogs.map((s) => (
+                <li key={s.spotId}>
+                  <SightingCard sighting={s} disabled={saving || clearingOverride} onOpen={() => setEditingId(s.spotId)} />
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {editing && (
+            <SightingEditModal
+              key={editing.spotId}
+              sighting={editing}
+              onClose={() => setEditingId(null)}
+              onSaved={applySavedSpotlog}
+              onDeleted={removeSpotlog}
+            />
           )}
         </div>
       )}

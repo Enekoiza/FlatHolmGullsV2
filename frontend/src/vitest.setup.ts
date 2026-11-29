@@ -35,6 +35,16 @@ class MemoryStorage implements Storage {
 
 vi.stubGlobal('localStorage', new MemoryStorage());
 
+// jsdom does not implement the modal methods of <dialog>; toggling `open` is all the tests need.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.open = false;
+  };
+}
+
 // Testing Library's own auto-cleanup only registers when vitest's `globals` option is enabled
 // (it gates on a global `afterEach` existing) — this project imports test functions explicitly
 // instead, so without this, jsdom's one-document-per-file behaviour would let renders from

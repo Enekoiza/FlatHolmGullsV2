@@ -98,6 +98,60 @@ public sealed class AdminBirdEditTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Getting_a_bird_by_metal_ring_returns_its_current_status()
+    {
+        await this.SeedAsync(db =>
+        {
+            var bird = SeedData.Bird(metalRing: "GJ7022", colourRingCode: "K22", colourRingColour: "White", alive: false);
+            bird.AliveManualOverride = true;
+            bird.AliveOverrideSetUtc = this.Factory.Clock.UtcNow;
+            db.Birds.Add(bird);
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<AdminBirdDto>("/admin/birds/GJ7022");
+
+        result!.MetalRing.ShouldBe("GJ7022");
+        result.Alive.ShouldBeFalse();
+        result.AliveManualOverride.ShouldBeTrue();
+        result.AliveOverrideSetUtc.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Getting_a_bird_matches_its_metal_ring_exactly()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: "GJ7021", colourRingCode: "K21", colourRingColour: "White", alive: true));
+            // A longer ring containing the requested one, newer so a substring search would list it first.
+            db.Birds.Add(SeedData.Bird(
+                metalRing: "GJ70210",
+                colourRingCode: "K23",
+                colourRingColour: "White",
+                alive: false,
+                ts: new DateTime(2022, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<AdminBirdDto>("/admin/birds/GJ7021");
+
+        result!.MetalRing.ShouldBe("GJ7021");
+        result.Alive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Getting_an_unknown_metal_ring_returns_404()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync("/admin/birds/DOES-NOT-EXIST");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Updating_a_bird_changes_species_alive_status_and_age()
     {
         await this.SeedAsync(db =>

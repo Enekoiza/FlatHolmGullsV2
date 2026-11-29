@@ -621,6 +621,12 @@ export async function searchAdminBirds(search: string): Promise<AdminBird[]> {
   return await res.json();
 }
 
+export async function getAdminBird(metalRing: string): Promise<AdminBird> {
+  const res = await fetch(`${API_BASE}/admin/birds/${encodeURIComponent(metalRing)}`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res);
+  return await res.json();
+}
+
 export async function updateAdminBird(metalRing: string, payload: UpdateAdminBirdPayload): Promise<AdminBird> {
   const res = await fetch(`${API_BASE}/admin/birds/${encodeURIComponent(metalRing)}`, {
     method: 'PUT',
