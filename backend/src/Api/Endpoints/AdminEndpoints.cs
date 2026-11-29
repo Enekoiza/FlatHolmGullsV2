@@ -163,6 +163,12 @@ public static class AdminEndpoints
             .WithSummary("Search birds by metal ring or colour ring code for manual data correction.")
             .Produces<IReadOnlyList<AdminBirdDto>>();
 
+        group.MapGet("/birds/{metalRing}", async (string metalRing, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new GetBirdQuery(metalRing), ct)))
+            .WithName("GetAdminBird")
+            .WithSummary("A single bird's editable record, matched exactly by its metal ring.")
+            .Produces<AdminBirdDto>();
+
         group.MapPut("/birds/{metalRing}", async (
                 string metalRing,
                 UpdateBirdRequest body,

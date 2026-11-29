@@ -1,8 +1,19 @@
 import { useId } from 'react';
 import type { AdminSpotlog } from '../services/api';
 
-/** A read-only summary of one sighting; the whole card is the control that opens it for editing. */
-export function SightingCard({ sighting, onOpen }: { sighting: AdminSpotlog; onOpen?: () => void }) {
+/**
+ * A read-only summary of one sighting; the whole card is the control that opens it for editing.
+ * While disabled, the card is inert.
+ */
+export function SightingCard({
+  sighting,
+  onOpen,
+  disabled = false,
+}: {
+  sighting: AdminSpotlog;
+  onOpen?: () => void;
+  disabled?: boolean;
+}) {
   const summaryId = useId();
   const { photoCount } = sighting;
 
@@ -10,9 +21,10 @@ export function SightingCard({ sighting, onOpen }: { sighting: AdminSpotlog; onO
     <button
       type="button"
       onClick={onOpen}
+      disabled={disabled}
       aria-label={`Edit sighting of ${sighting.sightedDateDisplay}`}
       aria-describedby={summaryId}
-      className="flex h-full w-full cursor-pointer flex-col rounded-[14px] border border-line bg-white p-4 text-left shadow-[0_4px_14px_rgba(20,38,47,0.05)] hover:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+      className="flex h-full w-full cursor-pointer flex-col rounded-[14px] border border-line bg-white p-4 text-left shadow-[0_4px_14px_rgba(20,38,47,0.05)] enabled:hover:border-teal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-60"
     >
       <span id={summaryId} className="flex w-full flex-1 flex-col gap-2">
         <span className="flex items-center justify-between gap-3">

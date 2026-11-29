@@ -1320,6 +1320,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   const [clearOverrideError, setClearOverrideError] = useState('');
 
   const [refreshingStatus, setRefreshingStatus] = useState(false);
+  const [statusRefreshFailed, setStatusRefreshFailed] = useState(false);
   const statusRequestId = useRef(0);
 
   // Guards against out-of-order responses: clicking a second bird before the first bird's
@@ -1337,6 +1338,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     setSpotlogsError('');
     setEditingId(null);
     setClearOverrideError('');
+    setStatusRefreshFailed(false);
 
     const requestId = ++spotlogsRequestId.current;
     setSpotlogsLoading(true);
@@ -1399,9 +1401,9 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
 
     setRefreshingStatus(true);
     try {
-      const fresh = (await api.searchAdminBirds(metalRing)).find((b) => b.metalRing === metalRing);
-      if (!fresh) throw new Error('Bird not found.');
+      const fresh = await api.getAdminBird(metalRing);
       if (!isCurrent()) return;
+      setStatusRefreshFailed(false);
       const status = {
         alive: fresh.alive,
         aliveManualOverride: fresh.aliveManualOverride,
@@ -1414,10 +1416,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
       setResults((current) => (current ?? []).map((b) => (b.metalRing === metalRing ? fresh : b)));
     } catch {
       if (isCurrent()) {
-        setSpotlogsError(
-          'The change was applied, but the bird’s status could not be refreshed. Search for the bird again ' +
-            'before saving its record.',
-        );
+        setStatusRefreshFailed(true);
       }
     } finally {
       if (statusRequestId.current === requestId) setRefreshingStatus(false);
@@ -1487,7 +1486,8 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
     // The results list, search form and every field are also disabled while saving (see the JSX
     // below), so in normal use this can't actually change mid-save; it's a second line of defence
     // against any path that could still change the selection (e.g. a search that resolves to a
-    // single match while a previous save is still in flight).
+    // single match while a previous save is still in flight). The sighting cards are also disabled
+    // while saving, so no sighting change or status refresh can start mid-save.
     const selectionId = spotlogsRequestId.current;
     const isCurrentSelection = () => spotlogsRequestId.current === selectionId;
 
@@ -1795,13 +1795,33 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
           )}
 
+          {statusRefreshFailed && (
+            <div
+              role="alert"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-4 py-3 text-[13.5px] text-[#9c3a24]"
+            >
+              <span>
+                The sighting change was saved, but this bird’s status could not be refreshed. Saving the bird is
+                paused until it is.
+              </span>
+              <button
+                type="button"
+                onClick={() => void refreshBirdStatus()}
+                disabled={refreshingStatus}
+                className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-6 py-2.5 text-[14px] font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {refreshingStatus ? 'Refreshing…' : 'Try again'}
+              </button>
+            </div>
+          )}
+
           <div className="mt-5 flex items-center gap-3 border-t border-line-3 pt-4">
             {confirmingRingCodeChange ? (
               <>
                 <button
                   type="button"
                   onClick={save}
-                  disabled={saving || refreshingStatus}
+                  disabled={saving || refreshingStatus || statusRefreshFailed}
                   className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? 'Saving…' : 'Confirm'}
@@ -1819,7 +1839,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <button
                 type="button"
                 onClick={save}
-                disabled={saving || refreshingStatus}
+                disabled={saving || refreshingStatus || statusRefreshFailed}
                 className="cursor-pointer rounded-[10px] border border-rust bg-rust px-6 py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save changes'}
@@ -1861,7 +1881,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             <ul className="m-0 grid list-none grid-cols-1 gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3">
               {spotlogs.map((s) => (
                 <li key={s.spotId}>
-                  <SightingCard sighting={s} onOpen={() => setEditingId(s.spotId)} />
+                  <SightingCard sighting={s} disabled={saving} onOpen={() => setEditingId(s.spotId)} />
                 </li>
               ))}
             </ul>
