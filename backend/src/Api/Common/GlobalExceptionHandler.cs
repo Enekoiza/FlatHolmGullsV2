@@ -130,7 +130,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             // deliberately not included here: the only intentional source (SpreadsheetReader's
             // unsupported-extension case) throws BadRequestException instead, so a genuine
             // NotSupportedException now falls through to the 500 below on purpose — it means a
-            // real BCL/EF/ImageSharp/System.Text.Json bug, not a client mistake.
+            // real BCL/EF/SkiaSharp/System.Text.Json bug, not a client mistake.
             InvalidDataException or JsonException => (
                 StatusCodes.Status400BadRequest,
                 ErrorCodes.MalformedRequest,

@@ -5,11 +5,13 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          leaflet: ['leaflet', 'react-leaflet', 'leaflet.markercluster'],
-          recharts: ['recharts'],
+        codeSplitting: {
+          groups: [
+            { name: 'leaflet', test: /node_modules[\\/](leaflet|react-leaflet|@react-leaflet|leaflet\.markercluster)[\\/]/ },
+            { name: 'recharts', test: /node_modules[\\/]recharts[\\/]/ },
+          ],
         },
       },
     },

@@ -6,6 +6,7 @@ using Api.Endpoints;
 using Api.IntegrationTests.Harness;
 using Application.Features.News;
 using Domain.Entities;
+using Infrastructure.Html;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -118,6 +119,19 @@ public sealed class NewsTests : IntegrationTestBase
         created!.Body.ShouldContain("<strong>world</strong>");
         created.Body.ShouldNotContain("<script>");
         created.Body.ShouldNotContain("alert(");
+    }
+
+    [Theory]
+    [InlineData("<p>Hi<script>alert(1)</script></p>", "<p>Hi</p>")]
+    [InlineData("<p onclick=\"alert(1)\">Hi</p>", "<p>Hi</p>")]
+    [InlineData("<img src=\"/photos/a.jpg\" onerror=\"alert(1)\">", "<img src=\"/photos/a.jpg\" loading=\"lazy\" decoding=\"async\">")]
+    [InlineData("<a href=\"javascript:alert(1)\">Hi</a>", "<a rel=\"noopener noreferrer\" target=\"_blank\">Hi</a>")]
+    [InlineData("<a href=\"jav&#x09;ascript:alert(1)\">Hi</a>", "<a rel=\"noopener noreferrer\" target=\"_blank\">Hi</a>")]
+    [InlineData("<p style=\"background:url(javascript:alert(1))\">Hi</p>", "<p>Hi</p>")]
+    [InlineData("<svg><p><style><img src=x onerror=alert(1)></style></p></svg>", "<p></p>")]
+    public void Sanitizer_neutralises_script_injection(string input, string expected)
+    {
+        new GanssHtmlSanitizer().Sanitize(input).ShouldBe(expected);
     }
 
     [Fact]

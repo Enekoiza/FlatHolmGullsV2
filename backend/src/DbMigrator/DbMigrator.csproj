@@ -10,6 +10,8 @@
          what let the System.Drawing.Common pin below be removed — it existed only because
          MySql.Data pulled in a vulnerable transitive version. -->
     <PackageReference Include="dbup-mysql" Version="6.1.0" />
+    <!-- Direct reference only to lift dbup-mysql's transitive 2.3.5 past GHSA-473q-m89c-ghf8. -->
+    <PackageReference Include="MySqlConnector" Version="2.6.2" />
   </ItemGroup>
 
   <ItemGroup>

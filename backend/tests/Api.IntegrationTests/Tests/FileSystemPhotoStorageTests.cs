@@ -6,10 +6,7 @@ using Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shouldly;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Memory;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 /// <summary>
@@ -110,7 +107,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
 
         thumbnail.ShouldNotBeNull();
         thumbnail.ContentType.ShouldBe("image/jpeg");
-        using (var image = await Image.LoadAsync(thumbnail.Content, CancellationToken.None))
+        using (var image = SKBitmap.Decode(thumbnail.Content))
         {
             // 1200x800 downscaled to fit within 500x500 keeps the 3:2 aspect ratio.
             image.Width.ShouldBe(500);
@@ -138,7 +135,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         // SaveAsync itself, generated from the bytes already in memory rather than re-reading them
         // back off disk on first request.
         var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
-        using var image = await Image.LoadAsync(thumbPath, CancellationToken.None);
+        using var image = SKBitmap.Decode(thumbPath);
         image.Width.ShouldBe(500);
         image.Height.ShouldBe(333);
     }
@@ -158,7 +155,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
             CancellationToken.None);
 
         // SaveAsync's own eager attempt already hit the budget and wrote the marker — reset so
-        // this test exercises OpenThumbnailAsync's Image.IdentifyAsync call directly, not just a
+        // this test exercises OpenThumbnailAsync's own header check directly, not just a
         // cache hit against SaveAsync's marker.
         this.ResetThumbsCache();
 
@@ -169,7 +166,7 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         result.Content.Dispose();
 
         // Marked the same way as an undecodable file — dimensions never change, so this is just
-        // as permanent a property of the photo, and a repeat request shouldn't re-run Identify.
+        // as permanent a property of the photo, and a repeat request shouldn't re-read the header.
         var markerPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
         Path.GetExtension(markerPath).ShouldBe(".nothumb");
     }
@@ -364,6 +361,176 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         File.Exists(negativeMarkerPath).ShouldBeFalse();
     }
 
+    [Theory]
+    // Every EXIF orientation, with the corner of the upright thumbnail where the stored top-left
+    // (red) quadrant has to end up.
+    [InlineData(1, false, false)]
+    [InlineData(2, true, false)]
+    [InlineData(3, true, true)]
+    [InlineData(4, false, true)]
+    [InlineData(5, false, false)]
+    [InlineData(6, true, false)]
+    [InlineData(7, true, true)]
+    [InlineData(8, false, true)]
+    public async Task Thumbnail_applies_exif_orientation(int orientation, bool expectedRight, bool expectedBottom)
+    {
+        var source = WithExifOrientation(CreateCornerJpegBytes(width: 800, height: 400), (byte)orientation);
+
+        using var thumbnail = await this.GenerateThumbnailAsync("corner.jpg", "image/jpeg", source);
+
+        var swapsAxes = orientation >= 5;
+        thumbnail.Width.ShouldBe(swapsAxes ? 250 : 500);
+        thumbnail.Height.ShouldBe(swapsAxes ? 500 : 250);
+
+        var x = expectedRight ? thumbnail.Width - 20 : 20;
+        var y = expectedBottom ? thumbnail.Height - 20 : 20;
+        thumbnail.GetPixel(x, y).Red.ShouldBeGreaterThan((byte)200);
+        thumbnail.GetPixel(x, y).Blue.ShouldBeLessThan((byte)60);
+    }
+
+    [Fact]
+    public async Task Thumbnail_flattens_transparency_onto_white()
+    {
+        var source = CreateImageBytes(600, 600, SKColors.Transparent, SKEncodedImageFormat.Png);
+
+        using var thumbnail = await this.GenerateThumbnailAsync("clear.png", "image/png", source);
+
+        var pixel = thumbnail.GetPixel(250, 250);
+        pixel.Red.ShouldBeGreaterThan((byte)250);
+        pixel.Green.ShouldBeGreaterThan((byte)250);
+        pixel.Blue.ShouldBeGreaterThan((byte)250);
+    }
+
+    [Fact]
+    public async Task Thumbnail_carries_no_exif()
+    {
+        var source = WithExifOrientation(CreateCornerJpegBytes(width: 800, height: 400), orientation: 1);
+        source.AsSpan().IndexOf("Exif"u8).ShouldBeGreaterThan(0);
+
+        await this.CreateStorage().SaveAsync(
+            new PhotoContent("tagged.jpg", "image/jpeg", source), CancellationToken.None);
+
+        var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs"), "*.jpg").ShouldHaveSingleItem();
+        var bytes = await File.ReadAllBytesAsync(thumbPath);
+        bytes.AsSpan().IndexOf("Exif"u8).ShouldBe(-1);
+    }
+
+    [Theory]
+    [InlineData("bird.png", "image/png", SKEncodedImageFormat.Png)]
+    [InlineData("bird.webp", "image/webp", SKEncodedImageFormat.Webp)]
+    public async Task Thumbnail_is_a_jpeg_for_png_and_webp_sources(string name, string contentType, SKEncodedImageFormat format)
+    {
+        var storage = this.CreateStorage();
+        var storedName = await storage.SaveAsync(
+            new PhotoContent(name, contentType, CreateImageBytes(900, 600, SKColors.Green, format)),
+            CancellationToken.None);
+        this.ResetThumbsCache();
+
+        var thumbnail = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+
+        thumbnail.ShouldNotBeNull();
+        thumbnail.ContentType.ShouldBe("image/jpeg");
+        using (thumbnail.Content)
+        {
+            using var codec = SKCodec.Create(thumbnail.Content);
+            codec.EncodedFormat.ShouldBe(SKEncodedImageFormat.Jpeg);
+            codec.Info.Width.ShouldBe(500);
+            codec.Info.Height.ShouldBe(333);
+        }
+    }
+
+    [Fact]
+    public async Task Thumbnail_keeps_aspect_ratio_within_500px()
+    {
+        var source = CreateImageBytes(600, 1200, SKColors.Green, SKEncodedImageFormat.Jpeg);
+
+        using var thumbnail = await this.GenerateThumbnailAsync("tall.jpg", "image/jpeg", source);
+
+        thumbnail.Width.ShouldBe(250);
+        thumbnail.Height.ShouldBe(500);
+    }
+
+    [Fact]
+    public async Task Thumbnail_of_a_small_photo_keeps_current_sizing()
+    {
+        var source = CreateImageBytes(200, 100, SKColors.Green, SKEncodedImageFormat.Jpeg);
+
+        using var thumbnail = await this.GenerateThumbnailAsync("small.jpg", "image/jpeg", source);
+
+        thumbnail.Width.ShouldBe(500);
+        thumbnail.Height.ShouldBe(250);
+    }
+
+    [Fact]
+    public async Task Truncated_jpeg_keeps_current_fallback()
+    {
+        var full = CreateCornerJpegBytes(width: 800, height: 400);
+
+        using var thumbnail = await this.GenerateThumbnailAsync("cut.jpg", "image/jpeg", full[..(full.Length / 2)]);
+
+        thumbnail.Width.ShouldBe(500);
+        thumbnail.Height.ShouldBe(250);
+    }
+
+    [Fact]
+    public async Task Thumbnail_is_not_generated_for_unsupported_formats()
+    {
+        var gif = Convert.FromBase64String("R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==");
+
+        await this.CreateStorage().SaveAsync(
+            new PhotoContent("disguised.jpg", "image/jpeg", gif), CancellationToken.None);
+
+        var markerPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetExtension(markerPath).ShouldBe(".nothumb");
+    }
+
+    [Fact]
+    public async Task Thumbnail_is_refused_when_the_decode_buffer_would_exceed_256MB()
+    {
+        // Under the pixel budget, but 8200 x 8200 x 4 bytes is just over 256MB, and a PNG cannot
+        // be decoded at a reduced scale.
+        var source = CreateImageBytes(8200, 8200, SKColors.White, SKEncodedImageFormat.Png, SKColorType.Gray8);
+
+        await this.CreateStorage().SaveAsync(
+            new PhotoContent("large.png", "image/png", source), CancellationToken.None);
+
+        var markerPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetExtension(markerPath).ShouldBe(".nothumb");
+    }
+
+    [Fact]
+    public async Task Thumbnail_cache_name_keeps_the_v1_500_78_tag()
+    {
+        await this.CreateStorage().SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(1200, 800)), CancellationToken.None);
+
+        var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetFileName(thumbPath).ShouldEndWith(".v1-500-78.jpg");
+    }
+
+    [Fact]
+    public void Encode_returns_null_instead_of_throwing_when_the_bitmap_has_no_pixels()
+    {
+        var method = typeof(FileSystemPhotoStorage).Assembly
+            .GetType("Infrastructure.Storage.SkiaThumbnailRenderer")!
+            .GetMethod("Encode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        // Never allocated, so there are no pixels to peek at.
+        using var empty = new SKBitmap();
+
+        var result = Should.NotThrow(
+            () => method.Invoke(null, [empty, new SKSizeI(800, 400), SKEncodedOrigin.TopLeft]));
+
+        result.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Infrastructure_does_not_reference_ImageSharp()
+    {
+        typeof(FileSystemPhotoStorage).Assembly.GetReferencedAssemblies()
+            .Select(a => a.Name)
+            .ShouldNotContain("SixLabors.ImageSharp");
+    }
+
     /// <summary>Deletes <paramref name="fileToDeleteOnFirstRead"/> the first time it's read from — stands in for a concurrent admin delete landing mid-decode.</summary>
     private sealed class DeleteOnFirstReadStream(byte[] content, string fileToDeleteOnFirstRead) : MemoryStream(content)
     {
@@ -389,23 +556,68 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         }
     }
 
-    // Deliberately not SixLabors.ImageSharp.Configuration.Default: that's the process-wide static
-    // instance Infrastructure.DependencyInjection.AddInfrastructure mutates to a 256MB decode-buffer
-    // limit, so building a >256MB fixture here (see the 10100x10050 case below) would fail whenever
-    // this test happens to run in the same process *after* any WebApplicationFactory-backed test —
-    // an order-dependent flake, not anything about the photo itself. A dedicated Configuration with
-    // its own, generously-sized allocator keeps fixture construction independent of that shared state.
-    private static readonly Configuration FixtureConfiguration = new()
-    {
-        MemoryAllocator = MemoryAllocator.Create(new MemoryAllocatorOptions { AllocationLimitMegabytes = 512 }),
-    };
+    private FileSystemPhotoStorage CreateStorage() => new(
+        Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+        NullLogger<FileSystemPhotoStorage>.Instance);
 
-    private static byte[] CreateJpegBytes(int width, int height)
+    /// <summary>Stores <paramref name="content"/> and returns its thumbnail, generated from a cold cache.</summary>
+    private async Task<SKBitmap> GenerateThumbnailAsync(string name, string contentType, byte[] content)
     {
-        using var image = new Image<Rgba32>(FixtureConfiguration, width, height);
-        using var stream = new MemoryStream();
-        image.Save(stream, new JpegEncoder());
-        return stream.ToArray();
+        var storage = this.CreateStorage();
+        var storedName = await storage.SaveAsync(new PhotoContent(name, contentType, content), CancellationToken.None);
+        this.ResetThumbsCache();
+
+        var thumbnail = await storage.OpenThumbnailAsync(storedName, CancellationToken.None);
+        thumbnail.ShouldNotBeNull();
+        using (thumbnail.Content)
+        {
+            // The original coming back instead would mean no thumbnail was generated.
+            thumbnail.FileName.ShouldNotBe(storedName);
+            return SKBitmap.Decode(thumbnail.Content);
+        }
+    }
+
+    private static byte[] CreateJpegBytes(int width, int height) =>
+        CreateImageBytes(width, height, SKColors.Black, SKEncodedImageFormat.Jpeg, SKColorType.Gray8);
+
+    private static byte[] CreateImageBytes(
+        int width, int height, SKColor colour, SKEncodedImageFormat format, SKColorType colourType = SKColorType.Rgba8888)
+    {
+        var alphaType = colourType == SKColorType.Gray8 ? SKAlphaType.Opaque : SKAlphaType.Premul;
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, colourType, alphaType));
+        bitmap.Erase(colour);
+        using var data = bitmap.Encode(format, 90);
+        return data.ToArray();
+    }
+
+    /// <summary>A blue JPEG with a red top-left quadrant.</summary>
+    private static byte[] CreateCornerJpegBytes(int width, int height)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Blue);
+            using var paint = new SKPaint { Color = SKColors.Red };
+            canvas.DrawRect(new SKRect(0, 0, width / 2f, height / 2f), paint);
+        }
+
+        using var data = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90);
+        return data.ToArray();
+    }
+
+    /// <summary>Inserts a minimal EXIF APP1 segment, holding only the orientation tag, after the JPEG start marker.</summary>
+    private static byte[] WithExifOrientation(byte[] jpeg, byte orientation)
+    {
+        byte[] segment =
+        [
+            0xFF, 0xE1, 0x00, 0x22,
+            (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0x00, 0x00,
+            (byte)'M', (byte)'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
+            0x00, 0x01,
+            0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+        ];
+        return [.. jpeg[..2], .. segment, .. jpeg[2..]];
     }
 
     public void Dispose()
