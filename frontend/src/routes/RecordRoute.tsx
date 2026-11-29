@@ -56,7 +56,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     // reused ring could share with another bird. BirdRecordRoute stays on this URL (it never
     // rewrites an already-safe one), so this is also the sighting's final address.
     setCarriedObserver({ observer, email });
-    navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
+    void navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
       state: {
         newSpotId: result.spotId,
         repeatSighting: { ring, colour, species } satisfies RepeatSighting,

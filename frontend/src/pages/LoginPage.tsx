@@ -54,7 +54,7 @@ export function LoginPage({
       )}
 
       <form
-        onSubmit={submit}
+        onSubmit={(e) => void submit(e)}
         className="rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]"
       >
         <div className="flex flex-col gap-[15px]">

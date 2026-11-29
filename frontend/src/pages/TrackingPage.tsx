@@ -82,7 +82,7 @@ export function TrackingPage() {
       }
       // Route to the shareable, deep-linkable record page. /bird/:ring loads the
       // bird from the URL alone, so the link can be copied and sent to anyone.
-      navigate(birdPath(response.birds[0]));
+      void navigate(birdPath(response.birds[0]));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed. Please try again.');
     } finally {
@@ -104,7 +104,7 @@ export function TrackingPage() {
       />
 
       <form
-        onSubmit={search}
+        onSubmit={(e) => void search(e)}
         className="mb-6 rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]"
       >
         <div className="mb-4 inline-flex rounded-[10px] border border-line-2 bg-white p-1">
@@ -160,7 +160,7 @@ export function TrackingPage() {
         {error && <div className={ERROR}>{error}</div>}
       </form>
 
-      {candidates && <CandidatePicker candidates={candidates} onPick={(record) => navigate(candidatePath(record))} />}
+      {candidates && <CandidatePicker candidates={candidates} onPick={(record) => void navigate(candidatePath(record))} />}
     </div>
   );
 }

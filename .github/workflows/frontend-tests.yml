@@ -39,6 +39,9 @@ jobs:
       - name: Type check
         run: pnpm exec tsc -b
 
+      - name: Lint
+        run: pnpm lint
+
       - name: Run tests
         run: pnpm test
 

@@ -1,5 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import {
+  Link,
+  Navigate,
+  NavigationType,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from 'react-router-dom';
 import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
 import { Header } from './components/Header';
@@ -70,7 +79,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    api.recordVisit();
+    void api.recordVisit();
   }, []);
 
   // Plain <Routes>/<Route> (not a data router) has no built-in scroll restoration — without
@@ -80,7 +89,7 @@ export function App() {
   // navigation isn't overwritten — e.g. Back from a bird record to a long list should return to
   // where the visitor left off, not jump to the top.
   useEffect(() => {
-    if (navigationType !== 'POP') {
+    if (navigationType !== NavigationType.Pop) {
       window.scrollTo(0, 0);
     }
   }, [location.pathname, navigationType]);
@@ -89,7 +98,7 @@ export function App() {
     api.setUnauthorizedHandler(() => {
       setSignedIn(false);
       setSessionExpired(true);
-      navigate('/login');
+      void navigate('/login');
     });
     return () => api.setUnauthorizedHandler(null);
   }, [navigate]);
@@ -123,13 +132,13 @@ export function App() {
     await api.login(username, password);
     setSignedIn(true);
     setSessionExpired(false);
-    navigate('/admin/overview');
+    void navigate('/admin/overview');
   };
 
   const logout = () => {
     api.clearToken();
     setSignedIn(false);
-    navigate('/');
+    void navigate('/');
   };
 
   return (
@@ -169,7 +178,7 @@ export function App() {
                 // admin bundle (AdminPage, the Leaflet map stack, the gallery, every admin
                 // sub-UI) purely to be told to go to /login.
                 signedIn ? (
-                  <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={toggleColour} />
+                  <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={(name) => void toggleColour(name)} />
                 ) : (
                   <Navigate to="/login" replace />
                 )

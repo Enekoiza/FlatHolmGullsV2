@@ -18,7 +18,6 @@ export function AdminGallery() {
 
   useEffect(() => {
     let isActive = true;
-    setLoading(true);
     api
       .getAdminGalleryPhotos(page, GALLERY_PAGE_SIZE)
       .then((r) => {
@@ -42,6 +41,13 @@ export function AdminGallery() {
   const items = photos ?? [];
   const totalPages = Math.max(1, Math.ceil(totalCount / GALLERY_PAGE_SIZE));
 
+  // Only called by the buttons, which are disabled at either end, so the page always changes
+  // and the fetch it triggers is what ends the loading state.
+  const goToPage = (next: number) => {
+    setLoading(true);
+    setPage(next);
+  };
+
   return (
     <div>
       <PageHeader
@@ -53,14 +59,14 @@ export function AdminGallery() {
         actions={
           <>
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => goToPage(page - 1)}
               disabled={page <= 1 || loading}
               className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Prev
             </button>
             <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => goToPage(page + 1)}
               disabled={page >= totalPages || loading}
               className="cursor-pointer rounded-[10px] border border-line-2 bg-white px-3 py-2.5 text-[13px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >

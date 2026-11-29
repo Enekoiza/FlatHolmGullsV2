@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
@@ -89,11 +89,13 @@ export function BirdRecordPage({
   // newSpotId/selectedSpotId, not the ring param the route effect keys on — without this, the
   // useState initialiser above only ran once and the map/history kept highlighting the
   // previous selection with no visible feedback.
-  useEffect(() => {
+  const [requestedSpotId, setRequestedSpotId] = useState(initialSpotId);
+  if (requestedSpotId !== initialSpotId) {
+    setRequestedSpotId(initialSpotId);
     if (initialSpotId != null) {
       setSelectedId(`spot-${initialSpotId}`);
     }
-  }, [initialSpotId]);
+  }
 
   const photosBySpotId = useMemo(() => {
     const map = new Map<number, PhotoDto[]>();
@@ -150,7 +152,7 @@ export function BirdRecordPage({
             <button
               type="button"
               onClick={() =>
-                navigate('/', {
+                void navigate('/', {
                   state: {
                     repeatSighting: {
                       ring: repeatSighting.ring,
@@ -199,7 +201,7 @@ export function BirdRecordPage({
 
         <div className="flex w-full flex-wrap items-center gap-2.5 border-t border-line-3 pt-4">
           <button
-            onClick={() => download('pdf')}
+            onClick={() => void download('pdf')}
             disabled={downloading !== null}
             className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-rust bg-rust px-[18px] py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.26)] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -207,7 +209,7 @@ export function BirdRecordPage({
             {downloading === 'pdf' ? 'Preparing…' : 'Download as PDF'}
           </button>
           <button
-            onClick={() => download('xlsx')}
+            onClick={() => void download('xlsx')}
             disabled={downloading !== null}
             className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-[#cdbfa2] bg-white px-[18px] py-2.5 text-[14px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >

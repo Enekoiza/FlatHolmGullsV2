@@ -342,7 +342,7 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
   it('reopens the dialog if the browser force-closes it with unsaved edits', async () => {
     const user = await openBird([spotlog()]);
     const forceClose = () => {
-      const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+      const dialog = screen.getByRole<HTMLDialogElement>('dialog');
       dialog.close();
       fireEvent(dialog, new Event('close'));
       return dialog;
