@@ -105,8 +105,6 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         Environment.SetEnvironmentVariable("Cors__AllowedOrigins__0", "https://tests.invalid");
         Environment.SetEnvironmentVariable("PhotoStorage__RootPath", Path.Combine(this.storageRootPath, "photos"));
         Environment.SetEnvironmentVariable("EmbedStorage__RootPath", Path.Combine(this.storageRootPath, "embeds"));
-        Environment.SetEnvironmentVariable("Eniflare__Url", string.Empty);
-        Environment.SetEnvironmentVariable("Eniflare__ApiKey", string.Empty);
         Environment.SetEnvironmentVariable("GoogleGeoLocApiKey", string.Empty);
         Environment.SetEnvironmentVariable("Resend__ApiKey", string.Empty);
     }
