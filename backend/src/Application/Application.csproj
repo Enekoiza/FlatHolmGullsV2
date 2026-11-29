@@ -6,18 +6,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Pinned to 12.4.1: MediatR 13+ requires a commercial license (LuckyPenny Software's
-         RPL-1.5/commercial dual license), free only under a revenue/funding threshold. 12.4.1
+    <!-- Pinned to 12.5.0: MediatR 13+ requires a commercial license (LuckyPenny Software's
+         RPL-1.5/commercial dual license), free only under a revenue/funding threshold. 12.5.0
          is the last Apache-2.0 release. Do not bump without a licensing decision. -->
-    <PackageReference Include="MediatR" Version="12.4.1" />
-    <!-- Pinned to 9.0.0: Pomelo.EntityFrameworkCore.MySql (Infrastructure.csproj) has no
+    <PackageReference Include="MediatR" Version="12.5.0" />
+    <!-- Pinned to 9.0.x: Pomelo.EntityFrameworkCore.MySql (Infrastructure.csproj) has no
          release supporting EF Core 10 yet — tracked upstream at
          https://github.com/PomeloFoundation/Pomelo.EntityFrameworkCore.MySql/issues/2007.
-         EF Core 9 (STS) is supported until 2026-11-10; revisit this pin before then. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.0" />
-    <PackageReference Include="FluentValidation" Version="12.1.1" />
-    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.10" />
+         EF Core 9 (STS) support ended on 2026-11-10; move to 10.x as soon as Pomelo allows it. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
+    <PackageReference Include="FluentValidation" Version="12.2.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
   </ItemGroup>
 
 </Project>

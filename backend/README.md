@@ -134,5 +134,5 @@ All errors are RFC 7807 **ProblemDetails** with a stable machine-readable `code`
   (EF Core, `Microsoft.AspNetCore.Identity.EntityFrameworkCore`) is pinned to **9.0.x** while the
   app targets **net10.0**; the ASP.NET Core layer (JWT) is on 10.0.x. Bump the EF stack to
   10.x once Pomelo ships an EF Core 10 release.
-- **MediatR** is pinned to **12.4.1** (the last MIT-licensed line); 13+ requires a commercial licence.
+- **MediatR** is pinned to **12.5.0** (the last Apache-2.0 release); 13+ requires a commercial licence.
 ```
