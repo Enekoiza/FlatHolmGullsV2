@@ -8,21 +8,24 @@ using SkiaSharp;
 /// </summary>
 internal static class SkiaThumbnailRenderer
 {
-    private const int MaxDimension = 500;
-    private const int JpegQuality = 78;
+    internal const int MaxDimension = 500;
+    internal const int JpegQuality = 78;
 
     // Comfortably above real phone camera output (including 48-108MP modes — an iPhone 16 Pro's
     // 48MP shot is already 2% under a 50M budget) while still rejecting a small file that claims
     // absurd dimensions (e.g. a 1MB PNG that decodes to 25000x25000) from the header alone.
     private const long MaxDecodablePixels = 100_000_000;
 
-    // Bounds the pixel buffer a single decode may allocate, after any reduced-scale decoding the
-    // format supports. It is per decode, not process-wide: what bounds concurrent decodes is
+    // Bounds the pixel buffer of a single decode, after any reduced-scale decoding the format
+    // supports. When downscaling, linear mipmap sampling adds up to about a third more on top.
+    // Each decode also holds two copies of the source file (the read buffer and Skia's copy), and
+    // a third on upload (the caller's array), each bounded by Upload:MaxFileSizeBytes. The limit
+    // is per decode, not process-wide: concurrency is bounded by
     // FileSystemPhotoStorage.ThumbnailGenerationGate, so worst-case memory is roughly
-    // ProcessorCount x this limit.
+    // ProcessorCount x (4/3 x this limit + a few source-sized buffers).
     private const long MaxDecodeBufferBytes = 256L * 1024 * 1024;
 
-    public static ThumbnailRendering Render(byte[] source)
+    public static ThumbnailRendering Render(ReadOnlySpan<byte> source)
     {
         // Only the header is parsed here; nothing is allocated for pixels until the checks pass.
         using var data = SKData.CreateCopy(source);
@@ -67,7 +70,10 @@ internal static class SkiaThumbnailRenderer
             return ThumbnailRendering.Rejected($"decoding failed with {result}");
         }
 
-        return ThumbnailRendering.Success(Encode(decoded, size, codec.EncodedOrigin));
+        var jpeg = Encode(decoded, size, codec.EncodedOrigin);
+        return jpeg is null
+            ? ThumbnailRendering.Unavailable("the thumbnail could not be drawn or encoded")
+            : ThumbnailRendering.Success(jpeg);
     }
 
     /// <summary>
@@ -89,7 +95,7 @@ internal static class SkiaThumbnailRenderer
         return full;
     }
 
-    private static byte[] Encode(SKBitmap decoded, SKSizeI sourceSize, SKEncodedOrigin origin)
+    private static byte[]? Encode(SKBitmap decoded, SKSizeI sourceSize, SKEncodedOrigin origin)
     {
         // Origins from LeftTop onwards are rotated a quarter turn, so width and height swap.
         var swapsAxes = origin >= SKEncodedOrigin.LeftTop;
@@ -116,7 +122,13 @@ internal static class SkiaThumbnailRenderer
             var sampling = scale < 1
                 ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)
                 : new SKSamplingOptions(SKCubicResampler.Mitchell);
-            using var image = SKImage.FromPixels(decoded.PeekPixels());
+            using var pixels = decoded.PeekPixels();
+            using var image = pixels is null ? null : SKImage.FromPixels(pixels);
+            if (image is null)
+            {
+                return null;
+            }
+
             canvas.DrawImage(image, 0, 0, sampling);
         }
 
@@ -124,7 +136,7 @@ internal static class SkiaThumbnailRenderer
         // embedded GPS/EXIF data via the public /photos/{name} route, but there's no reason for
         // the thumbnail to carry a second, redundant copy of it.
         using var encoded = thumbnail.Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
-        return encoded.ToArray();
+        return encoded?.ToArray();
     }
 
     /// <summary>Maps stored pixel coordinates onto an upright canvas of the given size.</summary>

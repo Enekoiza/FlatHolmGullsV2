@@ -1,6 +1,7 @@
 namespace Infrastructure.Storage;
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using Application.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,11 +10,13 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
 {
     private const string ThumbnailDirectoryName = "thumbs";
 
-    // Changing the size or quality in SkiaThumbnailRenderer changes what a cached file on disk
-    // actually represents, so both are baked into the marker suffix and the ETag (see
-    // PhotoEndpoints) — old thumbnails/markers simply miss the new name and get regenerated
-    // rather than being served (or cached) as if they matched the new settings.
-    private const string ThumbnailVersionTag = "v1-500-78";
+    // Built from SkiaThumbnailRenderer's size and quality, so changing either automatically
+    // changes the cache file name and therefore the ETag (see PhotoEndpoints) — old
+    // thumbnails/markers then miss and are regenerated. Bump the "v1" prefix by hand only when
+    // the rendering output changes in some other way.
+    private static readonly string ThumbnailVersionTag = string.Create(
+        CultureInfo.InvariantCulture,
+        $"v1-{SkiaThumbnailRenderer.MaxDimension}-{SkiaThumbnailRenderer.JpegQuality}");
 
     // A source photo that fails to decode as an image writes this zero-byte marker next to
     // where its thumbnail would have gone, so the (public, anonymous) thumbnail endpoint doesn't
@@ -203,8 +206,10 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             // No thumbnail and no negative marker on disk. If a generation just ran, this means
-            // it failed *transiently* (see TryGenerateThumbnailFromStreamAsync, which deliberately
-            // writes no marker in that case so a later request can retry) —
+            // it failed *transiently*: SkiaThumbnailRenderer returned
+            // ThumbnailRendering.Unavailable (the pixel buffer could not be allocated, or the
+            // thumbnail could not be drawn or encoded), and TryGenerateThumbnailFromStreamAsync
+            // deliberately writes no marker in that case so a later request can retry —
             // that photo is not broken, just momentarily un-thumbnailable, so the original is the
             // right thing to serve rather than a 404 the photo itself doesn't warrant. The other
             // way to reach this catch — the photo was deleted in the instant between the checks
@@ -284,7 +289,7 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
             using var buffer = new MemoryStream();
             await source.CopyToAsync(buffer, CancellationToken.None);
 
-            var rendering = SkiaThumbnailRenderer.Render(buffer.ToArray());
+            var rendering = SkiaThumbnailRenderer.Render(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
             if (rendering.Jpeg is null)
             {
                 this.logger.LogWarning(
@@ -336,13 +341,6 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
             }
 
             return true;
-        }
-        catch (EndOfStreamException ex)
-        {
-            // A truncated read is a transient condition rather than a property of the file itself —
-            // no marker, so a later request gets to try again.
-            this.logger.LogWarning(ex, "Could not generate a thumbnail for {FileName}; will retry on a later request", safeName);
-            return false;
         }
         finally
         {

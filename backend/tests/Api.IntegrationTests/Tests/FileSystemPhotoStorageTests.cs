@@ -499,6 +499,31 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Thumbnail_cache_name_keeps_the_v1_500_78_tag()
+    {
+        await this.CreateStorage().SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", CreateJpegBytes(1200, 800)), CancellationToken.None);
+
+        var thumbPath = Directory.GetFiles(Path.Combine(this.rootPath, "thumbs")).ShouldHaveSingleItem();
+        Path.GetFileName(thumbPath).ShouldEndWith(".v1-500-78.jpg");
+    }
+
+    [Fact]
+    public void Encode_returns_null_instead_of_throwing_when_the_bitmap_has_no_pixels()
+    {
+        var method = typeof(FileSystemPhotoStorage).Assembly
+            .GetType("Infrastructure.Storage.SkiaThumbnailRenderer")!
+            .GetMethod("Encode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        // Never allocated, so there are no pixels to peek at.
+        using var empty = new SKBitmap();
+
+        var result = Should.NotThrow(
+            () => method.Invoke(null, [empty, new SKSizeI(800, 400), SKEncodedOrigin.TopLeft]));
+
+        result.ShouldBeNull();
+    }
+
+    [Fact]
     public void Infrastructure_does_not_reference_ImageSharp()
     {
         typeof(FileSystemPhotoStorage).Assembly.GetReferencedAssemblies()
