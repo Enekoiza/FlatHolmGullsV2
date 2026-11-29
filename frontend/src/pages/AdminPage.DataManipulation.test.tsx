@@ -53,6 +53,7 @@ function spotlog(overrides: Partial<AdminSpotlog> = {}): AdminSpotlog {
     notes: 'original notes',
     isAlive: true,
     photoCount: 0,
+    photos: [],
     ...overrides,
   };
 }
@@ -79,6 +80,9 @@ async function openBird(rows: AdminSpotlog[], selected: AdminBird = bird()) {
 }
 
 const card = (date: string) => screen.getByRole('button', { name: `Edit sighting of ${date}` });
+
+/** What a card shows; its text sits beside the button that opens it, not inside it. */
+const cardContent = (date: string) => card(date).closest('li');
 
 /** A bird's entry in the results list; its metal ring also appears in the open panel. */
 const resultButton = (metalRing: string) => screen.getByRole('button', { name: new RegExp(metalRing) });
@@ -143,13 +147,13 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
       spotlog({ spotId: 2, sightedDateDisplay: '02/02/2026', notes: null, isAlive: false, photoCount: 1 }),
     ]);
 
-    const first = card('01/01/2026');
+    const first = cardContent('01/01/2026');
     expect(first).toHaveTextContent('Alive');
     expect(first).toHaveTextContent('East Beach');
     expect(first).toHaveTextContent('original notes');
     expect(first).toHaveTextContent('ann@example.org');
     expect(first).toHaveTextContent('2 photos');
-    const second = card('02/02/2026');
+    const second = cardContent('02/02/2026');
     expect(second).toHaveTextContent('Dead');
     expect(second).toHaveTextContent('1 photo');
     expect(second).not.toHaveTextContent('original notes');
@@ -157,10 +161,85 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(screen.queryByDisplayValue('original notes')).not.toBeInTheDocument();
   });
 
+  const twoPhotos = () =>
+    spotlog({
+      photoCount: 2,
+      photos: [
+        { id: 1, photoName: 'one.jpg', url: '/photos/one.jpg', spotId: 1 },
+        { id: 2, photoName: 'two.jpg', url: '/photos/two.jpg', spotId: 1 },
+      ],
+    });
+
+  it('offers to view the photos of a sighting that has them', async () => {
+    const single = spotlog({
+      spotId: 2,
+      sightedDateDisplay: '02/02/2026',
+      photoCount: 1,
+      photos: [{ id: 3, photoName: 'three.jpg', url: '/photos/three.jpg', spotId: 2 }],
+    });
+    await openBird([twoPhotos(), single]);
+
+    expect(screen.getByRole('button', { name: 'View 2 photos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View 1 photo' })).toBeInTheDocument();
+  });
+
+  it('offers no photo button for a sighting without photos', async () => {
+    await openBird([twoPhotos(), spotlog({ spotId: 2, sightedDateDisplay: '02/02/2026' })]);
+
+    expect(screen.getAllByRole('button', { name: /^View \d+ photo/ })).toHaveLength(1);
+    expect(cardContent('02/02/2026')).toHaveTextContent('No photos');
+  });
+
+  it('shows a sighting’s photos without opening the editor', async () => {
+    vi.mocked(api.photoUrl).mockImplementation((photo) => `https://api.test${photo.url}`);
+    const user = await openBird([twoPhotos()]);
+
+    await user.click(screen.getByRole('button', { name: 'View 2 photos' }));
+
+    const sources = screen.getAllByRole('img', { name: 'Sighting' }).map((img) => img.getAttribute('src'));
+    expect(sources).toEqual(['https://api.test/photos/one.jpg', 'https://api.test/photos/two.jpg']);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('closes the photo viewer with Close and Escape', async () => {
+    const user = await openBird([twoPhotos()]);
+    const dismissals = [
+      () => user.click(screen.getByRole('button', { name: 'Close' })),
+      () => user.keyboard('{Escape}'),
+    ];
+
+    for (const dismiss of dismissals) {
+      await user.click(screen.getByRole('button', { name: 'View 2 photos' }));
+      expect(screen.getAllByRole('img', { name: 'Sighting' })).toHaveLength(2);
+      await dismiss();
+      expect(screen.queryByRole('img', { name: 'Sighting' })).not.toBeInTheDocument();
+    }
+  });
+
+  it('keeps photos viewable while the cards are disabled', async () => {
+    const user = await openBird([twoPhotos()]);
+    vi.mocked(api.updateAdminBird).mockReturnValue(deferred<AdminBird>().promise);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(card('01/01/2026')).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'View 2 photos' }));
+    expect(screen.getAllByRole('img', { name: 'Sighting' })).toHaveLength(2);
+  });
+
+  it('shows only the count when no photo list is sent', async () => {
+    // An API that predates the photo list leaves the property out altogether.
+    const older = { ...spotlog({ photoCount: 2 }), photos: undefined as unknown as AdminSpotlog['photos'] };
+    await openBird([older]);
+
+    expect(cardContent('01/01/2026')).toHaveTextContent('2 photos');
+    expect(screen.queryByRole('button', { name: /^View \d+ photo/ })).not.toBeInTheDocument();
+  });
+
   it('falls back to coordinates when there is no place name', async () => {
     await openBird([spotlog({ placeName: null })]);
 
-    expect(card('01/01/2026')).toHaveTextContent('51.30000, -3.10000');
+    expect(cardContent('01/01/2026')).toHaveTextContent('51.30000, -3.10000');
   });
 
   it('opens a dialog prefilled with the clicked sighting', async () => {
@@ -297,8 +376,8 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(api.updateAdminSpotlog).toHaveBeenCalledTimes(1);
     expect(api.updateAdminSpotlog).toHaveBeenCalledWith(1, expect.objectContaining({ notes: 'corrected notes' }));
     expect(api.updateAdminBird).not.toHaveBeenCalled();
-    expect(card('01/01/2026')).toHaveTextContent('corrected notes');
-    expect(card('02/02/2026')).toHaveTextContent('other notes');
+    expect(cardContent('01/01/2026')).toHaveTextContent('corrected notes');
+    expect(cardContent('02/02/2026')).toHaveTextContent('other notes');
   });
 
   it('keeps the original time of day when the date is unchanged', async () => {

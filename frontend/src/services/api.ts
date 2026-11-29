@@ -660,6 +660,7 @@ export interface AdminSpotlog {
   notes: string | null;
   isAlive: boolean;
   photoCount: number;
+  photos: PhotoDto[];
 }
 
 export interface UpdateAdminSpotlogPayload {
