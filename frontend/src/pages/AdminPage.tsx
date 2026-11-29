@@ -1325,9 +1325,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
   // Metal rings whose status may be stale: a change that can move it has not been followed by a
   // refresh that landed (it failed, or was discarded because the admin selected a bird meanwhile).
   const staleStatusRings = useRef(new Set<string>());
-  // True once the admin picks a status by hand, until it is saved, reset or discarded by selecting a
-  // bird; while true, sighting-driven refreshes leave the form's status alone. A ref rather than
-  // state, because refreshes run from stale closures.
+  // True while the admin's latest pick of the status differed from the stored status at the time they
+  // picked it, until it is saved, reset or discarded by selecting a bird. Picking the stored value
+  // again clears it. Refreshes do not change it, so a picked status survives even a refresh that
+  // happens to match it. A ref rather than state, because refreshes run from stale closures.
   const statusChosenRef = useRef(false);
 
   // Guards against out-of-order responses: clicking a second bird before the first bird's
@@ -1668,8 +1669,10 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
               <select
                 value={form.alive ? 'alive' : 'dead'}
                 onChange={(e) => {
-                  statusChosenRef.current = true;
-                  updateForm({ alive: e.target.value === 'alive' });
+                  const alive = e.target.value === 'alive';
+                  // Picking the stored status again is not a choice: refreshes may move it as before.
+                  statusChosenRef.current = alive !== selected.alive;
+                  updateForm({ alive });
                 }}
                 disabled={saving}
                 className={DM_INPUT}

@@ -222,6 +222,20 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(screen.getByLabelText('Notes')).toHaveValue('original notes changed');
   });
 
+  it('keeps the dialog open when a press inside it is released on the backdrop', async () => {
+    const user = await openBird([spotlog()]);
+
+    await user.click(card('01/01/2026'));
+    const dialog = screen.getByRole('dialog');
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: screen.getByLabelText('Notes') },
+      { target: dialog },
+      { keys: '[/MouseLeft]' },
+    ]);
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
   it('ignores Escape while there are unsaved edits', async () => {
     const user = await openBird([spotlog()]);
     // jsdom does not turn the Escape key into the dialog's native cancel event.
@@ -508,6 +522,53 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     expect(screen.getByDisplayValue('Dead')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: false }));
+  });
+
+  it('follows refreshes again when a chosen status is changed back', async () => {
+    const user = await openBird([spotlog()]);
+    vi.mocked(api.getAdminBird).mockResolvedValue(bird({ alive: false }));
+    vi.mocked(api.updateAdminSpotlog).mockResolvedValue(spotlog());
+    vi.mocked(api.updateAdminBird).mockResolvedValue(bird({ alive: false }));
+
+    await user.selectOptions(screen.getByDisplayValue('Alive'), 'dead');
+    await user.selectOptions(screen.getByDisplayValue('Dead'), 'alive');
+    await user.click(card('01/01/2026'));
+    await user.type(screen.getByLabelText('Notes'), ' changed');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // The dialog has a status of its own, so wait for it to close before reading the bird's.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByDisplayValue('Dead')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: false }));
+  });
+
+  it('treats a refreshed status as the stored one when a choice is changed back', async () => {
+    const user = await openBird([spotlog()]);
+    vi.mocked(api.getAdminBird)
+      .mockResolvedValueOnce(bird({ alive: false }))
+      .mockResolvedValueOnce(bird({ alive: true }));
+    vi.mocked(api.updateAdminSpotlog).mockResolvedValue(spotlog());
+    vi.mocked(api.updateAdminBird).mockResolvedValue(bird());
+    const editSighting = async (refreshes: number) => {
+      await user.click(card('01/01/2026'));
+      await user.type(screen.getByLabelText('Notes'), ' changed');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.getAdminBird).toHaveBeenCalledTimes(refreshes));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());
+    };
+
+    await user.selectOptions(screen.getByDisplayValue('Alive'), 'dead');
+    await editSighting(1);
+    // The stored status is now Dead, so picking Alive and then Dead again ends on the stored value.
+    await user.selectOptions(screen.getByDisplayValue('Dead'), 'alive');
+    await user.selectOptions(screen.getByDisplayValue('Alive'), 'dead');
+    await editSighting(2);
+
+    expect(screen.getByDisplayValue('Alive')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(api.updateAdminBird).toHaveBeenCalledWith('GBT00001', expect.objectContaining({ alive: true }));
   });
 
   it('follows refreshes again once a chosen status is saved', async () => {

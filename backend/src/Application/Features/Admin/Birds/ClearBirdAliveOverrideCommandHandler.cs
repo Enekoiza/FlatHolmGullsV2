@@ -7,7 +7,6 @@ using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
-using Shared.Formatting;
 
 public sealed class ClearBirdAliveOverrideCommandHandler : IRequestHandler<ClearBirdAliveOverrideCommand, AdminBirdDto>
 {
@@ -42,23 +41,7 @@ public sealed class ClearBirdAliveOverrideCommandHandler : IRequestHandler<Clear
         // rather than whatever Alive happened to hold while the override was in place.
         await SpotlogAliveReconciler.ReconcileAsync(this.dbContext, [bird.MetalRing], cancellationToken);
 
-        return new(
-            bird.MetalRing,
-            bird.ColourRingCode,
-            bird.ColourRingColour,
-            bird.Sex,
-            bird.Specie,
-            bird.Alive,
-            bird.Age,
-            bird.ColourRingPosition,
-            bird.Latitude,
-            bird.Longitude,
-            bird.GridRef,
-            bird.PlaceName,
-            bird.Ts,
-            bird.Ts?.ToBritishDate(),
-            bird.AliveManualOverride,
-            bird.AliveOverrideSetUtc);
+        return AdminBirdDto.From(bird);
     }
 
     private async Task WriteAuditAsync(string metalRing)

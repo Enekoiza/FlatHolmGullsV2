@@ -26,6 +26,7 @@ export function SightingEditModal({ sighting, onClose, onSaved, onDeleted }: Sig
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressStartedOnBackdrop = useRef(false);
   const id = useId();
   const dirty = isSpotlogDirty(sighting, form);
   const busy = saving || deleting;
@@ -116,13 +117,20 @@ export function SightingEditModal({ sighting, onClose, onSaved, onDeleted }: Sig
         if (busy || dirty) e.currentTarget.showModal();
         else onClose();
       }}
-      // Only the backdrop reports the dialog itself as the target: the content covers the rest.
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !dirty && !busy) onClose();
+      // Only the backdrop reports the dialog itself as the target, because the form fills the dialog
+      // box. Requiring the press to start there too ignores a drag, such as a text selection, that
+      // ends outside.
+      onMouseDown={(e) => {
+        pressStartedOnBackdrop.current = e.target === e.currentTarget;
       }}
-      className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-[720px] overflow-y-auto rounded-2xl border border-line bg-cream p-0 shadow-[0_20px_60px_rgba(6,20,26,0.4)] backdrop:bg-[rgba(11,35,44,0.72)]"
+      onClick={(e) => {
+        const fromBackdrop = pressStartedOnBackdrop.current && e.target === e.currentTarget;
+        pressStartedOnBackdrop.current = false;
+        if (fromBackdrop && !dirty && !busy) onClose();
+      }}
+      className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-[720px] overflow-hidden rounded-2xl bg-cream p-0 shadow-[0_20px_60px_rgba(6,20,26,0.4)] backdrop:bg-[rgba(11,35,44,0.72)]"
     >
-      <form onSubmit={save} noValidate className="p-6">
+      <form onSubmit={save} noValidate className="max-h-[85vh] overflow-y-auto rounded-2xl border border-line p-6">
         <div className="mb-5 flex items-center justify-between gap-3 border-b border-line-3 pb-4">
           <h2 id={`${id}-title`} className="m-0 text-[17px] font-semibold text-ink">
             Sighting of {sighting.sightedDateDisplay}
