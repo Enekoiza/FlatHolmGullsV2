@@ -229,7 +229,8 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
 
   it('shows only the count when no photo list is sent', async () => {
     // An API that predates the photo list leaves the property out altogether.
-    const older = { ...spotlog({ photoCount: 2 }), photos: undefined as unknown as AdminSpotlog['photos'] };
+    const older = spotlog({ photoCount: 2 });
+    delete older.photos;
     await openBird([older]);
 
     expect(cardContent('01/01/2026')).toHaveTextContent('2 photos');
