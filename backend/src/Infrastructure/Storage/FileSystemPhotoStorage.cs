@@ -4,42 +4,23 @@ using System.Collections.Concurrent;
 using Application.Abstractions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Memory;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 
 public sealed class FileSystemPhotoStorage : IPhotoStorage
 {
-    // Comfortably covers every grid tile size AdminGallery.tsx renders, including 2x-DPR
-    // displays, without shipping a full-resolution original (up to 5MB) for a ~250px tile.
-    private const int ThumbnailMaxDimension = 500;
-    private const int ThumbnailJpegQuality = 78;
     private const string ThumbnailDirectoryName = "thumbs";
 
-    // Bumping either constant changes what a cached file on disk actually represents, so both
-    // are baked into the marker suffix and the ETag (see PhotoEndpoints) — old thumbnails/markers
-    // simply miss the new name and get regenerated rather than being served (or cached) as if
-    // they matched the new settings.
+    // Changing the size or quality in SkiaThumbnailRenderer changes what a cached file on disk
+    // actually represents, so both are baked into the marker suffix and the ETag (see
+    // PhotoEndpoints) — old thumbnails/markers simply miss the new name and get regenerated
+    // rather than being served (or cached) as if they matched the new settings.
     private const string ThumbnailVersionTag = "v1-500-78";
 
     // A source photo that fails to decode as an image writes this zero-byte marker next to
     // where its thumbnail would have gone, so the (public, anonymous) thumbnail endpoint doesn't
     // re-attempt a full decode of the same undecodable file on every subsequent request. Only
-    // written for a definitively-undecodable file (ImageFormatException) — never for a transient
-    // resource failure (see the catch clauses in TryGenerateThumbnailAsync), which should be
-    // retried rather than permanently written off.
+    // written for a permanent failure (see ThumbnailRendering) — never for a transient resource
+    // failure, which should be retried rather than permanently written off.
     private const string NegativeMarkerSuffix = ".nothumb";
-
-    // Comfortably above real phone camera output (including 48-108MP modes — an iPhone 16 Pro's
-    // 48MP shot is already 2% under a 50M budget) while still bounding worst-case decode memory
-    // (Rgba32 = 4 bytes/px, so this caps a single decode around 400MB) — checked against
-    // MaxFileSizeBytes-capped, magic-byte-validated files already, so this exists purely to
-    // reject a small file that decompresses into a huge pixel buffer (e.g. a 1MB PNG that decodes
-    // to 25000x25000) before any decode is attempted, backstopped by the process-wide
-    // MemoryAllocator limit configured in DependencyInjection.
-    private const long MaxDecodablePixels = 100_000_000;
 
     // Thumbnail generation runs behind this endpoint via an anonymous route, and photo file
     // names are publicly discoverable through existing /photos/ links — a burst of concurrent
@@ -222,8 +203,8 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             // No thumbnail and no negative marker on disk. If a generation just ran, this means
-            // it failed *transiently* (see the EndOfStreamException/InvalidMemoryOperationException
-            // catch below, which deliberately writes no marker so a later request can retry) —
+            // it failed *transiently* (see TryGenerateThumbnailFromStreamAsync, which deliberately
+            // writes no marker in that case so a later request can retry) —
             // that photo is not broken, just momentarily un-thumbnailable, so the original is the
             // right thing to serve rather than a 404 the photo itself doesn't warrant. The other
             // way to reach this catch — the photo was deleted in the instant between the checks
@@ -300,44 +281,27 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
         var tempPath = $"{destinationPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            // A cheap header-only read before committing to a full decode — rejects a small file
-            // that decompresses into a huge pixel buffer (e.g. a 1MB PNG claiming 25000x25000)
-            // without ever allocating that buffer. Anything that fails to even identify is exactly
-            // as undecodable as a full decode failing, so it's treated the same way below.
-            var info = await Image.IdentifyAsync(source, CancellationToken.None);
-            if ((long)info.Width * info.Height > MaxDecodablePixels)
+            using var buffer = new MemoryStream();
+            await source.CopyToAsync(buffer, CancellationToken.None);
+
+            var rendering = SkiaThumbnailRenderer.Render(buffer.ToArray());
+            if (rendering.Jpeg is null)
             {
-                // A photo's dimensions don't change, so this is exactly as permanent a property
-                // of the file as an undecodable format — marked the same way, so a legitimately
-                // huge (if unlikely) upload still falls back to serving its original on every
-                // subsequent request instead of 404ing forever.
                 this.logger.LogWarning(
-                    "Refusing to generate a thumbnail for {FileName}: {Width}x{Height} exceeds the decodable pixel budget",
-                    safeName, info.Width, info.Height);
-                await this.WriteNegativeMarkerAsync(safeName, negativeMarkerPath);
+                    "Could not generate a thumbnail for {FileName}: {Reason}; serving the original instead",
+                    safeName, rendering.Failure);
+
+                // A permanent failure is marked so the original keeps being served without another
+                // decode attempt; a transient one is left unmarked for a later request to retry.
+                if (rendering.IsPermanent)
+                {
+                    await this.WriteNegativeMarkerAsync(safeName, negativeMarkerPath);
+                }
+
                 return false;
             }
 
-            if (source.CanSeek)
-            {
-                source.Position = 0;
-            }
-
-            using (var image = await Image.LoadAsync<Rgba32>(source, CancellationToken.None))
-            {
-                image.Mutate(x => x
-                    .AutoOrient() // Must run before Resize — phone photos routinely carry an EXIF
-                                  // orientation tag ImageSharp does not apply automatically on decode.
-                    .Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new Size(ThumbnailMaxDimension, ThumbnailMaxDimension) })
-                    .BackgroundColor(Color.White)); // JPEG has no alpha channel — flatten any transparency onto white.
-
-                // Dropped rather than preserved (ImageSharp's default): the original already
-                // exposes any embedded GPS/EXIF data via the public /photos/{name} route, but
-                // there's no reason for the thumbnail to carry a second, redundant copy of it.
-                image.Metadata.ExifProfile = null;
-
-                await image.SaveAsync(tempPath, new JpegEncoder { Quality = ThumbnailJpegQuality }, CancellationToken.None);
-            }
+            await File.WriteAllBytesAsync(tempPath, rendering.Jpeg, CancellationToken.None);
 
             // A fast-path bail-out for the common case — the real guarantee is the re-check right
             // after the Move below, which is the only thing that can't be raced: DeleteAsync
@@ -373,20 +337,10 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
 
             return true;
         }
-        catch (ImageFormatException ex)
+        catch (EndOfStreamException ex)
         {
-            // Definitively not a decodable image — this file will never succeed no matter how
-            // many times it's retried, so (and only so) it's worth permanently marking.
-            this.logger.LogWarning(ex, "Could not decode {FileName} as an image; serving the original instead", safeName);
-            await this.WriteNegativeMarkerAsync(safeName, negativeMarkerPath);
-            return false;
-        }
-        catch (Exception ex) when (ex is EndOfStreamException or InvalidMemoryOperationException)
-        {
-            // Transient/resource conditions (a truncated read, the allocator refusing a large-but-
-            // legitimate allocation under load) rather than a property of the file itself — no
-            // marker, so a later request (with more headroom, or after the underlying cause is
-            // fixed) gets to try again instead of being written off forever.
+            // A truncated read is a transient condition rather than a property of the file itself —
+            // no marker, so a later request gets to try again.
             this.logger.LogWarning(ex, "Could not generate a thumbnail for {FileName}; will retry on a later request", safeName);
             return false;
         }
