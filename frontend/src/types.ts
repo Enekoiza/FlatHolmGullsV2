@@ -58,16 +58,12 @@ export interface RepeatSighting {
   species: Species;
 }
 
-export interface SightingForm {
-  ring: string;
-  colour: string;
-  species: Species;
+/** The details a sighting form shares between all the gulls on it. */
+export interface SightingDetails {
   date: string;
   lat: string;
   lon: string;
   observer: string;
   email: string;
-  notes: string;
-  status: LifeStatus;
   notifyOnFutureSightings: boolean;
 }

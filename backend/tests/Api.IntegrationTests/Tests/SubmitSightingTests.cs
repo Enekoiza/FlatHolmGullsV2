@@ -116,6 +116,48 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Unknown_ring_message_names_the_code_and_colour()
+    {
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:X99", ringColour: "Orange"));
+
+        (await DetailOf(response)).ShouldBe(
+            "No Orange ring with code F:X99 was found. Check the code and the ring colour.");
+    }
+
+    [Fact]
+    public async Task Species_mismatch_message_names_the_recorded_species()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0015", colourRingCode: "F:J64", colourRingColour: "Orange");
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync(
+            "/sightings",
+            BuildForm(colourRingCode: "J64", ringColour: "Orange", species: "LesserBlackBackedGull"));
+
+        (await DetailOf(response)).ShouldBe(
+            "Ring F:J64 belongs to a Herring Gull, not a Lesser Black-backed Gull. Change the species.");
+    }
+
+    [Fact]
+    public async Task Dead_bird_message_names_the_ring()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0016", colourRingCode: "F:J66", colourRingColour: "Orange", alive: false);
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:J66", ringColour: "Orange"));
+
+        (await DetailOf(response)).ShouldBe("Ring F:J66 is recorded as dead, so it cannot be reported as alive.");
+    }
+
+    private static async Task<string?> DetailOf(HttpResponseMessage response)
+    {
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        return problem!["detail"].ToString();
+    }
+
+    [Fact]
     public async Task Submitting_a_future_date_returns_400_with_validation_errors()
     {
         await this.SeedBirdAsync(metalRing: "GJ0004", colourRingCode: "F:J67", colourRingColour: "Orange");
@@ -386,7 +428,7 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     public async Task Concurrent_death_and_resurrection_reports_never_leave_the_bird_alive()
     {
         // The bird starts alive with no prior sightings, so both requests see isMostRecent=true
-        // before either commits. Without the row lock (SubmitSightingCommandHandler), the
+        // before either commits. Without the row lock (SightingRecorder), the
         // "reported alive" request could read a stale Alive=true, slip past
         // VerifyNotAlreadyDeadAsync's guard, and silently resurrect a gull the concurrent
         // "reported dead" request had just correctly marked dead. Whichever request's lock

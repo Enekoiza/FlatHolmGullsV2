@@ -17,7 +17,7 @@ public sealed class LockBirdForUpdateTests : IntegrationTestBase
     [Fact]
     public async Task LockBirdForUpdateAsync_refreshes_a_bird_already_tracked_from_before_the_lock()
     {
-        // Reproduces the bug behind SubmitSightingCommandHandler's stale wasAlive/VerifyNotAlreadyDeadAsync
+        // Reproduces the bug behind SightingRecorder's stale wasAlive/VerifyNotAlreadyDeadAsync
         // reads: a bird resolved (and tracked) earlier in the same DbContext — exactly what
         // ResolveBirdAsync does before the transaction starts — must see the row's current
         // committed value after the FOR UPDATE lock is acquired, not the value from when it was

@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 /// admin edit, admin delete) has to re-derive it afterwards, or a bird can end up permanently
 /// stuck in a stale Alive/Dead state that no longer corresponds to any spotlog on file — which
 /// then also blocks legitimate public re-sightings (see
-/// SubmitSightingCommandHandler.VerifyNotAlreadyDeadAsync).
+/// SightingRecorder.VerifyNotAlreadyDeadAsync).
 /// </summary>
 public static class SpotlogAliveReconciler
 {

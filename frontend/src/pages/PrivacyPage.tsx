@@ -120,7 +120,8 @@ export function PrivacyPage() {
             We do not use cookies. When you record a sighting you can switch on &quot;Remember my name and email on this
             device&quot;. If you do, your name and email are saved in your browser&apos;s local storage so the form is
             filled in next time. Remembering them doesn&apos;t send them anywhere, and switching it off deletes them.
-            Administrators&apos; browsers also store a login token.
+            Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown
+            again. Administrators&apos; browsers also store a login token.
           </p>
         </Section>
 

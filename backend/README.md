@@ -11,6 +11,7 @@ application — there are no EF Core migrations and `EnsureCreated` is never cal
 | `POST /auth/login` | anonymous | Validate credentials against ASP.NET Core Identity and return a JWT. |
 | `GET /reference` | anonymous | Allowed **Status** and **Species** values for dropdowns (RingColour is free text for now). |
 | `POST /sightings` | anonymous | Submit a sighting (`multipart/form-data`) with one or more photos. Rate-limited. Send an optional `Idempotency-Key: <guid>` header so a retried request returns the original result instead of creating a duplicate (a non-GUID value is a 400). Reusing a key with different details is rejected with 422 `idempotency_key_reused` (compared with the details as originally submitted, so later admin edits do not affect retries). Retrying a sighting an administrator has deleted is rejected with 422 `submission_deleted`. |
+| `GET /birds/documents?publicId=…&publicId=…&format=pdf\|xlsx` | anonymous | The data of up to 50 birds in one PDF or Excel file. |
 | `GET /birds/lookup?metalRing=…` **or** `?colourRingCode=…` | anonymous | Bird details + sighting history (newest first) + photos. |
 | `GET /photos/{name}` | anonymous | Download a stored sighting photo. |
 
@@ -55,9 +56,12 @@ pipeline.
 | `Upload:AllowedContentTypes` | Permitted image content types (default `image/jpeg`, `image/png`, `image/webp`). |
 | `Upload:MaxFileSizeBytes` | Per-file size limit (default 5 MB). |
 | `Upload:MaxFileCount` | Maximum photos per sighting (default 5). |
+| `Upload:MaxBatchSizeBytes` | Combined photo size limit for one `POST /sightings/batch` (default 100 MB). A batch holds at most 50 gulls. |
 | `Upload:RequireAtLeastOne` | Whether at least one photo is required (default `true`). |
+| `Resend:MaxEmailsPerSecond` | Most email send attempts per second made by the in-memory queue (default 2). A 429 from Resend is retried after 2, 10 and 30 seconds. A batch sends each active admin recipient one summary email instead of one per gull. |
 | `Cors:AllowedOrigins` | SPA origins allowed by CORS. |
-| `RateLimiting:PermitLimit` / `WindowSeconds` / `QueueLimit` | Fixed-window rate limit for `POST /sightings`, per client IP. |
+| `RateLimiting:PermitLimit` / `WindowSeconds` / `QueueLimit` | Fixed-window rate limit on requests to `POST /sightings` and `POST /sightings/batch` (one count shared by both), per client IP. |
+| `RateLimiting:SightingBatches:PermitLimit` / `WindowSeconds` | Gulls one client IP can send through `POST /sightings/batch` per window (default 100 per 60 s). Every gull counts, saved or not; a batch that does not fit is rejected whole. |
 | `Serilog` | Serilog sinks (console + rolling file). |
 
 ## Run

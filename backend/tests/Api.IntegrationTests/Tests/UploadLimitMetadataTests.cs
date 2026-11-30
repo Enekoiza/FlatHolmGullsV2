@@ -39,9 +39,10 @@ public sealed class UploadLimitMetadataTests
         "ImportSpotlogsPreview",
         "ImportSpotlogsCommit",
         "UploadNewsEmbed",
+        "SubmitSightingBatch",
     ];
 
-    // Every named route in the API that is not one of the 7 upload routes above. Program.cs never
+    // Every named route in the API that is not one of the 8 upload routes above. Program.cs never
     // calls UseAntiforgery(), so .DisableAntiforgery() is inert as an authorization mechanism and
     // cannot be used to detect "is this an upload route" — filtering on it (as this test used to)
     // left a new upload route that forgot to call it invisible to this test. Anchoring on the
@@ -93,6 +94,7 @@ public sealed class UploadLimitMetadataTests
         "Login",
         "LookupBird",
         "BirdDocument",
+        "BirdDocuments",
     ];
 
     [Fact]
@@ -155,6 +157,7 @@ public sealed class UploadLimitMetadataTests
         new()
         {
             ["SubmitSighting"] = RequestLimits.MultipartBodyBytes(uploadOptions.MaxFileCount, uploadOptions.MaxFileSizeBytes),
+            ["SubmitSightingBatch"] = RequestLimits.BatchBodyBytes(uploadOptions.MaxBatchSizeBytes),
             ["ImportPreview"] = RequestLimits.MaxImportFileBytes,
             ["ImportCommit"] = RequestLimits.MaxImportFileBytes,
             ["ImportSpotlogsPreview"] = RequestLimits.MaxImportFileBytes,

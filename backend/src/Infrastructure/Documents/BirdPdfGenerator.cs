@@ -14,92 +14,143 @@ public sealed class BirdPdfGenerator : IBirdPdfGenerator
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public byte[] Generate(BirdExportModel model)
+    public byte[] Generate(BirdExportModel model) =>
+        Document.Create(doc => AddPage(doc, content => ComposeBird(content, model))).GeneratePdf();
+
+    public byte[] Generate(IReadOnlyList<BirdExportModel> models) =>
+        Document.Create(doc =>
+        {
+            AddPage(doc, content => ComposeCover(content, models));
+
+            foreach (var model in models)
+            {
+                AddPage(doc, content => ComposeBird(content, model));
+            }
+        }).GeneratePdf();
+
+    // Content that does not fit flows on to further pages; the numbering runs through the document.
+    private static void AddPage(IDocumentContainer doc, Action<IContainer> content) =>
+        doc.Page(page =>
+        {
+            page.Size(PageSizes.A4);
+            page.Margin(40);
+            page.DefaultTextStyle(t => t.FontSize(10).FontColor("#333333"));
+
+            content(page.Content());
+
+            page.Footer().AlignCenter().Text(t =>
+            {
+                t.Span("Page ");
+                t.CurrentPageNumber();
+            });
+        });
+
+    private static void ComposeCover(IContainer content, IReadOnlyList<BirdExportModel> models) =>
+        content.Column(col =>
+        {
+            col.Spacing(24);
+
+            col.Item().Text(models.Count == 1 ? "Data of 1 gull" : $"Data of {models.Count} gulls")
+                .FontSize(26).Bold().FontColor("#6366f1");
+
+            col.Item().Table(table =>
+            {
+                table.ColumnsDefinition(c =>
+                {
+                    c.RelativeColumn(2);
+                    c.RelativeColumn(2);
+                    c.RelativeColumn();
+                    c.RelativeColumn();
+                });
+
+                table.Header(h =>
+                {
+                    HeaderCell(h.Cell(), "Ring");
+                    HeaderCell(h.Cell(), "Specie");
+                    HeaderCell(h.Cell(), "Colour Ring");
+                    HeaderCell(h.Cell(), "Sightings");
+                });
+
+                foreach (var model in models)
+                {
+                    DataCell(table.Cell(), model.DisplayRing);
+                    DataCell(table.Cell(), model.Specie);
+                    DataCell(table.Cell(), model.ColourRingCode ?? "—");
+                    DataCell(table.Cell(), model.Sightings.Count.ToString(CultureInfo.InvariantCulture));
+                }
+            });
+        });
+
+    private static void ComposeBird(IContainer content, BirdExportModel model)
     {
         var (badgeBg, badgeText) = BadgeColours(model.ColourRingColour);
 
-        return Document.Create(doc =>
+        content.Column(col =>
         {
-            doc.Page(page =>
+            col.Spacing(24);
+
+            col.Item().Text($"Data of {model.DisplayRing}")
+                .FontSize(26).Bold().FontColor("#6366f1");
+
+            col.Item().Table(table =>
             {
-                page.Size(PageSizes.A4);
-                page.Margin(40);
-                page.DefaultTextStyle(t => t.FontSize(10).FontColor("#333333"));
-
-                page.Content().Column(col =>
+                table.ColumnsDefinition(c =>
                 {
-                    col.Spacing(24);
+                    c.RelativeColumn();
+                    c.RelativeColumn(2);
+                    c.RelativeColumn();
+                    c.RelativeColumn();
+                    c.RelativeColumn();
+                });
 
-                    col.Item().Text($"Data of {model.DisplayRing}")
-                        .FontSize(26).Bold().FontColor("#6366f1");
+                table.Header(h =>
+                {
+                    HeaderCell(h.Cell(), "Ringed Date");
+                    HeaderCell(h.Cell(), "Specie");
+                    HeaderCell(h.Cell(), "Ring");
+                    HeaderCell(h.Cell(), "Colour Ring");
+                    HeaderCell(h.Cell(), "Ringed as");
+                });
 
-                    col.Item().Table(table =>
+                DataCell(table.Cell(), model.RingedDateDisplay);
+                DataCell(table.Cell(), model.Specie);
+                DataCell(table.Cell(), model.DisplayRing);
+                table.Cell().PaddingVertical(6).AlignCenter().AlignMiddle()
+                    .Element(e => e.Background(badgeBg).PaddingVertical(4).PaddingHorizontal(10))
+                    .Text(model.ColourRingCode ?? "—").FontColor(badgeText).SemiBold();
+                DataCell(table.Cell(), model.Age);
+            });
+
+            if (model.Sightings.Count > 0)
+            {
+                col.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(c =>
                     {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn();
-                            c.RelativeColumn(2);
-                            c.RelativeColumn();
-                            c.RelativeColumn();
-                            c.RelativeColumn();
-                        });
-
-                        table.Header(h =>
-                        {
-                            HeaderCell(h.Cell(), "Ringed Date");
-                            HeaderCell(h.Cell(), "Specie");
-                            HeaderCell(h.Cell(), "Ring");
-                            HeaderCell(h.Cell(), "Colour Ring");
-                            HeaderCell(h.Cell(), "Ringed as");
-                        });
-
-                        DataCell(table.Cell(), model.RingedDateDisplay);
-                        DataCell(table.Cell(), model.Specie);
-                        DataCell(table.Cell(), model.DisplayRing);
-                        table.Cell().PaddingVertical(6).AlignCenter().AlignMiddle()
-                            .Element(e => e.Background(badgeBg).PaddingVertical(4).PaddingHorizontal(10))
-                            .Text(model.ColourRingCode ?? "—").FontColor(badgeText).SemiBold();
-                        DataCell(table.Cell(), model.Age);
+                        c.RelativeColumn();
+                        c.RelativeColumn(2);
+                        c.RelativeColumn();
+                        c.RelativeColumn();
                     });
 
-                    if (model.Sightings.Count > 0)
+                    table.Header(h =>
                     {
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
-                            {
-                                c.RelativeColumn();
-                                c.RelativeColumn(2);
-                                c.RelativeColumn();
-                                c.RelativeColumn();
-                            });
+                        HeaderCell(h.Cell(), "Date");
+                        HeaderCell(h.Cell(), "Place name");
+                        HeaderCell(h.Cell(), "Latitude");
+                        HeaderCell(h.Cell(), "Longitude");
+                    });
 
-                            table.Header(h =>
-                            {
-                                HeaderCell(h.Cell(), "Date");
-                                HeaderCell(h.Cell(), "Place name");
-                                HeaderCell(h.Cell(), "Latitude");
-                                HeaderCell(h.Cell(), "Longitude");
-                            });
-
-                            foreach (var s in model.Sightings)
-                            {
-                                DataCell(table.Cell(), s.DateDisplay);
-                                DataCell(table.Cell(), s.PlaceName);
-                                DataCell(table.Cell(), Number(s.Latitude));
-                                DataCell(table.Cell(), Number(s.Longitude));
-                            }
-                        });
+                    foreach (var s in model.Sightings)
+                    {
+                        DataCell(table.Cell(), s.DateDisplay);
+                        DataCell(table.Cell(), s.PlaceName);
+                        DataCell(table.Cell(), Number(s.Latitude));
+                        DataCell(table.Cell(), Number(s.Longitude));
                     }
                 });
-
-                page.Footer().AlignCenter().Text(t =>
-                {
-                    t.Span("Page ");
-                    t.CurrentPageNumber();
-                });
-            });
-        }).GeneratePdf();
+            }
+        });
     }
 
     private static void HeaderCell(IContainer cell, string text) =>

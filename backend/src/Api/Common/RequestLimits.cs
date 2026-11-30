@@ -22,4 +22,10 @@ public static class RequestLimits
     // and the multipart endpoints' size metadata must agree exactly.
     public static long MultipartBodyBytes(int maxFileCount, long maxFileSizeBytes) =>
         (maxFileCount + 1) * maxFileSizeBytes;
+
+    // A batch is bounded by its photos' combined size; the headroom covers the "Birds" field (50
+    // gulls with full-length notes stay well under it), the other fields and the part headers.
+    public static long BatchBodyBytes(long maxBatchSizeBytes) => maxBatchSizeBytes + BatchHeadroomBytes;
+
+    private const long BatchHeadroomBytes = 5 * 1024 * 1024;
 }

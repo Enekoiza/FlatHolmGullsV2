@@ -5,10 +5,15 @@ using Application.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 public sealed class EmailQueueProcessor : BackgroundService
 {
     private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10)];
+
+    // A 429 says nothing is wrong with the message, only that it came too soon, so it is given
+    // one more, longer wait than other failures.
+    private static readonly TimeSpan[] ThrottledRetryDelays = [.. RetryDelays, TimeSpan.FromSeconds(30)];
 
     // Bounded independently of the host's own shutdown timeout (HostOptions.ShutdownTimeout,
     // default 30s and itself configurable) — this is specifically how long ExecuteAsync gets to
@@ -18,6 +23,11 @@ public sealed class EmailQueueProcessor : BackgroundService
     private readonly EmailQueue queue;
     private readonly IServiceScopeFactory scopeFactory;
     private readonly ILogger<EmailQueueProcessor> logger;
+    private readonly TimeProvider clock;
+    private readonly TimeSpan sendInterval;
+
+    // Only touched by the single ExecuteAsync loop.
+    private long? lastAttemptTimestamp;
 
     // Deliberately its own token, not the one ExecuteAsync(stoppingToken) receives — see
     // StopAsync below.
@@ -27,11 +37,20 @@ public sealed class EmailQueueProcessor : BackgroundService
     // directly in this singleton's constructor would pin a single HttpClientFactory handler for
     // the whole process lifetime instead of letting it rotate. Resolving a fresh instance per
     // message from its own scope avoids that.
-    public EmailQueueProcessor(EmailQueue queue, IServiceScopeFactory scopeFactory, ILogger<EmailQueueProcessor> logger)
+    public EmailQueueProcessor(
+        EmailQueue queue,
+        IServiceScopeFactory scopeFactory,
+        ILogger<EmailQueueProcessor> logger,
+        IOptions<ResendOptions> options,
+        TimeProvider? clock = null)
     {
         this.queue = queue;
         this.scopeFactory = scopeFactory;
         this.logger = logger;
+        this.clock = clock ?? TimeProvider.System;
+
+        var perSecond = options.Value.MaxEmailsPerSecond;
+        this.sendInterval = perSecond > 0 ? TimeSpan.FromSeconds(1 / perSecond) : TimeSpan.Zero;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,14 +79,14 @@ public sealed class EmailQueueProcessor : BackgroundService
                 }
                 catch (OperationCanceledException) when (drainToken.IsCancellationRequested)
                 {
-                    // Shutdown interrupted a retry backoff delay — SendWithRetriesAsync's own
+                    // Shutdown interrupted a pacing or retry backoff delay — SendWithRetriesAsync's own
                     // cancellation handling only covers cancellation during the send itself, not
                     // during Task.Delay between attempts (a delay awaited from inside a catch
                     // block can't be caught by that same try's other catch clauses). Logged here,
                     // at the one place that still sees it, instead of the message silently
                     // vanishing with no record of why it was never sent.
                     this.logger.LogWarning(
-                        "Abandoned queued email to {To}: shutdown interrupted a retry delay.", message.To);
+                        "Abandoned queued email to {To}: shutdown interrupted a pacing or retry delay.", message.To);
                     throw;
                 }
             }
@@ -146,6 +165,8 @@ public sealed class EmailQueueProcessor : BackgroundService
     {
         for (var attempt = 0; ; attempt++)
         {
+            await this.WaitForSendSlotAsync(drainToken);
+
             try
             {
                 using var scope = this.scopeFactory.CreateScope();
@@ -159,11 +180,11 @@ public sealed class EmailQueueProcessor : BackgroundService
                 // transient failure to retry, just stop.
                 throw;
             }
-            catch (Exception exception) when (attempt < RetryDelays.Length && IsRetryable(exception))
+            catch (Exception exception) when (attempt < RetryDelaysFor(exception).Length && IsRetryable(exception))
             {
                 this.logger.LogWarning(
                     exception, "Failed to send queued email to {To} (attempt {Attempt}); retrying.", message.To, attempt + 1);
-                await Task.Delay(RetryDelays[attempt], drainToken);
+                await Task.Delay(RetryDelaysFor(exception)[attempt], this.clock, drainToken);
             }
             catch (Exception exception)
             {
@@ -176,6 +197,26 @@ public sealed class EmailQueueProcessor : BackgroundService
             }
         }
     }
+
+    // Spaces out every attempt, retries included.
+    private async Task WaitForSendSlotAsync(CancellationToken drainToken)
+    {
+        if (this.lastAttemptTimestamp is { } last)
+        {
+            var remaining = this.sendInterval - this.clock.GetElapsedTime(last);
+            if (remaining > TimeSpan.Zero)
+            {
+                await Task.Delay(remaining, this.clock, drainToken);
+            }
+        }
+
+        this.lastAttemptTimestamp = this.clock.GetTimestamp();
+    }
+
+    private static TimeSpan[] RetryDelaysFor(Exception exception) =>
+        exception is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
+            ? ThrottledRetryDelays
+            : RetryDelays;
 
     // Retryable: a 5xx or connectionless response from the provider, any transport-level failure
     // (DNS, socket, the HttpClient's own request timeout), or a 429/408 — those two are pure

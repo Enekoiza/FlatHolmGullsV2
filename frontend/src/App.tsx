@@ -20,6 +20,9 @@ import * as api from './services/api';
 // admin panel, the import/export UI and the whole Leaflet map stack in the single entry bundle.
 const RecordRoute = lazy(() => import('./routes/RecordRoute').then((m) => ({ default: m.RecordRoute })));
 const BirdRecordRoute = lazy(() => import('./routes/BirdRecordRoute').then((m) => ({ default: m.BirdRecordRoute })));
+const SubmittedRoute = lazy(() =>
+  import('./routes/SubmittedRoute').then((m) => ({ default: m.SubmittedRoute })),
+);
 const AdminRoute = lazy(() => import('./routes/AdminRoute').then((m) => ({ default: m.AdminRoute })));
 const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
@@ -158,6 +161,7 @@ export function App() {
           <Routes>
             <Route element={<PublicLayout />}>
               <Route path="/" element={<RecordRoute colours={enabledColours} />} />
+              <Route path="/submitted" element={<SubmittedRoute />} />
               <Route path="/tracking" element={<TrackingPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/statistics" element={<StatisticsPage />} />

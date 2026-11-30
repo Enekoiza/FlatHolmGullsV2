@@ -44,7 +44,7 @@ public interface IApplicationDbContext : IAsyncDisposable
     /// merging the fresh values into any already-tracked instance for this MetalRing. Must be
     /// called inside an active transaction (see <see cref="Database"/>.BeginTransactionAsync) —
     /// the lock is held until that transaction commits or rolls back. Used to serialize
-    /// concurrent writers of the same bird's Alive status; see SubmitSightingCommandHandler.
+    /// concurrent writers of the same bird's Alive status; see SightingRecorder.
     /// </summary>
     Task LockBirdForUpdateAsync(string metalRing, CancellationToken cancellationToken);
 }

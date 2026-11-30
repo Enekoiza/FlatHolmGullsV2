@@ -5,19 +5,23 @@ import * as api from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RecordPage } from '../pages/RecordPage';
 import type { SubmitPayload } from '../pages/RecordPage';
+import { setSubmittedBatch } from '../services/submitted-batch';
+import type { SubmittedBatch } from '../services/submitted-batch';
 import type { RepeatSighting } from '../types';
 
 export function RecordRoute({ colours }: { colours: string[] }) {
   const navigate = useNavigate();
-  const fromState = (useLocation().state as { repeatSighting?: RepeatSighting } | null)?.repeatSighting;
-  const [initialValues] = useState(() =>
-    fromState
-      ? { ring: fromState.ring, colour: fromState.colour, species: fromState.species, ...peekCarriedObserver() }
-      : undefined,
-  );
+  const navState = useLocation().state as { repeatSighting?: RepeatSighting; recordMore?: boolean } | null;
+  const fromState = navState?.repeatSighting;
+  const [initialValues] = useState(() => {
+    if (fromState) {
+      return { ring: fromState.ring, colour: fromState.colour, species: fromState.species, ...peekCarriedObserver() };
+    }
+    return navState?.recordMore ? (peekCarriedObserver() ?? undefined) : undefined;
+  });
   // Clear on every mount, never in a cleanup: the details are meant for exactly one form, and
-  // only when it was opened by "Add another" (router state present). Any other visit to the
-  // record form discards them.
+  // only when it was opened by "Add another" or "Record more sightings" (router state present).
+  // Any other visit to the record form discards them.
   useEffect(() => {
     clearCarriedObserver();
   }, []);
@@ -64,6 +68,14 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     });
   };
 
+  // The form stays open while any gull needs correcting; showSummary leaves it.
+  const submitBatch = async (batch: api.SubmitSightingBatchInput) => (await api.submitSightingBatch(batch)).results;
+
+  const showSummary = (batch: SubmittedBatch) => {
+    setSubmittedBatch(batch);
+    void navigate('/submitted');
+  };
+
   return (
     <>
       <PageMeta
@@ -71,7 +83,13 @@ export function RecordRoute({ colours }: { colours: string[] }) {
         description="Report a sighting of a colour-ringed Lesser Black-backed Gull from the Flat Holm Ringing Group in the Bristol Channel."
         path="/"
       />
-      <RecordPage onSubmit={submitSighting} colours={colours} initialValues={initialValues} />
+      <RecordPage
+        onSubmit={submitSighting}
+        onSubmitBatch={submitBatch}
+        onBatchSaved={showSummary}
+        colours={colours}
+        initialValues={initialValues}
+      />
     </>
   );
 }

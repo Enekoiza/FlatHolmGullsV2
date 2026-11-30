@@ -19,6 +19,11 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/submitted a sighting, a photo or an email address/i)).toBeInTheDocument();
   });
 
+  it('mentions that the batch guide is remembered', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/whether you have seen the guide to recording several gulls/i)).toBeInTheDocument();
+  });
+
   it('warns that original photos keep their location data', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/original file can be opened by anyone/i)).toBeInTheDocument();

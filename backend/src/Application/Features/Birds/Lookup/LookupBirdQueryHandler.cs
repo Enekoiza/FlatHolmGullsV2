@@ -95,7 +95,7 @@ public sealed class LookupBirdQueryHandler
     {
         var (withPrefix, withoutPrefix) = ColourRingCode.Variants(colourRingCode);
         // Secondary sort on MetalRing so a reused colour ring with tied/zero Ts values returns
-        // birds in a stable, repeatable order (see SubmitSightingCommandHandler.ResolveBirdAsync
+        // birds in a stable, repeatable order (see SightingRecorder.ResolveBirdAsync
         // for the same fix — there it affects which bird a sighting attaches to, here it affects
         // display order, but both should be deterministic).
         return this.dbContext.Birds

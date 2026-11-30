@@ -34,10 +34,10 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
-    // Number of proxy hops to trust, read right-to-left from the header. Behind Cloudflare
-    // Tunnel -> Caddy -> Kestrel (see deploy/README.md), Caddy's reverse_proxy appends its own
-    // peer to whatever Cloudflare sent, so the header looks like "<real client>, 127.0.0.1" —
-    // a ForwardLimit of 1 (the default) would pick the Caddy hop instead of the real client.
+    // The most proxy hops to trust, read right-to-left from the header. Production is
+    // Caddy -> Kestrel (see deploy/README.md), a single hop. The second only matters if another
+    // local proxy is ever put in front of Caddy: each extra entry is read solely while the
+    // previous hop is a trusted (loopback) proxy.
     options.ForwardLimit = builder.Configuration.GetValue("ForwardedHeaders:ForwardLimit", 2);
 });
 

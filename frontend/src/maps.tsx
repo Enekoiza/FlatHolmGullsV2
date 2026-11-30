@@ -112,11 +112,14 @@ export const RecordMap = memo(function RecordMap({
   lon,
   onPick,
   flyTo,
+  locked = false,
 }: {
   lat: number | null;
   lon: number | null;
   onPick: (lat: number, lon: number) => void;
   flyTo?: { lat: number; lon: number } | null;
+  /** Keeps the pin where it is: no clicking or dragging. */
+  locked?: boolean;
 }) {
   const hasPin = lat !== null && lon !== null;
   const dragEventHandlers = useMemo(
@@ -140,14 +143,43 @@ export const RecordMap = memo(function RecordMap({
     >
       <InvalidateOnMount />
       <TileLayer url={OSM_URL} attribution={OSM_ATTR} maxZoom={18} />
-      <ClickToPlace onPick={onPick} />
+      {!locked && <ClickToPlace onPick={onPick} />}
       <FlyTo target={flyTo ?? null} />
+      {/* Leaflet only reads "draggable" when the marker is created, hence the key. */}
       {hasPin && (
-        <Marker position={[lat, lon]} icon={selectedIcon} draggable eventHandlers={dragEventHandlers} />
+        <Marker
+          key={String(locked)}
+          position={[lat, lon]}
+          icon={selectedIcon}
+          draggable={!locked}
+          eventHandlers={dragEventHandlers}
+        />
       )}
     </MapContainer>
   );
 });
+
+/** A still picture of where the pin is, for checking it before sending. */
+export function PinPreviewMap({ lat, lon }: { lat: number; lon: number }) {
+  return (
+    <MapContainer
+      center={[lat, lon]}
+      zoom={10}
+      zoomControl={false}
+      dragging={false}
+      scrollWheelZoom={false}
+      doubleClickZoom={false}
+      touchZoom={false}
+      boxZoom={false}
+      keyboard={false}
+      className="h-full w-full"
+    >
+      <InvalidateOnMount />
+      <TileLayer url={OSM_URL} attribution={OSM_ATTR} maxZoom={18} />
+      <Marker position={[lat, lon]} icon={selectedIcon} interactive={false} keyboard={false} />
+    </MapContainer>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* Tracker map — route + sighting markers                              */

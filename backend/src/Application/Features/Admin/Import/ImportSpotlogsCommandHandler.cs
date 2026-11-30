@@ -318,7 +318,7 @@ public sealed class ImportSpotlogsCommandHandler : IRequestHandler<ImportSpotlog
     }
 
     /// <summary>
-    /// Mirrors SubmitSightingCommandHandler.PairEmailWithNameAsync — a name is only ever
+    /// Mirrors SightingRecorder.PairEmailWithNameAsync — a name is only ever
     /// attached to an email that doesn't already have one, never overwritten — but batched: an
     /// admin import processes many rows sequentially with no race between them, so there's no
     /// need for the single-submission path's per-row check-then-insert.

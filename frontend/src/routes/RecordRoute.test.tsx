@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { InitialEntry } from 'react-router-dom';
 import { RecordRoute } from './RecordRoute';
+import { SubmittedRoute } from './SubmittedRoute';
 import * as api from '../services/api';
 import { clearCarriedObserver, peekCarriedObserver, setCarriedObserver } from '../services/carried-observer';
 
-vi.mock('../maps', () => ({ RecordMap: () => null }));
-vi.mock('../services/api', () => ({ submitSighting: vi.fn() }));
+vi.mock('../maps', () => ({ RecordMap: () => null, PinPreviewMap: () => null }));
+vi.mock('../services/api', () => ({ submitSighting: vi.fn(), submitSightingBatch: vi.fn() }));
 
 function StateProbe() {
   return <pre data-testid="nav-state">{JSON.stringify(useLocation().state)}</pre>;
@@ -20,6 +21,7 @@ function renderRoute(entry: InitialEntry, { strict = false }: { strict?: boolean
       <Routes>
         <Route path="/" element={<RecordRoute colours={['Blue', 'Orange']} />} />
         <Route path="/bird/:ring" element={<StateProbe />} />
+        <Route path="/submitted" element={<SubmittedRoute />} />
       </Routes>
     </MemoryRouter>,
     { reactStrictMode: strict },
@@ -39,6 +41,7 @@ afterEach(() => {
   clearCarriedObserver();
   localStorage.clear();
   vi.mocked(api.submitSighting).mockReset();
+  vi.mocked(api.submitSightingBatch).mockReset();
 });
 
 describe('RecordRoute observer handoff', () => {
@@ -85,6 +88,50 @@ describe('RecordRoute observer handoff', () => {
 
     await screen.findByTestId('nav-state');
     expect(vi.mocked(api.submitSighting).mock.calls[0][0].submissionId).toEqual(expect.any(String));
+  });
+
+  async function saveABatch() {
+    localStorage.setItem('fh.batchGuideSeen', '1');
+    vi.mocked(api.submitSightingBatch).mockResolvedValue({
+      results: [
+        { index: 0, saved: true, spotId: 7, publicId: '0123456789abcdef' },
+        { index: 1, saved: true, spotId: 8, publicId: 'fedcba9876543210' },
+      ],
+    });
+    renderRoute('/');
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Several gulls' }));
+    const [first, second] = screen.getAllByPlaceholderText(/e\.g\. F:J64/);
+    await userEvent.type(first, 'J64');
+    await userEvent.type(second, 'J65');
+    await userEvent.type(document.querySelector('input[type="date"]') as HTMLInputElement, '2026-10-01');
+    await userEvent.type(screen.getByPlaceholderText(/e\.g\. .*36\.7509/), '36.7509, -4.0527');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await userEvent.type(nameInput(), 'Ann');
+    await userEvent.type(emailInput(), 'ann@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Save 2 gulls' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm and save 2 gulls' }));
+    await screen.findByRole('heading', { level: 1, name: 'Your sightings are saved' });
+  }
+
+  it('opens the summary after a batch is saved', async () => {
+    await saveABatch();
+
+    expect(screen.getByText('Blue J64')).toBeInTheDocument();
+    expect(screen.getByText('Blue J65')).toBeInTheDocument();
+    expect(api.submitSightingBatch).toHaveBeenCalledTimes(1);
+    expect(api.submitSighting).not.toHaveBeenCalled();
+  });
+
+  it('keeps the observer details when recording more', async () => {
+    await saveABatch();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Record more sightings' }));
+
+    expect(nameInput().value).toBe('Ann');
+    expect(emailInput().value).toBe('ann@example.com');
+    expect(ringInput().value).toBe('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
   it('keeps name and email out of router state', async () => {
