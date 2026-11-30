@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ADMIN_TABS } from '../data/adminTabs';
 import { NotificationBell } from './NotificationBell';
-import { SignOutIcon } from './icons';
+import { CloseIcon, MenuIcon, SignOutIcon } from './icons';
 
 interface HeaderProps {
   signedIn: boolean;
@@ -22,101 +23,148 @@ const NEW_UNTIL = new Date('2026-11-30T23:59:59');
 
 export function Header({ signedIn, onLogout }: HeaderProps) {
   const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuLocationKey, setMenuLocationKey] = useState(location.key);
+  const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const inAdmin = signedIn && location.pathname.startsWith('/admin');
   const showNewBadge = new Date() <= NEW_UNTIL;
+  const logoutButton = (
+    <button onClick={onLogout} className={`${NAV_OUTLINE} flex items-center justify-center gap-2`}>
+      <SignOutIcon />
+      Logout
+    </button>
+  );
+
+  // Any navigation, including browser Back/Forward, closes the menu. Adjusted during render so
+  // the new page is never painted with the menu still open over it.
+  if (menuLocationKey !== location.key) {
+    setMenuLocationKey(location.key);
+    setMenuOpen(false);
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!headerRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-[1200] flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link to="/" className="flex cursor-pointer items-center gap-3 bg-transparent">
-          <img src="/header-logo.webp" alt="" width={40} height={40} className="rounded-[9px]" />
-          <span className="text-left leading-none">
-            <span className="block font-serif text-xl font-semibold tracking-[0.01em] text-cream-2">
-              Flat Holm Gulls
-            </span>
-            <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.16em] text-mist">
-              Flat Holm Ringing Group
-            </span>
+    <header ref={headerRef} className="sticky top-0 z-[1200] flex items-center gap-x-2 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6 lg:gap-x-4">
+      <Link to="/" className="mr-auto flex min-w-0 cursor-pointer items-center gap-3 bg-transparent lg:mr-0 lg:flex-none">
+        <img src="/header-logo.webp" alt="" width={40} height={40} className="rounded-[9px]" />
+        <span className="min-w-0 text-left leading-none">
+          <span className="block truncate font-serif text-xl font-semibold tracking-[0.01em] text-cream-2">
+            Flat Holm Gulls
           </span>
-        </Link>
+          <span className="mt-0.5 block truncate text-[10.5px] uppercase tracking-[0.16em] text-mist">
+            Flat Holm Ringing Group
+          </span>
+        </span>
+      </Link>
 
+      <button
+        ref={menuButtonRef}
+        type="button"
+        onClick={() => setMenuOpen((open) => !open)}
+        aria-label="Menu"
+        aria-expanded={menuOpen}
+        aria-controls="header-menu"
+        className="flex flex-none cursor-pointer items-center rounded-[9px] border border-white/20 px-[12px] py-[8px] text-[#cfe0e0] lg:hidden"
+      >
+        {menuOpen ? <CloseIcon /> : <MenuIcon />}
+      </button>
+
+      <div
+        id="header-menu"
+        onClick={(e) => {
+          if ((e.target as Element).closest('a, button')) setMenuOpen(false);
+        }}
+        className={`${menuOpen ? 'flex' : 'hidden'} absolute inset-x-0 top-full max-h-[calc(100dvh-100%)] flex-col gap-3 overflow-y-auto border-b border-white/10 bg-navy px-4 py-4 shadow-[0_12px_18px_rgba(6,20,26,0.25)] sm:px-6 lg:static lg:flex lg:max-h-none lg:min-w-0 lg:flex-1 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-x-4 lg:overflow-visible lg:border-b-0 lg:p-0 lg:shadow-none`}
+      >
         {inAdmin ? (
-          <nav className="flex items-center gap-1 overflow-x-auto">
-            {ADMIN_TABS.map((t) => (
-              <NavLink
-                key={t.id}
-                to={`/admin/${t.id}`}
-                className={({ isActive }) =>
-                  `cursor-pointer whitespace-nowrap rounded-[9px] px-3 py-2 text-[14px] ${
-                    isActive
-                      ? 'bg-white/[0.09] font-semibold text-cream-2'
-                      : 'font-medium text-[#8fb0b1] hover:text-cream-2'
-                  }`
-                }
-              >
-                {t.label}
-              </NavLink>
-            ))}
-          </nav>
+          <>
+            <nav className="flex flex-col gap-1 lg:min-w-0 lg:flex-row lg:flex-wrap lg:items-center">
+              {ADMIN_TABS.map((t) => (
+                <NavLink
+                  key={t.id}
+                  to={`/admin/${t.id}`}
+                  className={({ isActive }) =>
+                    `cursor-pointer whitespace-nowrap rounded-[9px] px-3 py-2 text-[14px] lg:px-2.5 ${
+                      isActive
+                        ? 'bg-white/[0.09] font-semibold text-cream-2'
+                        : 'font-medium text-[#8fb0b1] hover:text-cream-2'
+                    }`
+                  }
+                >
+                  {t.label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="flex flex-col gap-3 text-center lg:flex-row lg:items-center lg:gap-3.5">
+              <Link to="/" className="cursor-pointer rounded-[9px] border border-white/20 px-3.5 py-2 text-[13px] text-[#cfe0e0]">
+                Visit public site
+              </Link>
+              {logoutButton}
+            </div>
+          </>
         ) : (
           <>
-            <Link to="/" className={RECORD_BTN}>
-              Record a sighting
-            </Link>
+            <nav className="flex flex-col gap-3 text-center lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2">
+              <Link to="/" className={RECORD_BTN}>
+                Record a sighting
+              </Link>
 
-            <Link to="/tracking" className={NAV_OUTLINE}>
-              Tracking
-            </Link>
+              <Link to="/tracking" className={NAV_OUTLINE}>
+                Tracking
+              </Link>
 
-            <Link to="/about" className={NAV_OUTLINE}>
-              About
-            </Link>
+              <Link to="/about" className={NAV_OUTLINE}>
+                About
+              </Link>
 
-            <Link to="/news" className={`${NAV_OUTLINE} inline-flex items-center gap-2`}>
-              News
-              {showNewBadge && <span className={NEW_BADGE}>New</span>}
-            </Link>
+              <Link to="/news" className={`${NAV_OUTLINE} inline-flex items-center justify-center gap-2`}>
+                News
+                {showNewBadge && <span className={NEW_BADGE}>New</span>}
+              </Link>
 
-            <Link to="/statistics" className={`${NAV_OUTLINE} inline-flex items-center gap-2`}>
-              Statistics
-              {showNewBadge && <span className={NEW_BADGE}>New</span>}
-            </Link>
+              <Link to="/statistics" className={`${NAV_OUTLINE} inline-flex items-center justify-center gap-2`}>
+                Statistics
+                {showNewBadge && <span className={NEW_BADGE}>New</span>}
+              </Link>
+            </nav>
+
+            {signedIn ? (
+              <nav className="flex flex-col gap-3 text-center lg:flex-row lg:items-center lg:gap-2">
+                <Link to="/admin/overview" className={NAV_OUTLINE}>
+                  Admin
+                </Link>
+                {logoutButton}
+              </nav>
+            ) : (
+              <nav className="flex flex-col text-center lg:flex-row lg:items-center">
+                <Link to="/login" className={NAV_OUTLINE}>
+                  Login
+                </Link>
+              </nav>
+            )}
           </>
         )}
       </div>
 
-      {inAdmin ? (
-        <div className="flex items-center gap-3.5">
-          <Link to="/" className="cursor-pointer rounded-[9px] border border-white/20 px-3.5 py-2 text-[13px] text-[#cfe0e0]">
-            Visit public site
-          </Link>
-          <NotificationBell />
-          <button
-            onClick={onLogout}
-            className="flex cursor-pointer items-center gap-2 rounded-[9px] border border-white/20 px-[15px] py-[9px] text-[14px] font-medium text-[#cfe0e0]"
-          >
-            <SignOutIcon />
-            Logout
-          </button>
-        </div>
-      ) : signedIn ? (
-        <nav className="flex items-center gap-2">
-          <Link to="/admin/overview" className={NAV_OUTLINE}>
-            Admin
-          </Link>
-          <NotificationBell />
-          <button onClick={onLogout} className={`${NAV_OUTLINE} flex items-center gap-2`}>
-            <SignOutIcon />
-            Logout
-          </button>
-        </nav>
-      ) : (
-        <nav className="flex items-center gap-2">
-          <Link to="/login" className={NAV_OUTLINE}>
-            Login
-          </Link>
-        </nav>
-      )}
+      {signedIn && <NotificationBell />}
     </header>
   );
 }

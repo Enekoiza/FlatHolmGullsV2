@@ -37,6 +37,12 @@ export const BellIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const MenuIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" {...base} {...p}>
+    <path d="M4 6h16M4 12h16M4 18h16" />
+  </svg>
+);
+
 export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg width="20" height="20" viewBox="0 0 24 24" {...base} strokeWidth={2} {...p}>
     <path d="M18 6 6 18" />

@@ -1,16 +1,61 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { useEffect } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { Header } from './Header';
+import { ADMIN_TABS } from '../data/adminTabs';
+import * as api from '../services/api';
 
-function renderHomeLink() {
+vi.mock('../services/api');
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(api.getNotifications).mockResolvedValue({ total: 0, notifications: [] });
+});
+
+let navigate: NavigateFunction;
+
+function NavigateProbe() {
+  const currentNavigate = useNavigate();
+  useEffect(() => {
+    navigate = currentNavigate;
+  });
+  return null;
+}
+
+function renderHeader({ signedIn = false, path = '/', onLogout = vi.fn() } = {}) {
   render(
-    <MemoryRouter>
-      <Header signedIn={false} onLogout={vi.fn()} />
+    <MemoryRouter initialEntries={[path]}>
+      <Header signedIn={signedIn} onLogout={onLogout} />
+      <NavigateProbe />
+      <p>Page content</p>
     </MemoryRouter>,
   );
+}
+
+function renderHomeLink() {
+  renderHeader();
 
   return screen.getByRole('link', { name: /Flat Holm Gulls/ });
+}
+
+function menuButton() {
+  return screen.getByRole('button', { name: 'Menu' });
+}
+
+function menu() {
+  return document.getElementById(menuButton().getAttribute('aria-controls') ?? '');
+}
+
+function expectMenuOpen() {
+  expect(menuButton()).toHaveAttribute('aria-expanded', 'true');
+  expect(menu()).not.toHaveClass('hidden');
+}
+
+function expectMenuClosed() {
+  expect(menuButton()).toHaveAttribute('aria-expanded', 'false');
+  expect(menu()).toHaveClass('hidden');
 }
 
 describe('Header', () => {
@@ -28,5 +73,150 @@ describe('Header', () => {
     expect(logo).toHaveAttribute('alt', '');
     expect(logo).toHaveAttribute('width', '40');
     expect(logo).toHaveAttribute('height', '40');
+  });
+});
+
+describe('Header menu button', () => {
+  it('renders a collapsed menu button', () => {
+    renderHeader();
+
+    expectMenuClosed();
+    expect(menuButton()).toHaveClass('lg:hidden');
+    expect(menu()).toHaveClass('lg:flex');
+  });
+
+  it('opens the menu when the button is pressed', async () => {
+    renderHeader();
+
+    await userEvent.click(menuButton());
+
+    expectMenuOpen();
+  });
+
+  it('closes the menu when the button is pressed again', async () => {
+    renderHeader();
+
+    await userEvent.click(menuButton());
+    await userEvent.click(menuButton());
+
+    expectMenuClosed();
+  });
+});
+
+describe('Header menu contents', () => {
+  it('places every visitor link inside the menu', () => {
+    renderHeader();
+
+    for (const name of [/Record a sighting/, /Tracking/, /About/, /News/, /Statistics/, /Login/]) {
+      expect(menu()).toContainElement(screen.getByRole('link', { name }));
+    }
+  });
+
+  it('places Admin and Logout inside the menu when signed in', () => {
+    renderHeader({ signedIn: true });
+
+    expect(menu()).toContainElement(screen.getByRole('link', { name: 'Admin' }));
+    expect(menu()).toContainElement(screen.getByRole('button', { name: 'Logout' }));
+  });
+});
+
+describe('Header in the admin area', () => {
+  it('places admin tabs and actions inside the menu', () => {
+    renderHeader({ signedIn: true, path: '/admin/overview' });
+
+    for (const tab of ADMIN_TABS) {
+      expect(menu()).toContainElement(screen.getByRole('link', { name: tab.label }));
+    }
+    expect(menu()).toContainElement(screen.getByRole('link', { name: 'Visit public site' }));
+    expect(menu()).toContainElement(screen.getByRole('button', { name: 'Logout' }));
+  });
+
+  it.each(['/admin/overview', '/'])('keeps a single notification bell outside the menu on %s', (path) => {
+    renderHeader({ signedIn: true, path });
+
+    const bells = screen.getAllByRole('button', { name: /^Notifications/ });
+
+    expect(bells).toHaveLength(1);
+    expect(menu()).not.toContainElement(bells[0]);
+  });
+});
+
+describe('Header menu closing', () => {
+  async function openMenu() {
+    await userEvent.click(menuButton());
+    expectMenuOpen();
+  }
+
+  it('closes after choosing a link', async () => {
+    renderHeader();
+    await openMenu();
+
+    await userEvent.click(screen.getByRole('link', { name: 'About' }));
+
+    expectMenuClosed();
+  });
+
+  it('closes when the current page link is chosen', async () => {
+    renderHeader({ path: '/about' });
+    await openMenu();
+
+    await userEvent.click(screen.getByRole('link', { name: 'About' }));
+
+    expectMenuClosed();
+  });
+
+  it('closes after pressing Logout', async () => {
+    const onLogout = vi.fn();
+    renderHeader({ signedIn: true, onLogout });
+    await openMenu();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Logout' }));
+
+    expect(onLogout).toHaveBeenCalledOnce();
+    expectMenuClosed();
+  });
+
+  it('stays closed after navigating away and back', async () => {
+    renderHeader();
+    await openMenu();
+
+    await act(async () => {
+      await navigate('/about');
+    });
+    expectMenuClosed();
+
+    await act(async () => {
+      await navigate(-1);
+    });
+    expectMenuClosed();
+  });
+
+  it('closes on Escape and restores focus to the menu button', async () => {
+    renderHeader();
+    await openMenu();
+    screen.getByRole('link', { name: 'About' }).focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expectMenuClosed();
+    expect(menuButton()).toHaveFocus();
+  });
+
+  it('closes on a press outside the header', async () => {
+    renderHeader();
+    await openMenu();
+
+    await userEvent.click(screen.getByText('Page content'));
+
+    expectMenuClosed();
+  });
+
+  it('stays open on a press inside the menu that chooses nothing', async () => {
+    renderHeader();
+    await openMenu();
+
+    await userEvent.click(menu()!);
+
+    expectMenuOpen();
   });
 });
