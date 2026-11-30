@@ -19,7 +19,7 @@ describe('Header', () => {
 
     expect(homeLink).toHaveAttribute('href', '/');
     expect(homeLink).toHaveTextContent('Flat Holm Gulls');
-    expect(homeLink.querySelector('img')).toHaveAttribute('src', '/apple-touch-icon.png');
+    expect(homeLink.querySelector('img')).toHaveAttribute('src', '/header-logo.webp');
   });
 
   it('renders the logo as a decorative image with fixed dimensions', () => {

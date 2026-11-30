@@ -29,7 +29,7 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
     <header className="sticky top-0 z-[1200] flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Link to="/" className="flex cursor-pointer items-center gap-3 bg-transparent">
-          <img src="/apple-touch-icon.png" alt="" width={40} height={40} className="rounded-[9px]" />
+          <img src="/header-logo.webp" alt="" width={40} height={40} className="rounded-[9px]" />
           <span className="text-left leading-none">
             <span className="block font-serif text-xl font-semibold tracking-[0.01em] text-cream-2">
               Flat Holm Gulls
