@@ -670,7 +670,9 @@ public sealed class SightingRecorder
             deathBanner = $"<p style=\"margin:0 0 14px;font-weight:600;color:#d8452a;\">{announcement}</p>";
         }
 
-        var subjectOfSightings = saved.Count == 1 ? "1 gull have" : $"{saved.Count} gulls have";
+        var intro = saved.Count == 1
+            ? "A sighting of 1 gull has just been logged on the Flat Holm Gulls scheme."
+            : $"Sightings of {saved.Count} gulls have just been logged together on the Flat Holm Gulls scheme.";
 
         var sharedRows = new List<(string Label, string Value)>
         {
@@ -700,7 +702,7 @@ public sealed class SightingRecorder
 
         var body =
             $"<p>Hello,</p>{deathBanner}" +
-            $"<p>Sightings of {subjectOfSightings} just been logged together on the Flat Holm Gulls scheme.</p>" +
+            $"<p>{intro}</p>" +
             EmailTemplate.DetailTable(sharedRows) +
             string.Concat(saved.Select((sighting, index) => BuildAdminDigestGullHtml(sighting, index + 1)));
 

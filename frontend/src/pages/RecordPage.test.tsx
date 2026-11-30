@@ -329,6 +329,19 @@ describe('RecordPage several gulls', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('treats a ring with another scheme prefix as a different ring', async () => {
+    renderPage();
+    await userEvent.click(severalTab());
+    await fillSharedFields();
+    await userEvent.type(gullRing(1), 'J64');
+    await userEvent.type(gullRing(2), 'X:J64');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save 2 gulls' }));
+
+    expect(screen.queryByText('This ring and colour are already in the list.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Confirm and save/ })).toBeInTheDocument();
+  });
+
   it('keeps photos with their own gull', async () => {
     renderPage();
     await userEvent.click(severalTab());
@@ -599,12 +612,107 @@ describe('RecordPage saving several gulls', () => {
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(gulls()).toHaveLength(2);
     expect(gullRing(2).value).toBe('J65');
+    expect(dateInput()).toBeEnabled();
+    expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'false');
+    expect(screen.queryByRole('button', { name: 'Edit details anyway' })).not.toBeInTheDocument();
 
     await sendBoth();
 
     expect(sentBirds(onSubmitBatch, 1).map((b) => b.submissionId)).toEqual(
       sentBirds(onSubmitBatch, 0).map((b) => b.submissionId),
     );
+  });
+
+  const coordsInput = () => screen.getByPlaceholderText(/e\.g\. .*36\.7509/);
+  const searchButton = () => screen.getByRole('button', { name: 'Search' });
+  const editAnyway = () => screen.queryByRole('button', { name: 'Edit details anyway' });
+  const bothRejected = () => [
+    failed(0, 'colour_ring_not_found', unknownRing),
+    failed(1, 'colour_ring_not_found', unknownRing),
+  ];
+
+  it.each([
+    ['a network error', new TypeError('Failed to fetch')],
+    ['an unreadable answer', new SyntaxError('Unexpected token')],
+    ['a server error', new ApiError('Request failed (502).', 502)],
+  ])('locks the shared details after %s until a retry is answered', async (_outcome, error) => {
+    const onSubmitBatch = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(bothRejected());
+    await fillTwoGulls(onSubmitBatch);
+    await userEvent.type(emailInput(), 'ann@example.com');
+
+    await sendBoth();
+
+    expect(dateInput()).toBeDisabled();
+    expect(nameInput()).toBeDisabled();
+    expect(emailInput()).toBeDisabled();
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(coordsInput()).toBeDisabled();
+    expect(searchButton()).toBeDisabled();
+    expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'true');
+    expect(singleTab()).toBeDisabled();
+    expect(severalTab()).toBeDisabled();
+    expect(gullRing(2)).toBeEnabled();
+    expect(editAnyway()).toBeInTheDocument();
+
+    await sendBoth();
+
+    expect(dateInput()).toBeEnabled();
+    expect(searchButton()).toBeEnabled();
+    expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'false');
+    expect(editAnyway()).not.toBeInTheDocument();
+    expect(sentBirds(onSubmitBatch, 1).map((b) => b.submissionId)).toEqual(
+      sentBirds(onSubmitBatch, 0).map((b) => b.submissionId),
+    );
+  });
+
+  it('unlocks the shared details when asked to edit them anyway', async () => {
+    const onSubmitBatch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(bothRejected());
+    await fillTwoGulls(onSubmitBatch);
+    await sendBoth();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit details anyway' }));
+
+    expect(dateInput()).toBeEnabled();
+    expect(nameInput()).toBeEnabled();
+    expect(searchButton()).toBeEnabled();
+    expect(singleTab()).toBeEnabled();
+    expect(severalTab()).toBeEnabled();
+    expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'false');
+    expect(editAnyway()).not.toBeInTheDocument();
+
+    await sendBoth();
+
+    expect(sentBirds(onSubmitBatch, 1).map((b) => b.submissionId)).toEqual(
+      sentBirds(onSubmitBatch, 0).map((b) => b.submissionId),
+    );
+  });
+
+  it('keeps the lock when a retry after a lost answer hits the request limit', async () => {
+    const onSubmitBatch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new ApiError('Request failed (429).', 429));
+    await fillTwoGulls(onSubmitBatch);
+    await sendBoth();
+
+    await sendBoth();
+
+    expect(onSubmitBatch).toHaveBeenCalledTimes(2);
+    expect(dateInput()).toBeDisabled();
+    expect(editAnyway()).toBeInTheDocument();
+  });
+
+  it('does not lock the shared details after a rejected batch', async () => {
+    await fillTwoGulls(vi.fn().mockRejectedValueOnce(new ApiError('The date cannot be in the future.', 400)));
+
+    await sendBoth();
+
+    expect(dateInput()).toBeEnabled();
+    expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'false');
+    expect(editAnyway()).not.toBeInTheDocument();
   });
 
   const handedOver = (onBatchSaved: Mock) => onBatchSaved.mock.calls[0][0] as SubmittedBatch;

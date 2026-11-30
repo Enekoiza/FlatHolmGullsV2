@@ -65,6 +65,9 @@ const batchErrorMessage = (err: unknown): string => {
   return err instanceof Error ? err.message : 'Could not save the sightings. Please try again.';
 };
 
+// No answer, an unreadable one, or a server error: some gulls may have been saved all the same.
+const isOutcomeUnknown = (err: unknown): boolean => !(err instanceof ApiError) || err.status >= 500;
+
 export function RecordPage({
   onSubmit,
   onSubmitBatch,
@@ -97,6 +100,7 @@ export function RecordPage({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [canSaveAsNew, setCanSaveAsNew] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [blinkMap, setBlinkMap] = useState(false);
   const [coordInput, setCoordInput] = useState('');
   const [coordInputError, setCoordInputError] = useState('');
@@ -340,6 +344,7 @@ export function RecordPage({
   const pending = birds.filter((b) => !b.saved);
   // Once part of a group is saved, the rest has to share its date, location and observer.
   const locked = mode === 'several' && pending.length < birds.length;
+  const detailsLocked = locked || unconfirmed;
   const blocked = mode === 'several' && pending.some(blocksSaving);
 
   /** Asks for confirmation once everything the batch holds is acceptable. */
@@ -381,6 +386,7 @@ export function RecordPage({
           submissionId: b.submissionId,
         })),
       });
+      setUnconfirmed(false);
 
       const answered = sent.map((bird, index): BirdDraft => {
         const result = results.find((r) => r.index === index);
@@ -400,8 +406,10 @@ export function RecordPage({
       if (answered.some((b) => b.saved)) rememberObserver();
       finishIfAllSaved(birds.map((b) => answered.find((a) => a.id === b.id) ?? b));
     } catch (err) {
-      // Nothing is known to have been saved, so every gull stays, with its id, for the retry.
+      // Every gull stays, with its id, for the retry. Without an answer some may have been saved,
+      // so the shared details stay locked until a retry gets one.
       setSubmitError(batchErrorMessage(err));
+      if (isOutcomeUnknown(err)) setUnconfirmed(true);
     } finally {
       setSubmitting(false);
     }
@@ -425,14 +433,14 @@ export function RecordPage({
   const singleErrors = birdErrors[single.id] ?? {};
   const several = mode === 'several';
   // The location sent with the batch must not move while it is being saved.
-  const pinLocked = locked || (several && submitting);
+  const pinLocked = detailsLocked || (several && submitting);
   const saveLabel = several ? `Save ${pending.length} gull${pending.length === 1 ? '' : 's'}` : 'Save sighting';
 
   const dateField = (
     <DateField
       value={details.date}
       error={errors.date}
-      disabled={locked}
+      disabled={detailsLocked}
       onChange={(date) => changeDetails({ date })}
     />
   );
@@ -443,7 +451,7 @@ export function RecordPage({
       rememberDetails={rememberDetails}
       onToggleRememberDetails={toggleRememberDetails}
       severalGulls={several}
-      disabled={locked}
+      disabled={detailsLocked}
     />
   );
 
@@ -457,7 +465,7 @@ export function RecordPage({
 
       <div className="grid grid-cols-1 items-start gap-[22px] lg:grid-cols-2">
         <div>
-          <RecordModeTabs mode={mode} disabled={submitting || processingPhotos || locked} onChange={changeMode} />
+          <RecordModeTabs mode={mode} disabled={submitting || processingPhotos || detailsLocked} onChange={changeMode} />
           <div id={RECORD_PANEL_ID} role="tabpanel" aria-labelledby={recordTabId(mode)}>
             <form
               onSubmit={submit}
@@ -523,48 +531,72 @@ export function RecordPage({
                   </>
                 )}
 
-            {blocked && (
-              <p
-                id={blockedHintId}
-                role="status"
-                className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]"
-              >
-                Correct or remove the gulls in red to save again.
-              </p>
-            )}
+                {blocked && (
+                  <p
+                    id={blockedHintId}
+                    role="status"
+                    className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]"
+                  >
+                    Correct or remove the gulls in red to save again.
+                  </p>
+                )}
 
-            {submitError && (
-              <div className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
-                {submitError}
-                {canSaveAsNew && (
-                  <div className="mt-2 flex flex-col items-start gap-2">
-                    <span>Your earlier attempt was saved. Saving again will create a second record.</span>
+                {submitError && (
+                  <div className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
+                    {submitError}
+                    {canSaveAsNew && (
+                      <div className="mt-2 flex flex-col items-start gap-2">
+                        <span>Your earlier attempt was saved. Saving again will create a second record.</span>
+                        <button
+                          type="button"
+                          onClick={saveAsNew}
+                          disabled={submitting || processingPhotos}
+                          className="cursor-pointer rounded-[8px] border border-[#9c3a24] bg-white px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Save as a new sighting
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {unconfirmed && (
+                  <div
+                    role="status"
+                    className="flex flex-col items-start gap-2 rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]"
+                  >
+                    <p>
+                      We could not confirm whether these gulls were saved, so the date, location and observer details are
+                      locked. Save again without changing them to find out.
+                    </p>
+                    <p>
+                      If you edit them anyway, any gull that was already saved will be reported as saved with different
+                      details, and the others will be saved with the new details, so this group could end up split across
+                      two dates or places.
+                    </p>
                     <button
                       type="button"
-                      onClick={saveAsNew}
-                      disabled={submitting || processingPhotos}
+                      onClick={() => setUnconfirmed(false)}
                       className="cursor-pointer rounded-[8px] border border-[#9c3a24] bg-white px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      Save as a new sighting
+                      Edit details anyway
                     </button>
                   </div>
                 )}
-              </div>
-            )}
 
-            <div className="mt-1 flex items-center gap-3">
-              <button
-                type="submit"
-                disabled={submitting || processingPhotos || blocked || (several && pending.length === 0)}
-                aria-describedby={blocked ? blockedHintId : undefined}
-                className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {submitting ? 'Saving…' : processingPhotos ? 'Processing photos…' : saveLabel}
-              </button>
-              <span className="text-[12.5px] text-sand">
-                Fields marked <span className="text-rust">*</span> are required.
-              </span>
-            </div>
+                <div className="mt-1 flex items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={submitting || processingPhotos || blocked || (several && pending.length === 0)}
+                    aria-describedby={blocked ? blockedHintId : undefined}
+                    className="cursor-pointer rounded-[11px] border border-rust bg-rust px-6 py-[13px] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(216,69,42,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {submitting ? 'Saving…' : processingPhotos ? 'Processing photos…' : saveLabel}
+                  </button>
+                  <span className="text-[12.5px] text-sand">
+                    Fields marked <span className="text-rust">*</span> are required.
+                  </span>
+                </div>
               </fieldset>
             </form>
           </div>

@@ -356,6 +356,7 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
             message.Html.ShouldContain("Feeding &lt;b&gt;");
             message.Html.ShouldNotContain("Feeding <b>");
             message.Html.ShouldNotContain("X99");
+            message.Html.ShouldContain("Sightings of 2 gulls have just been logged together on the Flat Holm Gulls scheme.");
         }
     }
 
@@ -422,6 +423,8 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
         message.Subject.ShouldBe("New sighting logged for 1 gull");
         message.Html.ShouldContain("GB0108");
         message.Html.ShouldNotContain("GB0107");
+        message.Html.ShouldContain("A sighting of 1 gull has just been logged on the Flat Holm Gulls scheme.");
+        message.Html.ShouldNotContain("1 gull have");
     }
 
     [Fact]

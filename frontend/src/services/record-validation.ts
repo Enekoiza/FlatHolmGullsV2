@@ -9,7 +9,8 @@ const RING_CODE_RE = /^([A-Za-z]:)?([A-Za-z0-9][0-9]{2}|[0-9][A-Za-z]{2})$/;
 export type BirdErrors = Partial<Record<'ring' | 'colour', string>>;
 export type SharedErrors = Partial<Record<'date' | 'coords', string>>;
 
-// "F:J64" and "J64" name the same ring.
+// "F:J64" and "J64" name the same ring, as in the API's ColourRingCode.Variants. Any other
+// prefix is part of the code: "X:J64" and "J64" are different rings.
 const ringKey = (bird: BirdDraft) => `${bird.ring.trim().toUpperCase().replace(/^F:/, '')}|${bird.colour}`;
 
 /**
