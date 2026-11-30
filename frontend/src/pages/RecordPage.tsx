@@ -144,7 +144,8 @@ export function RecordPage({
   }
 
   // A shared detail may be what the batch rejected, so correcting one gives every gull another go.
-  // These fields are locked as soon as any gull has been saved.
+  // These fields are locked as soon as any gull has been saved, and after a batch that got no
+  // answer, until a retry gets one or the observer chooses to edit them anyway.
   const clearFailures = useCallback(() => {
     setBirds((prev) => (prev.some((b) => b.failure) ? prev.map((b) => ({ ...b, failure: undefined })) : prev));
   }, []);

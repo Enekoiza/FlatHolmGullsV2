@@ -12,11 +12,10 @@ public sealed class EmailQueue : IEmailQueue
     // can itself take up to the 10 s HttpClient timeout. The pacing gap (1 / MaxEmailsPerSecond,
     // 0.5 s by default) is counted from the start of the previous attempt, so at the default rate
     // the retry delays already cover it. An unbounded channel would grow without limit for the
-    // whole outage. DropOldest (rather than
-    // Wait) keeps EnqueueAsync from ever blocking the request that's awaiting it — a public
-    // sighting submission enqueuing a subscriber notification must never hang because the email
-    // backlog is full; losing the oldest queued email under an already-abnormal backlog is an
-    // acceptable, bounded degradation.
+    // whole outage. DropOldest (rather than Wait) keeps EnqueueAsync from ever blocking the
+    // request that's awaiting it — a public sighting submission enqueuing a subscriber
+    // notification must never hang because the email backlog is full; losing the oldest queued
+    // email under an already-abnormal backlog is an acceptable, bounded degradation.
     private readonly Channel<EmailMessage> channel = Channel.CreateBounded<EmailMessage>(
         new BoundedChannelOptions(1000) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
 
