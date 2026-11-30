@@ -19,5 +19,6 @@ public sealed class SubmitSightingCommandHandler
         this.recorder.RecordAsync(
             request,
             token => this.geocoder.GetPlaceNameAsync(request.Latitude, request.Longitude, token),
+            adminDigest: null,
             cancellationToken);
 }

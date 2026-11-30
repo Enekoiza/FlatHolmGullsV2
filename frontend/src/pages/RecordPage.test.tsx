@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import type { Mock } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { RecordPage } from './RecordPage';
@@ -498,6 +498,25 @@ describe('RecordPage saving several gulls', () => {
     expect(singleTab()).toBeDisabled();
     expect(severalTab()).toBeDisabled();
     expect(addGull()).toBeEnabled();
+  });
+
+  it('locks the map and coordinates while the batch is being saved', async () => {
+    let answer: (results: ReturnType<typeof failed>[]) => void = () => {};
+    const pending = new Promise<ReturnType<typeof failed>[]>((resolve) => {
+      answer = resolve;
+    });
+    await fillTwoGulls(vi.fn().mockReturnValue(pending));
+
+    await sendBoth();
+
+    expect(screen.getByPlaceholderText(/e\.g\. .*36\.7509/)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+    expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'true');
+
+    answer([failed(0, 'colour_ring_not_found', unknownRing), failed(1, 'colour_ring_not_found', unknownRing)]);
+
+    await waitFor(() => expect(screen.getByTestId('record-map')).toHaveAttribute('data-locked', 'false'));
+    expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled();
   });
 
   it('unblocks every gull when a shared detail is corrected and none was saved', async () => {

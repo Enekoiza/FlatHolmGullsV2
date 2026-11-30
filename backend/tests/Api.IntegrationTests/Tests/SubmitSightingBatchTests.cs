@@ -6,8 +6,11 @@ using System.Text.Json;
 using Api.IntegrationTests.Fakes;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
+using Application.Features.Sightings.SubmitBatch;
 using Domain.Entities;
+using Domain.Enums;
 using Infrastructure.Persistence;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -169,7 +172,7 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
 
         second.Select(r => r.SpotId).ShouldBe(first.Select(r => r.SpotId));
         second.ShouldAllBe(r => r.Saved);
-        this.Factory.EmailQueue.Enqueued.Count.ShouldBe(2);
+        this.Factory.EmailQueue.Enqueued.Count.ShouldBe(1);
         this.Factory.Geocoder.CallCount.ShouldBe(1);
         using var scope = this.Factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
@@ -303,6 +306,176 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
         other.Count.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task Rejected_batches_take_no_permits()
+    {
+        var client = this.CreateBatchClient();
+
+        var tooMany = await client.PostAsync("/sightings/batch", BuildForm(Copies("F:X99", 51)));
+        var unreadable = await client.PostAsync(
+            "/sightings/batch", BuildForm(Copies("F:X99", 50), latitude: "abc"));
+        var first = await PostBatchAsync(client, BuildForm(Copies("F:X99", 50)));
+        var second = await PostBatchAsync(client, BuildForm(Copies("F:X99", 50)));
+
+        tooMany.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await tooMany.Content.ReadAsStringAsync()).ShouldContain("You can submit at most 50 gulls at a time.");
+        unreadable.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        first.Count.ShouldBe(50);
+        second.Count.ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task Batch_sends_each_admin_one_summary_of_the_saved_gulls()
+    {
+        await this.SeedBirdAsync("GB0101", "F:B01");
+        await this.SeedBirdAsync("GB0102", "F:B02");
+        await this.SeedAdminRecipientAsync("a1@example.test");
+        await this.SeedAdminRecipientAsync("a2@example.test");
+        await this.SeedAdminRecipientAsync("a3@example.test", active: false);
+        var client = this.CreateBatchClient();
+        var form = BuildForm(
+            [Gull("F:B01", notes: "Feeding <b>"), Gull("F:X99"), Gull("F:B02")],
+            email: "observer@example.test",
+            observerName: "Jane Observer");
+        AddPhoto(form, birdIndex: 0);
+
+        await PostBatchAsync(client, form);
+
+        var messages = this.Factory.EmailQueue.Enqueued.ToList();
+        messages.Select(m => m.To).Order().ShouldBe(["a1@example.test", "a2@example.test"]);
+        foreach (var message in messages)
+        {
+            message.Subject.ShouldBe("New sightings logged for 2 gulls");
+            message.Html.ShouldContain("GB0101");
+            message.Html.ShouldContain("GB0102");
+            message.Html.ShouldContain("Herring Gull");
+            message.Html.ShouldContain("Jane Observer");
+            message.Html.ShouldContain("observer@example.test");
+            message.Html.ShouldContain(FakeReverseGeocoder.PlaceName);
+            message.Html.ShouldContain("10/01/2026");
+            message.Html.ShouldContain("Feeding &lt;b&gt;");
+            message.Html.ShouldNotContain("Feeding <b>");
+            message.Html.ShouldNotContain("X99");
+        }
+    }
+
+    [Fact]
+    public async Task Batch_summary_flags_a_gull_newly_reported_dead()
+    {
+        await this.SeedBirdAsync("GB0103", "F:B03");
+        await this.SeedBirdAsync("GB0104", "F:B04");
+        await this.SeedAdminRecipientAsync("admin@example.test");
+        var client = this.CreateBatchClient();
+
+        await PostBatchAsync(client, BuildForm([Gull("F:B03"), Gull("F:B04", status: "Dead")]));
+
+        var message = this.Factory.EmailQueue.Enqueued.ShouldHaveSingleItem();
+        message.Subject.ShouldStartWith("Gull ");
+        message.Subject.ShouldContain("reported DEAD — New sightings logged for 2 gulls");
+        message.Html.ShouldContain("has just been marked as dead");
+        message.Html.ShouldContain("Dead");
+    }
+
+    [Fact]
+    public async Task Batch_with_no_saved_gulls_sends_no_admin_email()
+    {
+        await this.SeedAdminRecipientAsync("admin@example.test");
+        var client = this.CreateBatchClient();
+
+        await PostBatchAsync(client, BuildForm([Gull("F:X99"), Gull("F:X98")]));
+
+        this.Factory.EmailQueue.Enqueued.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Batch_still_emails_subscribers_once_per_gull()
+    {
+        await this.SeedBirdAsync("GB0105", "F:B05");
+        await this.SeedBirdAsync("GB0106", "F:B06");
+        await this.SeedSubscriberAsync("GB0105", "follower@example.test");
+        await this.SeedSubscriberAsync("GB0106", "follower@example.test");
+        await this.SeedAdminRecipientAsync("admin@example.test");
+        var client = this.CreateBatchClient();
+
+        await PostBatchAsync(client, BuildForm([Gull("F:B05"), Gull("F:B06")]));
+
+        var recipients = this.Factory.EmailQueue.Enqueued.Select(m => m.To).ToList();
+        recipients.Count(to => to == "follower@example.test").ShouldBe(2);
+        recipients.Count(to => to == "admin@example.test").ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Resent_batch_summarises_only_newly_saved_gulls()
+    {
+        await this.SeedBirdAsync("GB0107", "F:B07");
+        await this.SeedBirdAsync("GB0108", "F:B08");
+        await this.SeedAdminRecipientAsync("admin@example.test");
+        var client = this.CreateBatchClient();
+        var first = Gull("F:B07", submissionId: Guid.NewGuid());
+        var second = Gull("F:B08", submissionId: Guid.NewGuid());
+        await PostBatchAsync(client, BuildForm([first]));
+        this.Factory.EmailQueue.Enqueued.Clear();
+
+        await PostBatchAsync(client, BuildForm([first, second]));
+
+        var message = this.Factory.EmailQueue.Enqueued.ShouldHaveSingleItem();
+        message.Subject.ShouldBe("New sighting logged for 1 gull");
+        message.Html.ShouldContain("GB0108");
+        message.Html.ShouldNotContain("GB0107");
+    }
+
+    [Fact]
+    public async Task Admin_summary_failure_does_not_fail_saved_gulls()
+    {
+        await this.SeedBirdAsync("GB0109", "F:B09");
+        await this.SeedBirdAsync("GB0110", "F:B10");
+        await this.SeedAdminRecipientAsync("admin@example.test");
+        this.Factory.EmailQueue.BeforeEnqueue = () => throw new InvalidOperationException("Queue down.");
+        var client = this.CreateBatchClient();
+
+        var results = await PostBatchAsync(client, BuildForm([Gull("F:B09"), Gull("F:B10")]));
+
+        results.Select(r => r.Saved).ShouldBe([true, true]);
+        (await this.CountSpotlogsAsync()).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Admin_summary_is_sent_when_the_request_is_cancelled_midway()
+    {
+        await this.SeedBirdAsync("GB0111", "F:B11");
+        await this.SeedBirdAsync("GB0112", "F:B12");
+        await this.SeedSubscriberAsync("GB0111", "follower@example.test");
+        await this.SeedAdminRecipientAsync("admin@example.test");
+
+        // The subscriber email is only enqueued once the first gull is committed, so cancelling
+        // there reproduces a client hanging up partway through the batch.
+        using var cts = new CancellationTokenSource();
+        this.Factory.EmailQueue.BeforeEnqueue = cts.Cancel;
+        var command = new SubmitSightingBatchCommand(
+            new DateOnly(2026, 1, 10),
+            51.38m,
+            -3.13m,
+            null,
+            "observer@example.test",
+            false,
+            [Bird("F:B11"), Bird("F:B12")]);
+
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            var exception = await Record.ExceptionAsync(() => sender.Send(command, cts.Token));
+            exception.ShouldBeAssignableTo<OperationCanceledException>();
+        }
+
+        var message = this.Factory.EmailQueue.Enqueued.Where(m => m.To == "admin@example.test").ShouldHaveSingleItem();
+        message.Html.ShouldContain("GB0111");
+        message.Html.ShouldNotContain("GB0112");
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+
+        static BatchBird Bird(string colourRingCode) =>
+            new(null, colourRingCode, "Orange", SightingStatus.Alive, GullSpecies.HerringGull, null, [], []);
+    }
+
     private static object[] Copies(string colourRingCode, int count) =>
         Enumerable.Range(0, count).Select(_ => Gull(colourRingCode)).ToArray();
 
@@ -334,6 +507,26 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
             return Task.CompletedTask;
         });
 
+    private async Task SeedAdminRecipientAsync(string email, bool active = true) =>
+        await this.SeedAsync(db =>
+        {
+            db.AdminNotificationRecipients.Add(new AdminNotificationRecipient
+            {
+                Email = email, IsActive = active, CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+
+    private async Task SeedSubscriberAsync(string metalRing, string email) =>
+        await this.SeedAsync(db =>
+        {
+            db.RingSubscribers.Add(new RingSubscriber
+            {
+                MetalRing = metalRing, Email = email, IsActive = true, CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+
     private static object Gull(
         string colourRingCode,
         string species = "HerringGull",
@@ -346,7 +539,8 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
         IReadOnlyList<object> birds,
         string date = "2026-01-10",
         string latitude = "51.38",
-        string? email = null)
+        string? email = null,
+        string? observerName = null)
     {
         var form = new MultipartFormDataContent
         {
@@ -359,6 +553,11 @@ public sealed class SubmitSightingBatchTests : IntegrationTestBase
         if (email is not null)
         {
             form.Add(new StringContent(email), "Email");
+        }
+
+        if (observerName is not null)
+        {
+            form.Add(new StringContent(observerName), "ObserverName");
         }
 
         return form;

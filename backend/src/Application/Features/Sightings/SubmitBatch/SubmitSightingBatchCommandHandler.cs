@@ -45,28 +45,53 @@ public sealed class SubmitSightingBatchCommandHandler
 
         var results = new List<BatchSightingResult>(request.Birds.Count);
 
-        // One at a time: the gulls share this request's DbContext.
-        for (var index = 0; index < request.Birds.Count; index++)
+        var savedForAdmins = new List<SavedSighting>();
+
+        try
         {
-            try
+            // One at a time: the gulls share this request's DbContext.
+            for (var index = 0; index < request.Birds.Count; index++)
             {
-                results.Add(await this.RecordBirdAsync(index, request, placeName, cancellationToken));
+                try
+                {
+                    results.Add(await this.RecordBirdAsync(index, request, placeName, savedForAdmins, cancellationToken));
+                }
+                finally
+                {
+                    // Nothing tracked for one gull, saved or abandoned halfway, may leak into the
+                    // next one or into the audit entry written after this handler.
+                    this.dbContext.ChangeTracker.Clear();
+                }
             }
-            finally
-            {
-                // Nothing tracked for one gull, saved or abandoned halfway, may leak into the
-                // next one or into the audit entry written after this handler.
-                this.dbContext.ChangeTracker.Clear();
-            }
+        }
+        finally
+        {
+            await this.NotifyAdminsAsync(request, savedForAdmins);
         }
 
         return new(results);
+    }
+
+    // The gulls are already committed: a client hanging up must not stop them being reported, and
+    // a failed email must never turn saved gulls into a failed response.
+    private async Task NotifyAdminsAsync(SubmitSightingBatchCommand request, IReadOnlyList<SavedSighting> saved)
+    {
+        try
+        {
+            await this.recorder.NotifyAdminRecipientsOfBatchAsync(
+                saved, request.ObserverName, request.Email, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            this.logger.LogError(exception, "Failed to queue the admin summary for {Count} sightings of a batch.", saved.Count);
+        }
     }
 
     private async Task<BatchSightingResult> RecordBirdAsync(
         int index,
         SubmitSightingBatchCommand batch,
         Lazy<Task<string?>> placeName,
+        ICollection<SavedSighting> savedForAdmins,
         CancellationToken cancellationToken)
     {
         var bird = batch.Birds[index];
@@ -94,7 +119,7 @@ public sealed class SubmitSightingBatchCommandHandler
                 return Invalid(index, failures);
             }
 
-            var saved = await this.recorder.RecordAsync(command, _ => placeName.Value, cancellationToken);
+            var saved = await this.recorder.RecordAsync(command, _ => placeName.Value, savedForAdmins, cancellationToken);
             return new(index, Saved: true, saved.SpotId, saved.PublicId);
         }
         catch (SightingRuleException rule)

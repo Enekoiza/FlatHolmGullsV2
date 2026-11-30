@@ -41,10 +41,15 @@ public sealed class SightingRecorder
     /// Called only when a new sighting is about to be saved, so a replayed submission never pays
     /// for a geocoding lookup.
     /// </param>
+    /// <param name="adminDigest">
+    /// When given, no admin email is sent for this sighting; a newly saved sighting is added here
+    /// instead so the caller can send one summary. A replayed submission adds nothing.
+    /// </param>
     /// <param name="cancellationToken">Cancels the work that precedes the commit.</param>
     public async Task<SubmitSightingResponse> RecordAsync(
         SubmitSightingCommand request,
         Func<CancellationToken, Task<string?>> resolvePlaceName,
+        ICollection<SavedSighting>? adminDigest,
         CancellationToken cancellationToken)
     {
         // A retry of a submission that already succeeded (the client never saw the response) gets
@@ -272,6 +277,10 @@ public sealed class SightingRecorder
         // completion, at which point spotlog is always assigned.
         var savedSpotlog = spotlog!;
 
+        // Added as soon as the sighting is committed, so it is reported even if later follow-up
+        // work fails.
+        adminDigest?.Add(new SavedSighting(bird, savedSpotlog, storedPhotoNames.Count, becameDead));
+
         // The sighting is committed. From here on, a client hanging up must not cancel its
         // follow-up work: a retry with the same key takes the replay path above and never reaches
         // these steps again, so anything cancelled here would be lost for good. Same reasoning as
@@ -285,7 +294,10 @@ public sealed class SightingRecorder
         await this.PairEmailWithNameAsync(request.Email, request.ObserverName, afterCommit);
 
         await this.NotifySubscribersAsync(bird, request.Email, afterCommit);
-        await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, afterCommit);
+        if (adminDigest is null)
+        {
+            await this.NotifyAdminRecipientsAsync(bird, savedSpotlog, request, storedPhotoNames.Count, becameDead, afterCommit);
+        }
 
         // Deliberately last: this is the only write in the whole request that can race a
         // concurrent submission for the same ring/email pair against a unique index. Isolating
@@ -301,6 +313,47 @@ public sealed class SightingRecorder
         }
 
         return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
+    }
+
+    /// <summary>
+    /// Sends each active admin recipient one email covering every sighting a batch saved.
+    /// </summary>
+    public async Task NotifyAdminRecipientsOfBatchAsync(
+        IReadOnlyList<SavedSighting> saved,
+        string? observerName,
+        string? observerEmail,
+        CancellationToken cancellationToken)
+    {
+        if (saved.Count == 0)
+        {
+            return;
+        }
+
+        var recipients = await this.dbContext.AdminNotificationRecipients.AsNoTracking()
+            .Where(r => r.IsActive)
+            .Select(r => r.Email)
+            .ToListAsync(cancellationToken);
+
+        if (recipients.Count == 0)
+        {
+            return;
+        }
+
+        var count = saved.Count;
+        var dead = saved.Where(s => s.BecameDead).ToList();
+        var logged = count == 1 ? "New sighting logged for 1 gull" : $"New sightings logged for {count} gulls";
+        var subject = dead.Count switch
+        {
+            0 => logged,
+            1 => $"Gull {DisplayRing(dead[0].Bird)} reported DEAD — {logged}",
+            _ => $"{dead.Count} gulls reported DEAD — {logged}",
+        };
+        var html = BuildAdminDigestHtml(saved, observerName, observerEmail, subject);
+
+        foreach (var email in recipients)
+        {
+            await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
+        }
     }
 
     private async Task<SubmitSightingResponse?> FindExistingSubmissionAsync(SubmitSightingCommand request, CancellationToken cancellationToken)
@@ -596,6 +649,96 @@ public sealed class SightingRecorder
             EmailTemplate.DetailTable(rows);
 
         return EmailTemplate.Wrap($"New sighting logged for gull {ring}", body);
+    }
+
+    private static string BuildAdminDigestHtml(
+        IReadOnlyList<SavedSighting> saved, string? observerName, string? observerEmail, string subject)
+    {
+        // The date, place and coordinates are shared by the whole batch.
+        var first = saved[0].Spotlog;
+
+        var deadRings = saved
+            .Where(s => s.BecameDead)
+            .Select(s => System.Net.WebUtility.HtmlEncode(DisplayRing(s.Bird)))
+            .ToList();
+        var deathBanner = string.Empty;
+        if (deadRings.Count > 0)
+        {
+            var announcement = deadRings.Count == 1
+                ? $"Gull {deadRings[0]} has just been marked as dead."
+                : $"{deadRings.Count} gulls have just been marked as dead: {string.Join(", ", deadRings)}.";
+            deathBanner = $"<p style=\"margin:0 0 14px;font-weight:600;color:#d8452a;\">{announcement}</p>";
+        }
+
+        var subjectOfSightings = saved.Count == 1 ? "1 gull have" : $"{saved.Count} gulls have";
+
+        var sharedRows = new List<(string Label, string Value)>
+        {
+            ("Sighting date", first.Ts.ToBritishDate()),
+        };
+
+        if (!string.IsNullOrWhiteSpace(first.PlaceName))
+        {
+            sharedRows.Add(("Place", first.PlaceName));
+        }
+
+        sharedRows.Add((
+            "Coordinates",
+            string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"{first.Latitude}, {first.Longitude}")));
+
+        if (!string.IsNullOrWhiteSpace(observerName))
+        {
+            sharedRows.Add(("Observer name", observerName));
+        }
+
+        if (!string.IsNullOrWhiteSpace(observerEmail))
+        {
+            sharedRows.Add(("Observer email", observerEmail));
+        }
+
+        var body =
+            $"<p>Hello,</p>{deathBanner}" +
+            $"<p>Sightings of {subjectOfSightings} just been logged together on the Flat Holm Gulls scheme.</p>" +
+            EmailTemplate.DetailTable(sharedRows) +
+            string.Concat(saved.Select((sighting, index) => BuildAdminDigestGullHtml(sighting, index + 1)));
+
+        return EmailTemplate.Wrap(subject, body);
+    }
+
+    private static string BuildAdminDigestGullHtml(SavedSighting sighting, int number)
+    {
+        var (bird, spotlog, photoCount, becameDead) = sighting;
+        var ring = DisplayRing(bird);
+
+        var rows = new List<(string Label, string Value)>
+        {
+            ("Ring", ring),
+            ("Metal ring", bird.MetalRing),
+        };
+
+        if (!string.IsNullOrWhiteSpace(bird.Specie))
+        {
+            rows.Add(("Species", bird.Specie));
+        }
+
+        if (!string.IsNullOrWhiteSpace(spotlog.Notes))
+        {
+            rows.Add(("Notes", spotlog.Notes));
+        }
+
+        rows.Add(("Photos submitted", photoCount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        var statusBadge = EmailTemplate.Badge(spotlog.IsAlive ? "Alive" : "Dead", danger: !spotlog.IsAlive);
+        var deathNote = becameDead
+            ? "<p style=\"margin:6px 0 0;font-weight:600;color:#d8452a;\">This gull has just been marked as dead.</p>"
+            : string.Empty;
+
+        return
+            $"<p style=\"margin:22px 0 0;font-weight:600;\">Gull {number}: {System.Net.WebUtility.HtmlEncode(ring)} {statusBadge}</p>" +
+            deathNote +
+            EmailTemplate.DetailTable(rows);
     }
 
     private async Task PairEmailWithNameAsync(string? email, string? name, CancellationToken cancellationToken)

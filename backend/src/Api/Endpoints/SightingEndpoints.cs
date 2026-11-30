@@ -91,16 +91,18 @@ public static partial class SightingEndpoints
                 }
 
                 var form = await request.ReadFormAsync(ct);
-                var command = await BuildBatchCommandAsync(form, uploadOptions, ct);
+                var batch = ReadBatchForm(form, uploadOptions);
 
-                // A batch of an invalid size takes no permits: validation rejects it below.
+                // Checked before any photo is buffered, so a client over its limit costs no memory.
+                // A batch rejected above, or of an invalid size, takes no permits.
                 var address = request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                if (command.Birds.Count is > 0 and <= SubmitSightingBatchCommand.MaxBirds
-                    && !limiter.TryAcquire(address, command.Birds.Count))
+                if (batch.Entries.Count is > 0 and <= SubmitSightingBatchCommand.MaxBirds
+                    && !limiter.TryAcquire(address, batch.Entries.Count))
                 {
                     return TooManySightings(limiter.PermitLimit);
                 }
 
+                var command = await BuildBatchCommandAsync(form, batch, uploadOptions, ct);
                 var response = await sender.Send(command, ct);
 
                 await MarkVisitorAsync(
@@ -151,8 +153,7 @@ public static partial class SightingEndpoints
 
     // Shared details that cannot be read reject the whole batch; a problem with one gull is
     // attached to that gull, so the others can still be saved.
-    private static async Task<SubmitSightingBatchCommand> BuildBatchCommandAsync(
-        IFormCollection form, PhotoUploadOptions uploadOptions, CancellationToken cancellationToken)
+    private static BatchForm ReadBatchForm(IFormCollection form, PhotoUploadOptions uploadOptions)
     {
         var failures = new List<ValidationFailure>();
 
@@ -160,6 +161,11 @@ public static partial class SightingEndpoints
         var latitude = ParseDecimal(form["Latitude"].ToString(), "Latitude", failures);
         var longitude = ParseDecimal(form["Longitude"].ToString(), "Longitude", failures);
         var entries = ParseBirds(form["Birds"].ToString(), failures);
+        if (entries.Count > SubmitSightingBatchCommand.MaxBirds)
+        {
+            failures.Add(new ValidationFailure("Birds", $"You can submit at most {SubmitSightingBatchCommand.MaxBirds} gulls at a time."));
+        }
+
         var photosByBird = GroupPhotosByBird(form.Files, entries.Count, failures);
 
         // Checked before any photo is buffered.
@@ -175,17 +181,23 @@ public static partial class SightingEndpoints
             throw new ValidationException(failures);
         }
 
-        var birds = new List<BatchBird>(entries.Count);
-        for (var index = 0; index < entries.Count; index++)
+        return new BatchForm(date, latitude, longitude, entries, photosByBird);
+    }
+
+    private static async Task<SubmitSightingBatchCommand> BuildBatchCommandAsync(
+        IFormCollection form, BatchForm batch, PhotoUploadOptions uploadOptions, CancellationToken cancellationToken)
+    {
+        var birds = new List<BatchBird>(batch.Entries.Count);
+        for (var index = 0; index < batch.Entries.Count; index++)
         {
-            birds.Add(await BuildBirdAsync(entries[index], photosByBird[index], uploadOptions, cancellationToken));
+            birds.Add(await BuildBirdAsync(batch.Entries[index], batch.PhotosByBird[index], uploadOptions, cancellationToken));
         }
 
         var observer = ReadObserver(form);
         return new SubmitSightingBatchCommand(
-            date,
-            latitude,
-            longitude,
+            batch.Date,
+            batch.Latitude,
+            batch.Longitude,
             observer.Name,
             observer.Email,
             observer.NotifyOnFutureSightings,
@@ -415,4 +427,11 @@ public static partial class SightingEndpoints
         failures.Add(new ValidationFailure(property, $"{property} must be a valid number."));
         return default;
     }
+
+    private sealed record BatchForm(
+        DateOnly Date,
+        decimal Latitude,
+        decimal Longitude,
+        IReadOnlyList<BatchBirdForm> Entries,
+        ILookup<int, IFormFile> PhotosByBird);
 }

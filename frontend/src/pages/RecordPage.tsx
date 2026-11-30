@@ -424,6 +424,8 @@ export function RecordPage({
   const single = birds[0];
   const singleErrors = birdErrors[single.id] ?? {};
   const several = mode === 'several';
+  // The location sent with the batch must not move while it is being saved.
+  const pinLocked = locked || (several && submitting);
   const saveLabel = several ? `Save ${pending.length} gull${pending.length === 1 ? '' : 's'}` : 'Save sighting';
 
   const dateField = (
@@ -582,7 +584,7 @@ export function RecordPage({
             <div className="flex gap-2">
               <input
                 value={coordInput}
-                disabled={locked}
+                disabled={pinLocked}
                 onChange={(e) => {
                   setCoordInput(e.target.value);
                   if (coordInputError) setCoordInputError('');
@@ -595,7 +597,7 @@ export function RecordPage({
               <button
                 type="button"
                 onClick={handleCoordSearch}
-                disabled={locked}
+                disabled={pinLocked}
                 className={`flex-none cursor-pointer rounded-[8px] border border-teal bg-teal px-3.5 py-2 text-[12.5px] font-semibold text-white ${LOCKED}`}
               >
                 Search
@@ -604,7 +606,7 @@ export function RecordPage({
             {coordInputError && <div className="mt-1.5 text-[11.5px] text-[#f0a58f]">{coordInputError}</div>}
           </div>
           <div className="h-[520px] w-full overflow-hidden rounded-[11px]">
-            <RecordMap lat={pinLat} lon={pinLon} onPick={handleMapPick} flyTo={flyTo} locked={locked} />
+            <RecordMap lat={pinLat} lon={pinLon} onPick={handleMapPick} flyTo={flyTo} locked={pinLocked} />
           </div>
           {errors.coords ? (
             <div className="px-2 pb-1 pt-[11px] text-[12.5px] text-[#f0a58f]">{errors.coords}</div>

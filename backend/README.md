@@ -58,7 +58,7 @@ pipeline.
 | `Upload:MaxFileCount` | Maximum photos per sighting (default 5). |
 | `Upload:MaxBatchSizeBytes` | Combined photo size limit for one `POST /sightings/batch` (default 100 MB). A batch holds at most 50 gulls. |
 | `Upload:RequireAtLeastOne` | Whether at least one photo is required (default `true`). |
-| `Resend:MaxEmailsPerSecond` | Most email send attempts per second made by the in-memory queue (default 2). A 429 from Resend is retried after 2, 10 and 30 seconds. |
+| `Resend:MaxEmailsPerSecond` | Most email send attempts per second made by the in-memory queue (default 2). A 429 from Resend is retried after 2, 10 and 30 seconds. A batch sends each active admin recipient one summary email instead of one per gull. |
 | `Cors:AllowedOrigins` | SPA origins allowed by CORS. |
 | `RateLimiting:PermitLimit` / `WindowSeconds` / `QueueLimit` | Fixed-window rate limit on requests to `POST /sightings` and `POST /sightings/batch` (one count shared by both), per client IP. |
 | `RateLimiting:SightingBatches:PermitLimit` / `WindowSeconds` | Gulls one client IP can send through `POST /sightings/batch` per window (default 100 per 60 s). Every gull counts, saved or not; a batch that does not fit is rejected whole. |
