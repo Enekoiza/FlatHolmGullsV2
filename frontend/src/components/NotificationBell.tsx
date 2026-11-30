@@ -67,7 +67,9 @@ export function NotificationBell() {
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
-      if (!panelRef.current?.contains(e.target as Node)) setOpen(false);
+      // The event path is fixed at dispatch, so it still holds a control that removed itself.
+      const panel = panelRef.current;
+      if (!panel || !e.composedPath().includes(panel)) setOpen(false);
     };
     // Activating a control with Enter or Space fires a click with detail 0 and no pointerdown before it.
     const onKeyboardClick = (e: MouseEvent) => {
