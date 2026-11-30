@@ -36,7 +36,7 @@ describe('RecordModeTabs new badge', () => {
   it('shows the badge in white capitals on red at the top right', () => {
     renderTabsAt('2026-12-15T12:00:00');
 
-    expect(screen.getByText('New')).toHaveClass('absolute', '-top-2', '-right-2', 'uppercase', 'text-white', 'bg-rust');
+    expect(screen.getByText('New')).toHaveClass('absolute', '-top-2', '-right-2', 'uppercase', 'text-white', 'bg-[#b8371f]');
     expect(severalTab()).toHaveClass('relative');
   });
 

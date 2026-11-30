@@ -74,7 +74,7 @@ export function RecordModeTabs({
               <span
                 id={newBadgeId}
                 aria-hidden="true"
-                className="absolute -right-2 -top-2 rounded-full bg-rust px-[6px] py-px text-[9.5px] font-bold uppercase leading-[1.5] tracking-[0.04em] text-white"
+                className="absolute -right-2 -top-2 rounded-full bg-[#b8371f] px-[6px] py-px text-[9.5px] font-bold uppercase leading-[1.5] tracking-[0.04em] text-white"
               >
                 New
               </span>
