@@ -10,7 +10,16 @@ public static class BirdExcelLayout
         "Latitude", "Longitude", "Age", "Status", "Colour_Ring", "Colour_Ring_Position",
     ];
 
-    public static (IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows) Build(BirdExportModel model)
+    public static (IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows) Build(
+        BirdExportModel model) =>
+        (Headers, Rows(model));
+
+    /// <summary>One sheet for several birds: each one's rows in turn, under a single header.</summary>
+    public static (IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows) Build(
+        IReadOnlyList<BirdExportModel> models) =>
+        (Headers, models.SelectMany(Rows).ToList());
+
+    private static List<IReadOnlyList<string>> Rows(BirdExportModel model)
     {
         var rows = new List<IReadOnlyList<string>>
         {
@@ -50,7 +59,7 @@ public static class BirdExcelLayout
             });
         }
 
-        return (Headers, rows);
+        return rows;
     }
 
     private static string Text(string? value) => value ?? string.Empty;

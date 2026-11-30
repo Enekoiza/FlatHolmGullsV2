@@ -94,6 +94,7 @@ public sealed class UploadLimitMetadataTests
         "Login",
         "LookupBird",
         "BirdDocument",
+        "BirdDocuments",
     ];
 
     [Fact]
