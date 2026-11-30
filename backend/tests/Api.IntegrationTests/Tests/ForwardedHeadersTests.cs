@@ -8,8 +8,8 @@ using Shouldly;
 using Xunit;
 
 /// <summary>
-/// Behind Cloudflare Tunnel -> Caddy, X-Forwarded-For arrives as "&lt;real client&gt;, &lt;caddy peer&gt;".
-/// ForwardLimit must be 2 (not the default 1) so RemoteIpAddress resolves to the real client.
+/// Behind two proxy hops, X-Forwarded-For arrives as "&lt;real client&gt;, &lt;inner proxy&gt;".
+/// ForwardLimit 2 (not the default 1) lets RemoteIpAddress resolve to the real client.
 /// </summary>
 public sealed class ForwardedHeadersTests : IntegrationTestBase
 {

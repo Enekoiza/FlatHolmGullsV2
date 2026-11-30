@@ -18,7 +18,7 @@ The **frontend is deployed separately to Vercel** (see the last section).
 
 - `flatholmgulls-api.service` — long-running Kestrel API bound to `127.0.0.1:5090`.
 - `flatholmgulls-migrate.service` — one-shot unit that runs DbUp using the same `api.env`.
-- A reverse proxy (nginx/Caddy) terminates TLS and forwards to `127.0.0.1:5090`.
+- Caddy terminates TLS and forwards to `127.0.0.1:5090`.
 
 The same Linux user is used for everything: the SSH deploy login, the owner of
 `/opt/flatholmgulls`, and the `User=` the systemd services run as. You do **not** hardcode it —
@@ -114,9 +114,14 @@ Run these once on the server (as root / with sudo).
    Then `sudo systemctl reload caddy`. Caddy forwards `X-Forwarded-For`, which is what
    makes visitor IP tracking work.
 
-   > Public exposure is via **Cloudflare Tunnel** (`cloudflared`), so TLS is handled by
-   > Cloudflare / Caddy — no certbot needed. Route `api.flatholmgulls.com` through the same
-   > tunnel your other apps use so it reaches Caddy.
+   > `api.flatholmgulls.com` resolves straight to the server, and Caddy obtains and renews its
+   > certificate itself — no certbot needed.
+   >
+   > A batch of sightings (`POST /sightings/batch`) can be a little over 100 MB. Caddy does not
+   > limit request bodies by default, so do not add a `request_body max_size` below 105 MB. If a
+   > proxy with its own limit is ever put in front (Cloudflare caps requests at 100 MB on its
+   > Free and Pro plans), lower `Upload__MaxBatchSizeBytes` to fit under it, along with
+   > `MAX_BATCH_BYTES` in the frontend.
 
 ## GitHub repository secrets
 
