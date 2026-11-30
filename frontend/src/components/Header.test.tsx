@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate, type NavigateFunction } from 'react-router-dom';
@@ -216,6 +216,63 @@ describe('Header menu closing', () => {
     await openMenu();
 
     await userEvent.click(menu()!);
+
+    expectMenuOpen();
+  });
+
+  it('closes when the notification bell is pressed and leaves only the bell panel open', async () => {
+    renderHeader({ signedIn: true });
+    await openMenu();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expectMenuClosed();
+    expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(menuButton()).not.toHaveFocus();
+  });
+
+  function stubMediaQuery() {
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+    const fakeList = {
+      matches: false,
+      addEventListener: (_type: string, listener: (e: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (e: MediaQueryListEvent) => void) => {
+        listeners.delete(listener);
+      },
+    } as unknown as MediaQueryList;
+    const spy = vi.spyOn(window, 'matchMedia').mockReturnValue(fakeList);
+    onTestFinished(() => spy.mockRestore());
+
+    const change = (matches: boolean) =>
+      act(() => listeners.forEach((l) => l({ matches } as MediaQueryListEvent)));
+
+    return { spy, listeners, change };
+  }
+
+  it('closes when the viewport widens past the lg breakpoint', async () => {
+    const { spy, listeners, change } = stubMediaQuery();
+    renderHeader();
+    await openMenu();
+    expect(spy).toHaveBeenCalledWith('(min-width: 64rem)');
+
+    change(true);
+
+    expectMenuClosed();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('stays open when the breakpoint change event does not match', async () => {
+    const { listeners, change } = stubMediaQuery();
+    renderHeader();
+    await openMenu();
+    expect(listeners.size).toBe(1);
+
+    change(false);
 
     expectMenuOpen();
   });

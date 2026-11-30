@@ -21,11 +21,14 @@ const NEW_BADGE =
 // constant and the badge markup below once the date has passed.
 const NEW_UNTIL = new Date('2026-11-30T23:59:59');
 
+// Matches Tailwind's default `lg` breakpoint; keep in sync with the `lg:` classes below.
+const DESKTOP_QUERY = '(min-width: 64rem)';
+
 export function Header({ signedIn, onLogout }: HeaderProps) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuLocationKey, setMenuLocationKey] = useState(location.key);
-  const headerRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const inAdmin = signedIn && location.pathname.startsWith('/admin');
   const showNewBadge = new Date() <= NEW_UNTIL;
@@ -45,24 +48,31 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
 
   useEffect(() => {
     if (!menuOpen) return;
+    const desktop = window.matchMedia(DESKTOP_QUERY);
+    const onBreakpointChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMenuOpen(false);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setMenuOpen(false);
       menuButtonRef.current?.focus();
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (!headerRef.current?.contains(e.target as Node)) setMenuOpen(false);
+      const target = e.target as Node;
+      if (!menuRef.current?.contains(target) && !menuButtonRef.current?.contains(target)) setMenuOpen(false);
     };
+    desktop.addEventListener('change', onBreakpointChange);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
+      desktop.removeEventListener('change', onBreakpointChange);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
   }, [menuOpen]);
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-[1200] flex items-center gap-x-2 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6 lg:gap-x-4">
+    <header className="sticky top-0 z-[1200] flex items-center gap-x-2 border-b border-white/10 bg-navy px-4 py-[13px] shadow-[0_2px_18px_rgba(6,20,26,0.25)] sm:px-6 lg:gap-x-4">
       <Link to="/" className="mr-auto flex min-w-0 cursor-pointer items-center gap-3 bg-transparent lg:mr-0 lg:flex-none">
         <img src="/header-logo.webp" alt="" width={40} height={40} className="rounded-[9px]" />
         <span className="min-w-0 text-left leading-none">
@@ -88,6 +98,7 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
       </button>
 
       <div
+        ref={menuRef}
         id="header-menu"
         onClick={(e) => {
           if ((e.target as Element).closest('a, button')) setMenuOpen(false);
