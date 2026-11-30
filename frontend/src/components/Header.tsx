@@ -13,13 +13,6 @@ const NAV_OUTLINE =
   'cursor-pointer rounded-[9px] border border-white/20 px-[15px] py-[9px] text-[14px] font-medium text-[#cfe0e0]';
 const RECORD_BTN =
   'cursor-pointer rounded-[9px] border border-rust bg-rust px-[18px] py-2.5 text-[14px] font-semibold text-white shadow-[0_3px_10px_rgba(216,69,42,0.32)]';
-const NEW_BADGE =
-  'rounded-full bg-rust px-[7px] py-[2px] text-[10px] font-bold uppercase tracking-[0.04em] text-white';
-
-// Marks the News and Statistics links as new until the end of the autumn/winter dispersal
-// sighting season — no `Z` suffix, so this parses as local time, not UTC. Safe to delete this
-// constant and the badge markup below once the date has passed.
-const NEW_UNTIL = new Date('2026-11-30T23:59:59');
 
 // Matches Tailwind's default `lg` breakpoint; keep in sync with the `lg:` classes below.
 const DESKTOP_QUERY = '(min-width: 64rem)';
@@ -31,7 +24,6 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const inAdmin = signedIn && location.pathname.startsWith('/admin');
-  const showNewBadge = new Date() <= NEW_UNTIL;
   const logoutButton = (
     <button onClick={onLogout} className={`${NAV_OUTLINE} flex items-center justify-center gap-2`}>
       <SignOutIcon />
@@ -52,22 +44,39 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
     const onBreakpointChange = (e: MediaQueryListEvent) => {
       if (e.matches) setMenuOpen(false);
     };
+    // Escape counts only when focus is in the menu, on its button or nowhere. Focus elsewhere
+    // means the key belongs to something else, such as a dialog; a native <dialog> acts on
+    // Escape only after keydown, so defaultPrevented alone cannot tell.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const active = document.activeElement;
+      const forMenu =
+        !active ||
+        active === document.body ||
+        menuRef.current?.contains(active) ||
+        menuButtonRef.current?.contains(active);
+      if (!forMenu) return;
       setMenuOpen(false);
       menuButtonRef.current?.focus();
     };
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!menuRef.current?.contains(target) && !menuButtonRef.current?.contains(target)) setMenuOpen(false);
+    const closeIfOutside = (target: EventTarget | null) => {
+      const node = target as Node;
+      if (!menuRef.current?.contains(node) && !menuButtonRef.current?.contains(node)) setMenuOpen(false);
+    };
+    const onPointerDown = (e: PointerEvent) => closeIfOutside(e.target);
+    // Activating a control with Enter or Space fires a click with detail 0 and no pointerdown before it.
+    const onKeyboardClick = (e: MouseEvent) => {
+      if (e.detail === 0) closeIfOutside(e.target);
     };
     desktop.addEventListener('change', onBreakpointChange);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('click', onKeyboardClick);
     return () => {
       desktop.removeEventListener('change', onBreakpointChange);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('click', onKeyboardClick);
     };
   }, [menuOpen]);
 
@@ -133,7 +142,10 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
           </>
         ) : (
           <>
-            <nav className="flex flex-col gap-3 text-center lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2">
+            <nav
+              aria-label="Main"
+              className="flex flex-col gap-3 text-center lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2"
+            >
               <Link to="/" className={RECORD_BTN}>
                 Record a sighting
               </Link>
@@ -146,26 +158,24 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
                 About
               </Link>
 
-              <Link to="/news" className={`${NAV_OUTLINE} inline-flex items-center justify-center gap-2`}>
+              <Link to="/news" className={NAV_OUTLINE}>
                 News
-                {showNewBadge && <span className={NEW_BADGE}>New</span>}
               </Link>
 
-              <Link to="/statistics" className={`${NAV_OUTLINE} inline-flex items-center justify-center gap-2`}>
+              <Link to="/statistics" className={NAV_OUTLINE}>
                 Statistics
-                {showNewBadge && <span className={NEW_BADGE}>New</span>}
               </Link>
             </nav>
 
             {signedIn ? (
-              <nav className="flex flex-col gap-3 text-center lg:flex-row lg:items-center lg:gap-2">
+              <nav aria-label="Account" className="flex flex-col gap-3 text-center lg:flex-row lg:items-center lg:gap-2">
                 <Link to="/admin/overview" className={NAV_OUTLINE}>
                   Admin
                 </Link>
                 {logoutButton}
               </nav>
             ) : (
-              <nav className="flex flex-col text-center lg:flex-row lg:items-center">
+              <nav aria-label="Account" className="flex flex-col text-center lg:flex-row lg:items-center">
                 <Link to="/login" className={NAV_OUTLINE}>
                   Login
                 </Link>

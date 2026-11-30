@@ -30,6 +30,7 @@ function renderHeader({ signedIn = false, path = '/', onLogout = vi.fn() } = {})
       <Header signedIn={signedIn} onLogout={onLogout} />
       <NavigateProbe />
       <p>Page content</p>
+      <button type="button">Page action</button>
     </MemoryRouter>,
   );
 }
@@ -73,6 +74,38 @@ describe('Header', () => {
     expect(logo).toHaveAttribute('alt', '');
     expect(logo).toHaveAttribute('width', '40');
     expect(logo).toHaveAttribute('height', '40');
+  });
+
+  it('does not badge News or Statistics as new', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-01T12:00:00'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    renderHeader();
+
+    expect(screen.getByRole('link', { name: 'News' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Statistics' })).toBeInTheDocument();
+  });
+});
+
+describe('Header landmarks', () => {
+  it.each([false, true])('names both navigation landmarks (signed in: %s)', (signedIn) => {
+    renderHeader({ signedIn });
+
+    expect(screen.getAllByRole('navigation')).toHaveLength(2);
+    expect(screen.getByRole('navigation', { name: 'Main' })).toContainElement(
+      screen.getByRole('link', { name: /Record a sighting/ }),
+    );
+
+    const account = screen.getByRole('navigation', { name: 'Account' });
+    if (signedIn) {
+      expect(account).toContainElement(screen.getByRole('link', { name: 'Admin' }));
+      expect(account).toContainElement(screen.getByRole('button', { name: 'Logout' }));
+    } else {
+      expect(account).toContainElement(screen.getByRole('link', { name: 'Login' }));
+    }
   });
 });
 
@@ -200,6 +233,53 @@ describe('Header menu closing', () => {
 
     expectMenuClosed();
     expect(menuButton()).toHaveFocus();
+  });
+
+  it('ignores Escape while focus is elsewhere on the page', async () => {
+    renderHeader();
+    await openMenu();
+    const pageAction = screen.getByRole('button', { name: 'Page action' });
+    // A modal dialog holds focus inside itself the same way.
+    act(() => pageAction.focus());
+
+    await userEvent.keyboard('{Escape}');
+
+    expectMenuOpen();
+    expect(pageAction).toHaveFocus();
+  });
+
+  it('closes on Escape when nothing has focus', async () => {
+    renderHeader();
+    await openMenu();
+    act(() => (document.activeElement as HTMLElement).blur());
+
+    await userEvent.keyboard('{Escape}');
+
+    expectMenuClosed();
+    expect(menuButton()).toHaveFocus();
+  });
+
+  it.each(['{Enter}', ' '])('closes when the bell is activated from the keyboard with %s', async (key) => {
+    renderHeader({ signedIn: true });
+    await openMenu();
+    act(() => screen.getByRole('button', { name: /^Notifications/ }).focus());
+
+    await userEvent.keyboard(key);
+
+    expectMenuClosed();
+    expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+  });
+
+  it.each(['{Enter}', ' '])('closes the bell panel when the menu is opened from the keyboard with %s', async (key) => {
+    renderHeader({ signedIn: true });
+    await userEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+    expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+    act(() => menuButton().focus());
+
+    await userEvent.keyboard(key);
+
+    expectMenuOpen();
+    expect(screen.queryByText("You're all caught up.")).not.toBeInTheDocument();
   });
 
   it('closes on a press outside the header', async () => {
