@@ -1,20 +1,5 @@
 import type { SVGProps } from 'react';
 
-/** Brand mark: a lighthouse framed by two gulls. */
-export function LogoMark(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg width="34" height="38" viewBox="0 0 34 38" fill="none" aria-label="Flat Holm Gulls mark" {...props}>
-      <path d="M4 37h26M8 37l1.6-15h14.8L26 37" stroke="#e9dfca" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M9.6 22l1-9h4.8" stroke="#e9dfca" strokeWidth="1.6" />
-      <path d="M15 13h4l1 9" stroke="#e9dfca" strokeWidth="1.6" />
-      <rect x="12.4" y="6.5" width="9.2" height="6.5" rx="1" fill="#d8452a" />
-      <path d="M17 1.5v3M13 6.5l4-2 4 2" stroke="#d8452a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M22 8.5l7-2.5M22 10.5l6 1" stroke="#f0b429" strokeWidth="1.3" strokeLinecap="round" opacity=".9" />
-      <path d="M12 8.5L5 6M12 10.5l-6 1" stroke="#f0b429" strokeWidth="1.3" strokeLinecap="round" opacity=".9" />
-    </svg>
-  );
-}
-
 const base = {
   fill: 'none',
   stroke: 'currentColor',
