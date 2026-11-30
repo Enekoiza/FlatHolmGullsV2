@@ -543,6 +543,17 @@ export async function downloadBirdDocument(
   await saveResponseAsFile(res, `${code}-Data.${format}`);
 }
 
+/** One file with the data of several birds, in the order given. */
+export async function downloadBirdDocuments(publicIds: string[], format: 'pdf' | 'xlsx'): Promise<void> {
+  const query = new URLSearchParams({ format });
+  publicIds.forEach((id) => query.append('publicId', id));
+  const res = await fetch(`${API_BASE}/birds/documents?${query.toString()}`);
+  // The request limit answers with an empty 429, which would otherwise explain nothing.
+  if (res.status === 429) throw new ApiError('Too many downloads. Please wait a minute and try again.', 429);
+  if (!res.ok) throw await toApiError(res);
+  await saveResponseAsFile(res, `Gulls-Data.${format}`);
+}
+
 export interface VisitorRow {
   id: number;
   ip: string | null;
@@ -907,6 +918,63 @@ export async function lookupBird(params: {
   if (params.colourRingColour) query.set('colourRingColour', params.colourRingColour);
 
   const res = await fetch(`${API_BASE}/birds/lookup?${query.toString()}`);
+  if (!res.ok) throw await toApiError(res);
+  return await readJson(res);
+}
+
+export type SubmitSightingBatchBird = Pick<
+  SubmitSightingInput,
+  'ring' | 'colour' | 'species' | 'status' | 'notes' | 'photos' | 'submissionId'
+>;
+
+// The date, location and observer are shared by every bird of a batch.
+export type SubmitSightingBatchInput = Pick<
+  SubmitSightingInput,
+  'date' | 'lat' | 'lon' | 'observer' | 'email' | 'notifyOnFutureSightings'
+> & { birds: SubmitSightingBatchBird[] };
+
+export interface BatchSightingResult {
+  // The bird's position in the batch that was sent.
+  index: number;
+  saved: boolean;
+  spotId?: number | null;
+  publicId?: string | null;
+  // Why a bird was not saved.
+  code?: string | null;
+  message?: string | null;
+}
+
+export async function submitSightingBatch(
+  input: SubmitSightingBatchInput,
+): Promise<{ results: BatchSightingResult[] }> {
+  const form = new FormData();
+  form.append('Date', input.date);
+  form.append('Latitude', String(input.lat));
+  form.append('Longitude', String(input.lon));
+  form.append('ObserverName', input.observer.trim());
+  form.append('Email', input.email.trim());
+  form.append('NotifyOnFutureSightings', String(input.notifyOnFutureSightings));
+  form.append(
+    'Birds',
+    JSON.stringify(
+      input.birds.map((bird) => ({
+        submissionId: bird.submissionId,
+        colourRingCode: bird.ring.trim(),
+        ringColour: bird.colour.trim(),
+        species: SPECIES_ENUM[bird.species],
+        status: bird.status,
+        notes: bird.notes.trim(),
+      })),
+    ),
+  );
+  // "Photos[n]" ties each photo to the n-th bird of the list above.
+  input.birds.forEach((bird, index) => {
+    for (const photo of bird.photos) {
+      form.append(`Photos[${index}]`, photo, photo.name);
+    }
+  });
+
+  const res = await fetch(`${API_BASE}/sightings/batch`, { method: 'POST', body: form });
   if (!res.ok) throw await toApiError(res);
   return await readJson(res);
 }

@@ -8,7 +8,7 @@ vi.mock('../maps', () => ({ RecordMap: () => null }));
 
 const page = (colours: string[]) => (
   <MemoryRouter>
-    <RecordPage onSubmit={vi.fn()} colours={colours} />
+    <RecordPage onSubmit={vi.fn()} onSubmitBatch={vi.fn()} onBatchSaved={vi.fn()} colours={colours} />
   </MemoryRouter>
 );
 

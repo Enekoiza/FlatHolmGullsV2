@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAdminBird, submitSighting } from './api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { downloadBirdDocuments, getAdminBird, submitSighting, submitSightingBatch } from './api';
 import type { SubmitSightingInput } from './api';
 
 const input: SubmitSightingInput = {
@@ -49,6 +49,96 @@ describe('submitSighting', () => {
       status: 422,
       code: 'idempotency_key_reused',
       message: 'Already recorded.',
+    });
+  });
+});
+
+describe('submitSightingBatch', () => {
+  it('sends one batch request with each bird and its photos', async () => {
+    const fetchMock = stubFetch(200, { results: [] });
+    const bird = { ring: ' J64 ', colour: 'Blue', species: 'Herring Gull', status: 'Alive', notes: '' } as const;
+
+    await submitSightingBatch({
+      date: '2026-10-01',
+      lat: 51.377,
+      lon: -3.121,
+      observer: ' Ann ',
+      email: 'ann@example.com',
+      notifyOnFutureSightings: true,
+      birds: [
+        { ...bird, submissionId: '7f0c1d8e-4a2b-4c3d-9e1f-5a6b7c8d9e0f', photos: [] },
+        {
+          ...bird,
+          ring: 'J65',
+          status: 'Dead',
+          notes: ' Limping ',
+          photos: [new File(['a'], 'a.jpg'), new File(['b'], 'b.jpg')],
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url as string).toMatch(/\/sightings\/batch$/);
+    expect(init?.method).toBe('POST');
+    const form = init?.body as FormData;
+    expect(form.get('Date')).toBe('2026-10-01');
+    expect(form.get('Latitude')).toBe('51.377');
+    expect(form.get('Longitude')).toBe('-3.121');
+    expect(form.get('ObserverName')).toBe('Ann');
+    expect(form.get('Email')).toBe('ann@example.com');
+    expect(form.get('NotifyOnFutureSightings')).toBe('true');
+    expect(JSON.parse(form.get('Birds') as string)).toEqual([
+      {
+        submissionId: '7f0c1d8e-4a2b-4c3d-9e1f-5a6b7c8d9e0f',
+        colourRingCode: 'J64',
+        ringColour: 'Blue',
+        species: 'HerringGull',
+        status: 'Alive',
+        notes: '',
+      },
+      { colourRingCode: 'J65', ringColour: 'Blue', species: 'HerringGull', status: 'Dead', notes: 'Limping' },
+    ]);
+    expect(form.getAll('Photos[0]')).toHaveLength(0);
+    expect((form.getAll('Photos[1]') as File[]).map((f) => f.name)).toEqual(['a.jpg', 'b.jpg']);
+  });
+});
+
+describe('downloadBirdDocuments', () => {
+  // jsdom implements neither URL method; the timer is the one that releases the file.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.assign(URL, { createObjectURL: () => 'blob:file', revokeObjectURL: () => {} });
+  });
+  afterEach(() => {
+    vi.runAllTimers();
+    vi.useRealTimers();
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('downloads the documents of several birds', async () => {
+    const fetchMock = stubFetch(200, 'file');
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+
+    await downloadBirdDocuments(['abc', 'def'], 'pdf');
+
+    const url = new URL(fetchMock.mock.calls[0][0] as string, 'http://test');
+    expect(url.pathname).toMatch(/\/birds\/documents$/);
+    expect(url.searchParams.getAll('publicId')).toEqual(['abc', 'def']);
+    expect(url.searchParams.get('format')).toBe('pdf');
+    expect(saved).toEqual(['Gulls-Data.pdf']);
+  });
+
+  it('asks to wait when downloads are rate limited', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 429 }));
+
+    await expect(downloadBirdDocuments(['abc'], 'xlsx')).rejects.toMatchObject({
+      status: 429,
+      message: 'Too many downloads. Please wait a minute and try again.',
     });
   });
 });
