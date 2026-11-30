@@ -53,7 +53,7 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
                 : null;
 
         // Database rows are the source of truth; file cleanup below is best-effort (mirrors
-        // SubmitSightingCommandHandler.DeleteStoredPhotosAsync) — a file left behind after the DB
+        // SightingRecorder.DeleteStoredPhotosAsync) — a file left behind after the DB
         // rows are gone is just disk waste, but a DB row left behind after a file is gone would
         // 404 every time it's viewed. Delete the DB rows first, then the files.
         //

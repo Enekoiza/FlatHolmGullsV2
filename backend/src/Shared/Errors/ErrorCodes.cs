@@ -40,5 +40,7 @@ public static class ErrorCodes
 
     public const string ExportTooLarge = "export_too_large";
 
+    public const string RateLimited = "rate_limited";
+
     public const string Unexpected = "unexpected_error";
 }

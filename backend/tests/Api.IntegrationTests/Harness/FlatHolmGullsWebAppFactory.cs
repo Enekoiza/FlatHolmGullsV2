@@ -97,6 +97,9 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         // test data.
         Environment.SetEnvironmentVariable("Upload__MaxFileCount", "3");
         Environment.SetEnvironmentVariable("Upload__MaxFileSizeBytes", "2000");
+        // Room for ten full-size test photos, so the batch's combined limit can be exceeded
+        // while every single photo stays within its own.
+        Environment.SetEnvironmentVariable("Upload__MaxBatchSizeBytes", "20000");
         // appsettings.json ships a placeholder ("https://<spa-host>") that doesn't parse as a
         // real URI — fine as long as nothing validates it, but Program.cs now fails startup if
         // Cors:AllowedOrigins is empty or contains anything that isn't a well-formed absolute

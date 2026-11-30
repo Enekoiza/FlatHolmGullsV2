@@ -2,6 +2,7 @@ namespace Application;
 
 using System.Reflection;
 using Application.Common.Behaviours;
+using Application.Features.Sightings;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(assembly, includeInternalTypes: true);
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehaviour<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehaviour<,>));
+        services.AddScoped<SightingRecorder>();
 
         return services;
     }

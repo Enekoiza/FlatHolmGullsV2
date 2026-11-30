@@ -25,31 +25,22 @@ public sealed class SubmitSightingCommandValidator : AbstractValidator<SubmitSig
         RuleFor(x => x.Species)
             .IsInEnum().WithMessage("Please select a valid species.");
 
-        RuleFor(x => x.Date)
-            .NotEqual(default(DateOnly)).WithMessage("Please provide the date of the sighting.")
-            // Allow one extra day of slack: the client picks "today" in its own local
-            // timezone, which can already be tomorrow in UTC for observers east of UTC
-            // (this scheme gets sightings from across Europe and North Africa).
-            .Must(date => date <= DateOnly.FromDateTime(clock.UtcNow).AddDays(1))
-            .WithMessage("The date of the sighting cannot be in the future.");
+        RuleFor(x => x.Date).SightingDate(clock);
 
-        RuleFor(x => x.Latitude)
-            .InclusiveBetween(-90m, 90m).WithMessage("Latitude must be between -90 and 90 degrees.");
+        RuleFor(x => x.Latitude).Latitude();
 
-        RuleFor(x => x.Longitude)
-            .InclusiveBetween(-180m, 180m).WithMessage("Longitude must be between -180 and 180 degrees.");
+        RuleFor(x => x.Longitude).Longitude();
 
         RuleFor(x => x.Notes)
             .MaximumLength(2000).WithMessage("Notes must be 2000 characters or fewer.")
             .When(x => x.Notes is not null);
 
         RuleFor(x => x.Email)
-            .EmailAddress().WithMessage("Please enter a valid email address.")
-            .MaximumLength(255).WithMessage("The email must be 255 characters or fewer.")
+            .ObserverEmail()
             .When(x => !string.IsNullOrWhiteSpace(x.Email));
 
         RuleFor(x => x.ObserverName)
-            .MaximumLength(255).WithMessage("The observer name must be 255 characters or fewer.")
+            .ObserverName()
             .When(x => x.ObserverName is not null);
 
         RuleFor(x => x.Photos)

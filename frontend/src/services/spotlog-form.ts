@@ -40,7 +40,7 @@ export function isSpotlogDirty(original: AdminSpotlog, form: SpotlogEditForm): b
 // The date input only edits the calendar day, but ts/submissionTs are full timestamps — Ts's
 // time-of-day is meaningless (public submissions always write midnight), but SubmissionTs is a
 // real clock time used as a tie-break for "which sighting is most recent" (see
-// SubmitSightingCommandHandler). If the admin didn't actually change the date, round-tripping
+// SightingRecorder). If the admin didn't actually change the date, round-tripping
 // the original timestamp unchanged (instead of always collapsing to midnight) avoids silently
 // discarding that time-of-day on every unrelated edit (e.g. just fixing a typo in Notes).
 export function preserveTimeOfDay(originalIso: string | null, editedDateOnly: string): string {

@@ -1,9 +1,12 @@
 namespace Api.Endpoints;
 
 using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Api.Common;
 using Application.Abstractions;
 using Application.Features.Sightings.Submit;
+using Application.Features.Sightings.SubmitBatch;
 using Application.Features.Visitors;
 using Domain.Enums;
 using FluentValidation;
@@ -12,8 +15,9 @@ using MediatR;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using Shared.Errors;
 
-public static class SightingEndpoints
+public static partial class SightingEndpoints
 {
     private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd/MM/yyyy"];
 
@@ -49,21 +53,12 @@ public static class SightingEndpoints
 
                 var response = await sender.Send(command!, ct);
 
-                var (ip, isMobile) = VisitorContext.From(request.HttpContext);
-                try
-                {
-                    await sender.Send(
-                        new MarkVisitorSubmissionCommand(
-                            ip,
-                            isMobile,
-                            HasPhoto: command!.Photos.Count > 0,
-                            HasEmail: !string.IsNullOrWhiteSpace(command.Email)),
-                        ct);
-                }
-                catch
-                {
-                    // Visitor tracking is best-effort; never fail the submission because of it.
-                }
+                await MarkVisitorAsync(
+                    request.HttpContext,
+                    sender,
+                    hasPhoto: command!.Photos.Count > 0,
+                    hasEmail: !string.IsNullOrWhiteSpace(command.Email),
+                    ct);
 
                 return Results.Created($"/sightings/{response.SpotId}", response);
             })
@@ -80,8 +75,215 @@ public static class SightingEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        var maxBatchBodySize = RequestLimits.BatchBodyBytes(uploadOptionsForLimit.MaxBatchSizeBytes);
+
+        app.MapPost("/sightings/batch", async Task<Results<Ok<SubmitSightingBatchResponse>, ProblemHttpResult>> (
+                HttpRequest request,
+                ISender sender,
+                PhotoUploadOptions uploadOptions,
+                SightingBatchLimiter limiter,
+                CancellationToken ct) =>
+            {
+                if (!request.HasFormContentType)
+                {
+                    throw new ValidationException(
+                        [new ValidationFailure("Form", "The request must be multipart/form-data.")]);
+                }
+
+                var form = await request.ReadFormAsync(ct);
+                var command = await BuildBatchCommandAsync(form, uploadOptions, ct);
+
+                // A batch of an invalid size takes no permits: validation rejects it below.
+                var address = request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                if (command.Birds.Count is > 0 and <= SubmitSightingBatchCommand.MaxBirds
+                    && !limiter.TryAcquire(address, command.Birds.Count))
+                {
+                    return TooManySightings(limiter.PermitLimit);
+                }
+
+                var response = await sender.Send(command, ct);
+
+                await MarkVisitorAsync(
+                    request.HttpContext,
+                    sender,
+                    hasPhoto: command.Birds.Any(b => b.Photos.Count > 0),
+                    hasEmail: !string.IsNullOrWhiteSpace(command.Email),
+                    ct);
+
+                return TypedResults.Ok(response);
+            })
+            .AllowAnonymous()
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(maxBatchBodySize))
+            // The process-wide FormOptions limit is sized for a single sighting.
+            .WithMetadata(new RequestFormLimitsAttribute { MultipartBodyLengthLimit = maxBatchBodySize })
+            .RequireRateLimiting(RateLimiting.SightingsPolicy)
+            .WithTags("Sightings")
+            .WithName("SubmitSightingBatch")
+            .WithSummary("Submit several gulls seen on the same date and place (multipart/form-data).")
+            .Accepts<IFormFile>("multipart/form-data")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         return app;
     }
+
+    private static ProblemHttpResult TooManySightings(int permitLimit) =>
+        TypedResults.Problem(
+            detail: $"You can submit up to {permitLimit} gulls per minute. Please wait a minute and try again.",
+            statusCode: StatusCodes.Status429TooManyRequests,
+            title: "Too many sightings.",
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.RateLimited });
+
+    private static async Task MarkVisitorAsync(
+        HttpContext httpContext, ISender sender, bool hasPhoto, bool hasEmail, CancellationToken cancellationToken)
+    {
+        var (ip, isMobile) = VisitorContext.From(httpContext);
+        try
+        {
+            await sender.Send(new MarkVisitorSubmissionCommand(ip, isMobile, hasPhoto, hasEmail), cancellationToken);
+        }
+        catch
+        {
+            // Visitor tracking is best-effort; never fail the submission because of it.
+        }
+    }
+
+    // Shared details that cannot be read reject the whole batch; a problem with one gull is
+    // attached to that gull, so the others can still be saved.
+    private static async Task<SubmitSightingBatchCommand> BuildBatchCommandAsync(
+        IFormCollection form, PhotoUploadOptions uploadOptions, CancellationToken cancellationToken)
+    {
+        var failures = new List<ValidationFailure>();
+
+        var date = ParseDate(form["Date"].ToString(), failures);
+        var latitude = ParseDecimal(form["Latitude"].ToString(), "Latitude", failures);
+        var longitude = ParseDecimal(form["Longitude"].ToString(), "Longitude", failures);
+        var entries = ParseBirds(form["Birds"].ToString(), failures);
+        var photosByBird = GroupPhotosByBird(form.Files, entries.Count, failures);
+
+        // Checked before any photo is buffered.
+        if (form.Files.Sum(file => file.Length) > uploadOptions.MaxBatchSizeBytes)
+        {
+            failures.Add(new ValidationFailure(
+                "Photos",
+                $"The photos in one batch must total {uploadOptions.MaxBatchSizeBytes / (1024 * 1024)} MB or less."));
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new ValidationException(failures);
+        }
+
+        var birds = new List<BatchBird>(entries.Count);
+        for (var index = 0; index < entries.Count; index++)
+        {
+            birds.Add(await BuildBirdAsync(entries[index], photosByBird[index], uploadOptions, cancellationToken));
+        }
+
+        var observer = ReadObserver(form);
+        return new SubmitSightingBatchCommand(
+            date,
+            latitude,
+            longitude,
+            observer.Name,
+            observer.Email,
+            observer.NotifyOnFutureSightings,
+            birds);
+    }
+
+    private static List<BatchBirdForm> ParseBirds(string json, List<ValidationFailure> failures)
+    {
+        try
+        {
+            var birds = JsonSerializer.Deserialize<List<BatchBirdForm?>>(json, JsonSerializerOptions.Web);
+            if (birds is not null && birds.All(b => b is not null))
+            {
+                return birds!;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        failures.Add(new ValidationFailure("Birds", "The list of gulls could not be read."));
+        return [];
+    }
+
+    // Each photo is posted as "Photos[n]", where n is the position of its gull in "Birds".
+    private static ILookup<int, IFormFile> GroupPhotosByBird(
+        IFormFileCollection files, int birdCount, List<ValidationFailure> failures)
+    {
+        var photos = files.Select(file => (Match: PhotoFieldName().Match(file.Name), File: file)).ToList();
+        var hasStray = photos.Any(p =>
+            !p.Match.Success
+            || !int.TryParse(p.Match.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            || index >= birdCount);
+
+        if (hasStray)
+        {
+            failures.Add(new ValidationFailure("Photos", "Every photo must belong to one of the gulls."));
+            return Enumerable.Empty<IFormFile>().ToLookup(_ => 0);
+        }
+
+        return photos.ToLookup(
+            p => int.Parse(p.Match.Groups[1].ValueSpan, CultureInfo.InvariantCulture),
+            p => p.File);
+    }
+
+    private static async Task<BatchBird> BuildBirdAsync(
+        BatchBirdForm entry,
+        IEnumerable<IFormFile> files,
+        PhotoUploadOptions uploadOptions,
+        CancellationToken cancellationToken)
+    {
+        var failures = new List<ValidationFailure>();
+        var status = ParseEnum<SightingStatus>(entry.Status ?? string.Empty, "Status", "status", failures);
+        var species = ParseEnum<GullSpecies>(entry.Species ?? string.Empty, "Species", "species", failures);
+
+        // Neither an excess of photos nor an oversized one is buffered: the gull is already
+        // going to be reported as failed.
+        var attached = files.ToList();
+        var photos = new List<UploadedPhoto>();
+        if (attached.Count > uploadOptions.MaxFileCount)
+        {
+            failures.Add(new ValidationFailure("Photos", $"You can attach at most {uploadOptions.MaxFileCount} photos."));
+        }
+        else if (attached.Any(file => file.Length > uploadOptions.MaxFileSizeBytes))
+        {
+            failures.Add(new ValidationFailure(
+                "Photos", $"Each photo must be {uploadOptions.MaxFileSizeBytes / (1024 * 1024)} MB or smaller."));
+        }
+        else
+        {
+            foreach (var file in attached)
+            {
+                photos.Add(await ReadPhotoAsync(file, cancellationToken));
+            }
+        }
+
+        return new BatchBird(
+            entry.SubmissionId == Guid.Empty ? null : entry.SubmissionId,
+            entry.ColourRingCode ?? string.Empty,
+            entry.RingColour ?? string.Empty,
+            status,
+            species,
+            NullIfBlank(entry.Notes ?? string.Empty),
+            photos,
+            failures);
+    }
+
+    private static async Task<UploadedPhoto> ReadPhotoAsync(IFormFile file, CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        // Synchronous CopyTo would block the thread-pool thread for the duration of the drain,
+        // which adds up under concurrent submissions.
+        await file.CopyToAsync(memory, cancellationToken);
+        return new UploadedPhoto(file.FileName, file.ContentType, memory.ToArray());
+    }
+
+    [GeneratedRegex(@"^Photos\[(\d{1,3})\]$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PhotoFieldName();
 
     // Optional. A client that retries a request it never saw the response to sends the same key
     // again so the API returns the sighting it already recorded instead of creating a second one.
@@ -122,10 +324,8 @@ public static class SightingEndpoints
         var colourRingCode = form["ColourRingCode"].ToString();
         var ringColour = form["RingColour"].ToString();
 
-        var observerName = NullIfBlank(form["ObserverName"].ToString());
-        var email = NullIfBlank(form["Email"].ToString());
+        var observer = ReadObserver(form);
         var notes = NullIfBlank(form["Notes"].ToString());
-        var notifyOnFutureSightings = bool.TryParse(form["NotifyOnFutureSightings"].ToString(), out var notify) && notify;
 
         var status = ParseEnum<SightingStatus>(form["Status"].ToString(), "Status", "status", failures);
         var species = ParseEnum<GullSpecies>(form["Species"].ToString(), "Species", "species", failures);
@@ -147,12 +347,7 @@ public static class SightingEndpoints
                 return (null, failures);
             }
 
-            using var memory = new MemoryStream();
-            // Synchronous CopyTo blocks the thread-pool thread for the duration of the drain;
-            // with up to MaxFileCount * MaxFileSizeBytes per request, that's real time spent
-            // blocked under concurrent submissions instead of yielding the thread.
-            await file.CopyToAsync(memory, cancellationToken);
-            photos.Add(new UploadedPhoto(file.FileName, file.ContentType, memory.ToArray()));
+            photos.Add(await ReadPhotoAsync(file, cancellationToken));
         }
 
         if (failures.Count > 0)
@@ -169,14 +364,20 @@ public static class SightingEndpoints
                 date,
                 latitude,
                 longitude,
-                observerName,
-                email,
+                observer.Name,
+                observer.Email,
                 notes,
-                notifyOnFutureSightings,
+                observer.NotifyOnFutureSightings,
                 photos,
                 submissionId),
             failures);
     }
+
+    private static (string? Name, string? Email, bool NotifyOnFutureSightings) ReadObserver(IFormCollection form) =>
+        (
+            NullIfBlank(form["ObserverName"].ToString()),
+            NullIfBlank(form["Email"].ToString()),
+            bool.TryParse(form["NotifyOnFutureSightings"].ToString(), out var notify) && notify);
 
     private static string? NullIfBlank(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

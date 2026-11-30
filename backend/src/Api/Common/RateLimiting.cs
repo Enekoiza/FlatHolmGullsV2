@@ -1,6 +1,7 @@
 namespace Api.Endpoints;
 
 using System.Threading.RateLimiting;
+using Api.Common;
 using Microsoft.AspNetCore.RateLimiting;
 
 public static class RateLimiting
@@ -72,6 +73,8 @@ public static class RateLimiting
         var globalSection = section.GetSection("Global");
         var globalPermitLimit = globalSection.GetValue("PermitLimit", 1000);
         var globalWindowSeconds = globalSection.GetValue("WindowSeconds", 60);
+
+        services.AddSingleton<SightingBatchLimiter>();
 
         services.AddRateLimiter(options =>
         {
