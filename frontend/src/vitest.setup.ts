@@ -45,6 +45,21 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   };
 }
 
+// jsdom does not implement matchMedia; default to a non-matching query, tests that need a match
+// stub it.
+if (typeof window.matchMedia !== 'function') {
+  window.matchMedia = (query: string): MediaQueryList => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  });
+}
+
 // Testing Library's own auto-cleanup only registers when vitest's `globals` option is enabled
 // (it gates on a global `afterEach` existing) — this project imports test functions explicitly
 // instead, so without this, jsdom's one-document-per-file behaviour would let renders from

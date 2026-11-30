@@ -63,14 +63,24 @@ export function NotificationBell() {
     };
   }, [load]);
 
-  // Close the panel when clicking anywhere outside it.
+  // Close the panel when pressing or activating anything outside it.
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
-      if (!panelRef.current?.contains(e.target as Node)) setOpen(false);
+      // The event path is fixed at dispatch, so it still holds a control that removed itself.
+      const panel = panelRef.current;
+      if (!panel || !e.composedPath().includes(panel)) setOpen(false);
+    };
+    // Activating a control with Enter or Space fires a click with detail 0 and no pointerdown before it.
+    const onKeyboardClick = (e: MouseEvent) => {
+      if (e.detail === 0) onClick(e);
     };
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('click', onKeyboardClick);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('click', onKeyboardClick);
+    };
   }, [open]);
 
   const markRead = async (ids: number[]): Promise<boolean> => {
