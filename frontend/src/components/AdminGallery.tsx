@@ -5,7 +5,7 @@ import type { GalleryPhoto } from '../services/api';
 import { photoThumbnailUrl } from '../services/api';
 import { PhotoModal } from './PhotoModal';
 import { PageHeader } from './PageHeader';
-import { Skeleton } from './Skeleton';
+import { Skeleton, SkeletonLine } from './Skeleton';
 
 const GALLERY_PAGE_SIZE = 100;
 
@@ -56,10 +56,7 @@ export function AdminGallery() {
         title="Gallery"
         description={
           loading ? (
-            <span
-              aria-hidden="true"
-              className="inline-block h-3.5 w-40 animate-pulse rounded-md bg-line align-middle motion-reduce:animate-none"
-            />
+            <SkeletonLine className="h-3.5 w-40" />
           ) : (
             `${totalCount} photo${totalCount === 1 ? '' : 's'} — page ${page} of ${totalPages}`
           )

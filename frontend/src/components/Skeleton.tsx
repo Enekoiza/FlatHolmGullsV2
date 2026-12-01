@@ -10,6 +10,7 @@ interface SkeletonProps {
 }
 
 const BAR = 'rounded-md bg-line';
+const PULSE = 'animate-pulse motion-reduce:animate-none';
 const CARD = 'rounded-2xl border border-line bg-cream p-6';
 
 function keys(count: number): number[] {
@@ -78,9 +79,15 @@ export function Skeleton({ variant, label = 'Loading…', className = '' }: Skel
   return (
     <div role="status" className={className}>
       <span className="sr-only">{label}</span>
-      <div aria-hidden="true" className={`animate-pulse motion-reduce:animate-none ${layout}`}>
+      <div aria-hidden="true" className={`${PULSE} ${layout}`}>
         {blocks()}
       </div>
     </div>
   );
+}
+
+/** A single inline placeholder bar for use inside other components. It is decorative only:
+ *  pair it with a `Skeleton` (or another status) that announces the loading state. */
+export function SkeletonLine({ className = '' }: { className?: string }) {
+  return <span aria-hidden="true" className={`inline-block align-middle ${PULSE} ${BAR} ${className}`} />;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { Skeleton, type SkeletonVariant } from './Skeleton';
+import { Skeleton, SkeletonLine, type SkeletonVariant } from './Skeleton';
 
 const VARIANTS: SkeletonVariant[] = ['page', 'cards', 'list', 'table', 'gallery'];
 
@@ -43,5 +43,17 @@ describe('Skeleton', () => {
 
     const blocks = screen.getByRole('status').querySelector('[aria-hidden="true"]');
     expect(blocks).toHaveClass('animate-pulse', 'motion-reduce:animate-none');
+  });
+});
+
+describe('SkeletonLine', () => {
+  it('renders a decorative pulsing bar with the given size and no status', () => {
+    const { container } = render(<SkeletonLine className="h-3.5 w-40" />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+    const line = container.firstChild;
+    expect(line).toHaveAttribute('aria-hidden', 'true');
+    expect(line).toHaveTextContent('');
+    expect(line).toHaveClass('animate-pulse', 'motion-reduce:animate-none', 'bg-line', 'h-3.5', 'w-40');
   });
 });
