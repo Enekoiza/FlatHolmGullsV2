@@ -28,6 +28,7 @@ const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ de
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const PrivacyRoute = lazy(() => import('./routes/PrivacyRoute').then((m) => ({ default: m.PrivacyRoute })));
+const SupportRoute = lazy(() => import('./routes/SupportRoute').then((m) => ({ default: m.SupportRoute })));
 const UnsubscribeRoute = lazy(() =>
   import('./routes/UnsubscribeRoute').then((m) => ({ default: m.UnsubscribeRoute })),
 );
@@ -169,6 +170,7 @@ export function App() {
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/privacy" element={<PrivacyRoute />} />
+              <Route path="/support" element={<SupportRoute />} />
               <Route path="/unsubscribe/:token" element={<UnsubscribeRoute />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
@@ -197,6 +199,9 @@ export function App() {
         <span>Flat Holm Gulls · Flat Holm Ringing Group</span>
         <Link to="/privacy" className="text-mist hover:text-cream-2">
           Privacy
+        </Link>
+        <Link to="/support" className="text-mist hover:text-cream-2">
+          Support
         </Link>
         <a href="mailto:enizamartin@gmail.com" className="ml-auto text-mist hover:text-cream-2">
           Developed by Eneko (enizamartin@gmail.com)
