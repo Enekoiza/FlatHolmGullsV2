@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AdminGallery } from './AdminGallery';
 import * as api from '../services/api';
@@ -163,7 +163,21 @@ describe('AdminGallery moderation', () => {
 
     const image = await screen.findByRole('img', { name: 'Blue J64' });
     expect(image).toHaveAttribute('src', 'blob:/admin/photos/1/thumb');
-    expect(api.getAdminPhotoBlobUrl).toHaveBeenCalledWith('/admin/photos/1/thumb');
+    expect(api.getAdminPhotoBlobUrl).toHaveBeenCalledWith('/admin/photos/1/thumb', expect.any(AbortSignal));
+  });
+
+  it('aborts the thumbnail request when the photo leaves the page', async () => {
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+    vi.mocked(api.getAdminPhotoBlobUrl).mockReturnValue(new Promise(() => {}));
+
+    const { unmount } = render(<AdminGallery />);
+    await waitFor(() => expect(api.getAdminPhotoBlobUrl).toHaveBeenCalled());
+    const signal = vi.mocked(api.getAdminPhotoBlobUrl).mock.calls[0][1] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+
+    unmount();
+
+    expect(signal.aborted).toBe(true);
   });
 
   it('opens the full photo through the authenticated admin route', async () => {

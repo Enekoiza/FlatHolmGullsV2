@@ -221,6 +221,15 @@ describe('photo moderation', () => {
     expect(url).toBe('blob:file');
   });
 
+  it('passes the abort signal to fetch', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('image', { status: 200 }));
+    const controller = new AbortController();
+
+    await getAdminPhotoBlobUrl('/admin/photos/4/thumb', controller.signal);
+
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
+  });
+
   it('rejects with the status when an admin photo cannot be loaded', async () => {
     stubFetch(404, null);
 

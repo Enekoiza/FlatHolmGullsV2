@@ -9,8 +9,9 @@ export function AdminPhotoImage({ path, alt, className }: { path: string; alt: s
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
+    const controller = new AbortController();
 
-    api.getAdminPhotoBlobUrl(path).then(
+    api.getAdminPhotoBlobUrl(path, controller.signal).then(
       (url) => {
         if (active) {
           objectUrl = url;
@@ -20,12 +21,13 @@ export function AdminPhotoImage({ path, alt, className }: { path: string; alt: s
         }
       },
       () => {
-        if (active) setFailed(true);
+        if (active && !controller.signal.aborted) setFailed(true);
       },
     );
 
     return () => {
       active = false;
+      controller.abort();
       if (objectUrl) api.releasePhotoBlobUrl(objectUrl);
     };
   }, [path]);

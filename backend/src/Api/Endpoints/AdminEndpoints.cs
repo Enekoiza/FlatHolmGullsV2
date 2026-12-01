@@ -99,7 +99,9 @@ public static class AdminEndpoints
                     ? Results.NotFound()
                     : PhotoEndpoints.OriginalFile(photo, http, PhotoEndpoints.AdminCacheControl);
             })
-            .RequireRateLimiting(RateLimiting.PhotosPolicy)
+            // No PhotosPolicy here: that per-IP budget is shared with the public /photos/* routes, and a
+            // single gallery page loads 100 thumbnails, so moderating quickly hit 429. These routes are
+            // Admin-only and still pass through the global limiter.
             .WithName("AdminPhotoFile")
             .WithSummary("Download a sighting photo, hidden ones included.")
             .Produces(StatusCodes.Status200OK)
@@ -116,7 +118,6 @@ public static class AdminEndpoints
                     ? Results.NotFound()
                     : PhotoEndpoints.ThumbnailFile(photo, http, PhotoEndpoints.AdminCacheControl);
             })
-            .RequireRateLimiting(RateLimiting.PhotosPolicy)
             .WithName("AdminPhotoThumbnail")
             .WithSummary("Download a thumbnail of a sighting photo, hidden ones included.")
             .Produces(StatusCodes.Status200OK)

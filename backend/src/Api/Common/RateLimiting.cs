@@ -41,9 +41,10 @@ public static class RateLimiting
         var embedsQueueLimit = embedsSection.GetValue("QueueLimit", 0);
 
         // Given its own, much higher default limit rather than sharing the generic 10/60s
-        // default: a single admin gallery page requests up to 100 thumbnails at once, and the
-        // lightbox then fetches a full-resolution original on top of that — well within normal
-        // use, but the generic default would 429 it immediately.
+        // default: this policy protects the public /photos/* routes (bird page, galleries,
+        // lightbox), where one page can request many images at once — well within normal use,
+        // but the generic default would 429 it immediately. The admin photo routes no longer
+        // use it, so moderating from the admin gallery doesn't spend this budget.
         var photosSection = section.GetSection("Photos");
         var photosPermitLimit = photosSection.GetValue("PermitLimit", 400);
         var photosWindowSeconds = photosSection.GetValue("WindowSeconds", 60);
