@@ -18,6 +18,16 @@ function renderAt(path: string) {
   );
 }
 
+describe('App route loading', () => {
+  it('shows a skeleton while a route is loading', async () => {
+    renderAt('/privacy');
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
 describe('App support route', () => {
   it('serves the support page at /support', async () => {
     renderAt('/support');

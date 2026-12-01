@@ -141,6 +141,26 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     await waitFor(() => expect(otherBirdButton).not.toBeDisabled());
   });
 
+  it('shows a skeleton while a bird’s sightings load', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<AdminSpotlog[]>();
+    vi.mocked(api.searchAdminBirds).mockResolvedValue([bird()]);
+    vi.mocked(api.listAdminSpotlogs).mockReturnValue(pending.promise);
+    vi.mocked(api.getAdminBird).mockResolvedValue(bird());
+
+    render(<AdminPage tab="data-manipulation" ringColours={[]} onToggleColour={noop} onOpenSighting={noop} />);
+    await user.type(screen.getByPlaceholderText('e.g. GBT12345 or F:J64'), 'GBT00001');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('Loading sightings…');
+    expect(status).toHaveClass('p-6');
+    expect(status.querySelector('[aria-hidden="true"]')).toHaveClass('grid', 'sm:grid-cols-2', 'xl:grid-cols-3');
+    pending.resolve([]);
+    expect(await screen.findByText('No sightings recorded for this bird.')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('shows one card per sighting with its summary', async () => {
     await openBird([
       spotlog({ spotId: 1, placeName: 'East Beach', email: 'ann@example.org', photoCount: 2 }),

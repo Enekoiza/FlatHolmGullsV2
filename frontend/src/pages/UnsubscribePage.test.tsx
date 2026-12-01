@@ -12,6 +12,18 @@ vi.mock('../services/api', async (importOriginal) => ({
 }));
 
 describe('UnsubscribePage', () => {
+  it('shows a skeleton while preferences load', async () => {
+    render(
+      <MemoryRouter>
+        <UnsubscribePage token="test-token" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Loading your preferences…');
+    expect(screen.getByRole('status')).toHaveClass('mx-auto', 'max-w-[640px]');
+    await screen.findByRole('switch', { name: 'Email updates for J64' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('names each subscription switch after its bird', async () => {
     render(
       <MemoryRouter>

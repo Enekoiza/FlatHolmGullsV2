@@ -29,7 +29,7 @@ function response(colourRingCode: string) {
 }
 
 describe('BirdRecordRoute', () => {
-  it('shows the loading message again while another bird is looked up', async () => {
+  it('shows the skeleton again while another bird is looked up', async () => {
     const user = userEvent.setup();
     vi.mocked(api.lookupBird)
       .mockResolvedValueOnce(response('J64'))
@@ -43,12 +43,13 @@ describe('BirdRecordRoute', () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(screen.getByText('Loading bird record…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading bird record…');
     await screen.findByText('Record of J64');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Next bird' }));
 
-    expect(screen.getByText('Loading bird record…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading bird record…');
     expect(screen.queryByText('Record of J64')).not.toBeInTheDocument();
     expect(api.lookupBird).toHaveBeenLastCalledWith({ metalRing: 'K10', colourRingColour: undefined });
   });

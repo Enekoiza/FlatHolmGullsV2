@@ -14,6 +14,7 @@ import * as api from '../services/api';
 import type { StatisticsResult } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { PageHeader } from '../components/PageHeader';
+import { Skeleton } from '../components/Skeleton';
 
 const CARD =
   'rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]';
@@ -87,7 +88,7 @@ export function StatisticsPage() {
         description="A look at the numbers behind the ringing project: how many sightings come in each year, where our reporters are visiting from, and the oldest gulls still being seen."
       />
 
-      {state.status === 'loading' && <div className={EMPTY}>Loading statistics…</div>}
+      {state.status === 'loading' && <Skeleton variant="cards" label="Loading statistics…" />}
       {state.status === 'error' && (
         <div className={`${EMPTY} text-[#c0392b]`}>{state.message}</div>
       )}
