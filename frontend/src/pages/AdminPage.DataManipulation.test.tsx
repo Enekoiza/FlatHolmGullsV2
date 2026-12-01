@@ -152,7 +152,9 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     await user.type(screen.getByPlaceholderText('e.g. GBT12345 or F:J64'), 'GBT00001');
     await user.click(screen.getByRole('button', { name: 'Search' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Loading sightings…');
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('Loading sightings…');
+    expect(status).toHaveClass('p-6');
     pending.resolve([]);
     expect(await screen.findByText('No sightings recorded for this bird.')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

@@ -1911,7 +1911,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
           )}
 
-          {spotlogsLoading && <Skeleton variant="table" label="Loading sightings…" />}
+          {spotlogsLoading && <Skeleton variant="cards" label="Loading sightings…" className="p-6" />}
 
           {!spotlogsLoading && spotlogs && spotlogs.length === 0 && (
             <PanelMessage>No sightings recorded for this bird.</PanelMessage>

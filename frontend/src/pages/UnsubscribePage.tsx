@@ -54,7 +54,7 @@ export function UnsubscribePage({ token }: { token: string }) {
   };
 
   if (status === 'loading') {
-    return <Skeleton variant="page" label="Loading your preferences…" />;
+    return <Skeleton variant="page" label="Loading your preferences…" className="mx-auto max-w-[640px]" />;
   }
 
   if (status === 'not-found') {
