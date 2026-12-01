@@ -16,6 +16,7 @@ public static class RateLimiting
     public const string EmbedsPolicy = "embeds";
     public const string PhotosPolicy = "photos";
     public const string HealthPolicy = "health";
+    public const string ReportsPolicy = "reports";
     public const string ReferencePolicy = "reference";
 
     public static IServiceCollection AddRateLimiting(this IServiceCollection services, IConfiguration configuration)
@@ -40,9 +41,10 @@ public static class RateLimiting
         var embedsQueueLimit = embedsSection.GetValue("QueueLimit", 0);
 
         // Given its own, much higher default limit rather than sharing the generic 10/60s
-        // default: a single admin gallery page requests up to 100 thumbnails at once, and the
-        // lightbox then fetches a full-resolution original on top of that — well within normal
-        // use, but the generic default would 429 it immediately.
+        // default: this policy protects the public /photos/* routes (bird page, galleries,
+        // lightbox), where one page can request many images at once — well within normal use,
+        // but the generic default would 429 it immediately. The admin photo routes no longer
+        // use it, so moderating from the admin gallery doesn't spend this budget.
         var photosSection = section.GetSection("Photos");
         var photosPermitLimit = photosSection.GetValue("PermitLimit", 400);
         var photosWindowSeconds = photosSection.GetValue("WindowSeconds", 60);
@@ -55,6 +57,12 @@ public static class RateLimiting
         // CPU, degrading every other route, and blocks even longer during a real DB outage
         // because of EnableRetryOnFailure. A generous per-IP limit is enough to stop a loop while
         // never affecting a normal uptime monitor polling every 10-30s.
+        // Photo reports are anonymous and each one can send an email, so the limit is small.
+        var reportsSection = section.GetSection("Reports");
+        var reportsPermitLimit = reportsSection.GetValue("PermitLimit", 5);
+        var reportsWindowSeconds = reportsSection.GetValue("WindowSeconds", 60);
+        var reportsQueueLimit = reportsSection.GetValue("QueueLimit", 0);
+
         var healthSection = section.GetSection("Health");
         var healthPermitLimit = healthSection.GetValue("PermitLimit", 30);
         var healthWindowSeconds = healthSection.GetValue("WindowSeconds", 60);
@@ -225,6 +233,18 @@ public static class RateLimiting
                     PermitLimit = photosPermitLimit,
                     Window = TimeSpan.FromSeconds(photosWindowSeconds),
                     QueueLimit = photosQueueLimit,
+                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                });
+            });
+
+            options.AddPolicy(ReportsPolicy, httpContext =>
+            {
+                var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = reportsPermitLimit,
+                    Window = TimeSpan.FromSeconds(reportsWindowSeconds),
+                    QueueLimit = reportsQueueLimit,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 });
             });

@@ -225,6 +225,22 @@ export function photoThumbnailUrl(photo: { thumbnailUrl: string }): string {
   return `${API_BASE}${photo.thumbnailUrl}`;
 }
 
+/**
+ * Loads an admin-only photo route (hidden photos included) with the bearer token and returns an
+ * object URL for it. Silent on 401 so a page of failing thumbnails doesn't clear the token 100 times.
+ * Pass a signal so a thumbnail that leaves the page stops counting against the server.
+ */
+export async function getAdminPhotoBlobUrl(path: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders(), signal });
+  if (!res.ok) throw await authedError(res, { silent: true });
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Releases an object URL returned by getAdminPhotoBlobUrl. */
+export function releasePhotoBlobUrl(url: string): void {
+  URL.revokeObjectURL(url);
+}
+
 /** Rewrites a news body's embedded img/iframe src="/photos/..." or "/embeds/..." to the API origin. */
 export function resolveNewsBodyAssets(body: string): string {
   return body
@@ -379,7 +395,15 @@ export interface GalleryPhoto {
   sightedDateDisplay: string | null;
   submissionDate: string | null;
   submissionDateDisplay: string | null;
+  isHidden: boolean;
+  reviewedAt: string | null;
+  reportCount: number;
+  lastReportedAt: string | null;
 }
+
+export type GalleryFilter = 'all' | 'pending' | 'hidden' | 'reported';
+
+export type PhotoModerationAction = 'review' | 'hide' | 'show';
 
 export interface GalleryPhotosResponse {
   photos: GalleryPhoto[];
@@ -388,12 +412,38 @@ export interface GalleryPhotosResponse {
   pageSize: number;
 }
 
-export async function getAdminGalleryPhotos(page = 1, pageSize = 100): Promise<GalleryPhotosResponse> {
-  const res = await fetch(`${API_BASE}/admin/photos?page=${page}&pageSize=${pageSize}`, {
+export async function getAdminGalleryPhotos(
+  page = 1,
+  pageSize = 100,
+  filter: GalleryFilter = 'all',
+): Promise<GalleryPhotosResponse> {
+  const res = await fetch(`${API_BASE}/admin/photos?page=${page}&pageSize=${pageSize}&filter=${filter}`, {
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
   return await readJson(res);
+}
+
+export async function moderateAdminPhoto(id: number, action: PhotoModerationAction): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/photos/${id}/${action}`, {
+    method: 'PUT',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+export async function deleteAdminPhoto(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/photos/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+/** Anonymous: flags a photo as inappropriate for an administrator to review. No page calls it yet; the endpoint exists for a future report button. */
+export async function reportPhoto(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/photos/${id}/report`, { method: 'POST' });
+  if (!res.ok) throw new Error('We could not send your report. Please try again later.');
 }
 
 export interface ImportFieldMapping {

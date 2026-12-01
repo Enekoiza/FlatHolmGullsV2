@@ -1,9 +1,18 @@
 import { useEffect } from 'react';
 import type { PhotoDto } from '../services/api';
 import { photoUrl } from '../services/api';
+import { AdminPhotoImage } from './AdminPhotoImage';
 import { CloseIcon } from './icons';
 
-export function PhotoModal({ photos, onClose }: { photos: PhotoDto[]; onClose: () => void }) {
+export function PhotoModal({
+  photos,
+  authenticated = false,
+  onClose,
+}: {
+  photos: PhotoDto[];
+  authenticated?: boolean;
+  onClose: () => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -41,14 +50,23 @@ export function PhotoModal({ photos, onClose }: { photos: PhotoDto[]; onClose: (
         </div>
 
         <div className={photos.length > 1 ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : ''}>
-          {photos.map((photo) => (
-            <img
-              key={photo.id}
-              src={photoUrl(photo)}
-              alt="Sighting"
-              className="w-full rounded-xl border border-line object-contain"
-            />
-          ))}
+          {photos.map((photo) =>
+            authenticated ? (
+              <AdminPhotoImage
+                key={photo.id}
+                path={photo.url}
+                alt="Sighting"
+                className="w-full rounded-xl border border-line object-contain"
+              />
+            ) : (
+              <img
+                key={photo.id}
+                src={photoUrl(photo)}
+                alt="Sighting"
+                className="w-full rounded-xl border border-line object-contain"
+              />
+            ),
+          )}
         </div>
       </div>
     </div>

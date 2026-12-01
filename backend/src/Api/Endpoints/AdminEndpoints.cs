@@ -18,6 +18,7 @@ using Application.Features.Admin.Spotlogs;
 using Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Shared.Errors;
 
@@ -47,11 +48,84 @@ public static class AdminEndpoints
             .WithSummary("A page of spotlog sightings, most recent first.")
             .Produces<SightingsPageDto>();
 
-        group.MapGet("/photos", async (int? page, int? pageSize, ISender sender, CancellationToken ct) =>
-                Results.Ok(await sender.Send(new GalleryPhotosQuery(page ?? 1, pageSize ?? 100), ct)))
+        group.MapGet("/photos", async (int? page, int? pageSize, string? filter, ISender sender, CancellationToken ct) =>
+            {
+                var parsed = GalleryPhotoFilter.All;
+                if (!string.IsNullOrEmpty(filter))
+                {
+                    // Names only: Enum.TryParse also accepts numbers ("1") and comma lists ("pending,hidden" ORs to Reported).
+                    var name = Enum.GetNames<GalleryPhotoFilter>()
+                        .FirstOrDefault(n => string.Equals(n, filter, StringComparison.OrdinalIgnoreCase))
+                        ?? throw new BadRequestException(ErrorCodes.BadRequest, "The photo filter is not recognised.");
+                    parsed = Enum.Parse<GalleryPhotoFilter>(name);
+                }
+
+                return Results.Ok(await sender.Send(new GalleryPhotosQuery(page ?? 1, pageSize ?? 100, parsed), ct));
+            })
             .WithName("AdminGalleryPhotos")
             .WithSummary("A page of sighting photos, with the gull each belongs to and its dates.")
             .Produces<GalleryPhotosResponse>();
+
+        foreach (var (route, action) in new[]
+        {
+            ("review", PhotoModerationAction.Approve),
+            ("hide", PhotoModerationAction.Hide),
+            ("show", PhotoModerationAction.Show),
+        })
+        {
+            group.MapPut($"/photos/{{id:int}}/{route}", async (int id, ISender sender, CancellationToken ct) =>
+                {
+                    await sender.Send(new ModeratePhotoCommand(id, action), ct);
+                    return Results.NoContent();
+                })
+                .WithName($"AdminPhoto{action}")
+                .WithSummary($"Moderate one sighting photo: {route}.")
+                .Produces(StatusCodes.Status204NoContent);
+        }
+
+        group.MapDelete("/photos/{id:int}", async (int id, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new DeletePhotoCommand(id), ct);
+                return Results.NoContent();
+            })
+            .WithName("DeleteAdminPhoto")
+            .WithSummary("Delete one sighting photo, its file included.")
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapGet("/photos/{id:int}/file", async (int id, HttpContext http, IPhotoStorage storage, IApplicationDbContext dbContext, CancellationToken ct) =>
+            {
+                var name = await dbContext.Photos.AsNoTracking()
+                    .Where(p => p.Id == id)
+                    .Select(p => p.PhotoName)
+                    .FirstOrDefaultAsync(ct);
+                var photo = name is null ? null : await storage.OpenAsync(name, ct);
+                return photo is null
+                    ? Results.NotFound()
+                    : PhotoEndpoints.OriginalFile(photo, http, PhotoEndpoints.AdminCacheControl);
+            })
+            // No PhotosPolicy here: that per-IP budget is shared with the public /photos/* routes, and a
+            // single gallery page loads 100 thumbnails, so moderating quickly hit 429. These routes are
+            // Admin-only and still pass through the global limiter.
+            .WithName("AdminPhotoFile")
+            .WithSummary("Download a sighting photo, hidden ones included.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
+        group.MapGet("/photos/{id:int}/thumb", async (int id, HttpContext http, IPhotoStorage storage, IApplicationDbContext dbContext, CancellationToken ct) =>
+            {
+                var name = await dbContext.Photos.AsNoTracking()
+                    .Where(p => p.Id == id)
+                    .Select(p => p.PhotoName)
+                    .FirstOrDefaultAsync(ct);
+                var photo = name is null ? null : await storage.OpenThumbnailAsync(name, ct);
+                return photo is null
+                    ? Results.NotFound()
+                    : PhotoEndpoints.ThumbnailFile(photo, http, PhotoEndpoints.AdminCacheControl);
+            })
+            .WithName("AdminPhotoThumbnail")
+            .WithSummary("Download a thumbnail of a sighting photo, hidden ones included.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
 
         group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new VisitorsQuery(), ct)))

@@ -11,4 +11,8 @@ public sealed record GalleryPhotoDto(
     DateTime? SightedDate,
     string? SightedDateDisplay,
     DateTime? SubmissionDate,
-    string? SubmissionDateDisplay);
+    string? SubmissionDateDisplay,
+    bool IsHidden,
+    DateTime? ReviewedAt,
+    int ReportCount,
+    DateTime? LastReportedAt);

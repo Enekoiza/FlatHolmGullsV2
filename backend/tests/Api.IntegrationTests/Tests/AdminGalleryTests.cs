@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
+using Application.Abstractions;
 using Application.Features.Admin.Photos;
 using Domain.Entities;
 using Shouldly;
@@ -29,6 +30,20 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData("7")]
+    [InlineData("1")]
+    [InlineData("pending,hidden")]
+    [InlineData("bogus")]
+    public async Task An_unrecognised_filter_returns_400(string filter)
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync($"/admin/photos?filter={Uri.EscapeDataString(filter)}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task A_photo_linked_to_a_sighting_includes_the_gulls_display_ring_and_both_dates()
     {
@@ -49,8 +64,8 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         result!.TotalCount.ShouldBe(1);
         var photo = result.Photos.ShouldHaveSingleItem();
         photo.PhotoName.ShouldBe("one.jpg");
-        photo.Url.ShouldBe("/photos/one.jpg");
-        photo.ThumbnailUrl.ShouldBe("/photos/thumb/one.jpg");
+        photo.Url.ShouldBe($"/admin/photos/{photo.Id}/file");
+        photo.ThumbnailUrl.ShouldBe($"/admin/photos/{photo.Id}/thumb");
         photo.MetalRing.ShouldBe("GJS001");
         photo.DisplayRing.ShouldBe("Blue J64");
         photo.SightedDate.ShouldBe(sightedAt);
@@ -222,5 +237,153 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         secondPage.Photos.Count.ShouldBe(1);
 
         firstPage.Photos.Select(p => p.Id).Intersect(secondPage.Photos.Select(p => p.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Each_photo_reports_its_moderation_state()
+    {
+        var reviewedAt = new DateTime(2026, 6, 3, 8, 0, 0, DateTimeKind.Utc);
+        var reportedAt = new DateTime(2026, 6, 4, 8, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo
+            {
+                PhotoName = "state.jpg",
+                IsHidden = true,
+                ReviewedAt = reviewedAt,
+                ReportCount = 2,
+                LastReportedAt = reportedAt,
+            });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        var photo = result!.Photos.ShouldHaveSingleItem();
+        photo.IsHidden.ShouldBeTrue();
+        photo.ReviewedAt.ShouldBe(reviewedAt);
+        photo.ReportCount.ShouldBe(2);
+        photo.LastReportedAt.ShouldBe(reportedAt);
+    }
+
+    [Theory]
+    [InlineData("pending", "pending.jpg")]
+    [InlineData("hidden", "hidden.jpg")]
+    [InlineData("reported", "reported.jpg")]
+    public async Task The_filter_narrows_the_list_and_the_total_to_the_matching_photos(string filter, string expected)
+    {
+        var reviewed = new DateTime(2026, 6, 3, 8, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "pending.jpg" });
+            db.Photos.Add(new Photo { PhotoName = "hidden.jpg", IsHidden = true, ReviewedAt = reviewed });
+            db.Photos.Add(new Photo { PhotoName = "reported.jpg", ReviewedAt = reviewed, ReportCount = 1, LastReportedAt = reviewed.AddDays(1) });
+            db.Photos.Add(new Photo { PhotoName = "clean.jpg", ReviewedAt = reviewed });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>($"/admin/photos?filter={filter}");
+
+        result!.TotalCount.ShouldBe(1);
+        result.Photos.ShouldHaveSingleItem().PhotoName.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task The_reported_filter_lists_only_photos_reported_since_their_last_review()
+    {
+        var t0 = new DateTime(2026, 6, 3, 8, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "never-reviewed.jpg", ReportCount = 1, LastReportedAt = t0 });
+            db.Photos.Add(new Photo { PhotoName = "reported-after-review.jpg", ReviewedAt = t0, ReportCount = 2, LastReportedAt = t0.AddHours(1) });
+            db.Photos.Add(new Photo { PhotoName = "reviewed-after-report.jpg", ReviewedAt = t0.AddHours(1), ReportCount = 3, LastReportedAt = t0 });
+            db.Photos.Add(new Photo { PhotoName = "reviewed-same-instant.jpg", ReviewedAt = t0, ReportCount = 1, LastReportedAt = t0 });
+            db.Photos.Add(new Photo { PhotoName = "clean.jpg", ReviewedAt = t0 });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos?filter=reported");
+
+        result!.TotalCount.ShouldBe(2);
+        result.Photos.Select(p => p.PhotoName).ShouldBe(["never-reviewed.jpg", "reported-after-review.jpg"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Without_a_filter_every_photo_is_listed()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "a.jpg" });
+            db.Photos.Add(new Photo { PhotoName = "b.jpg", IsHidden = true });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        result!.TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_hidden_photo_is_served_to_an_admin_from_the_file_and_thumb_routes()
+    {
+        var name = await this.StoreAsync();
+        var id = await this.SeedPhotoAsync(name, isHidden: true);
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        foreach (var route in new[] { "file", "thumb" })
+        {
+            var response = await client.GetAsync($"/admin/photos/{id}/{route}");
+
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            response.Headers.CacheControl!.Private.ShouldBeTrue();
+            response.Headers.CacheControl.Public.ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task The_admin_photo_file_routes_require_a_token()
+    {
+        var name = await this.StoreAsync();
+        var id = await this.SeedPhotoAsync(name, isHidden: true);
+        var client = this.CreateClient();
+
+        (await client.GetAsync($"/admin/photos/{id}/file")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.GetAsync($"/admin/photos/{id}/thumb")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task An_unknown_photo_id_returns_404_from_the_admin_file_routes()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        (await client.GetAsync("/admin/photos/999999/file")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.GetAsync("/admin/photos/999999/thumb")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_photo_whose_file_is_missing_returns_404_from_the_admin_file_route()
+    {
+        var id = await this.SeedPhotoAsync("missing.jpg", isHidden: false);
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        (await client.GetAsync($"/admin/photos/{id}/file")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private Task<string> StoreAsync() =>
+        this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1, 2, 3]), CancellationToken.None);
+
+    private async Task<int> SeedPhotoAsync(string name, bool isHidden)
+    {
+        var photo = new Photo { PhotoName = name, IsHidden = isHidden };
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(photo);
+            return Task.CompletedTask;
+        });
+        return photo.Id;
     }
 }
