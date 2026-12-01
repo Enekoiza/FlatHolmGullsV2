@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { PageHeader } from '../components/PageHeader';
+import { CONTACT_EMAIL } from '../data/contact';
 
-const CONTACT_EMAIL = 'flatholmgulls@gmail.com';
 const LAST_UPDATED = '1 December 2026';
 const RESEND_DPA_URL = 'https://resend.com/legal/dpa';
 const GOOGLE_PRIVACY_URL = 'https://policies.google.com/privacy';
