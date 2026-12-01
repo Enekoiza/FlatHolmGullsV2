@@ -242,10 +242,13 @@ final class SightingFormModel {
 
         try context.save()
 
-        if rememberDetails {
-            RememberedDetails.save(.init(name: trimmedName, email: trimmedEmail))
-        } else {
+        // When correcting a rejected sighting the fields show that sighting's own name and email, so they
+        // only become the remembered details if nothing is remembered yet (for example, the setting was
+        // switched on during this edit). Switching it off still forgets them straight away.
+        if !rememberDetails {
             RememberedDetails.clear()
+        } else if editingID == nil || RememberedDetails.load() == nil {
+            RememberedDetails.save(.init(name: trimmedName, email: trimmedEmail))
         }
     }
 }

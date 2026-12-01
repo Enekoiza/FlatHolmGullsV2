@@ -48,6 +48,52 @@ struct RememberedDetailsTests {
 
         try model.save(in: context, replacing: sighting)
 
-        #expect(RememberedDetails.load() != nil)
+        #expect(RememberedDetails.load() == RememberedDetails.Details(name: "Jane", email: "jane@example.com"))
+    }
+
+    @Test func editingASightingWithOtherDetailsKeepsRememberedDetails() throws {
+        RememberedDetails.clear()
+        defer { RememberedDetails.clear() }
+        RememberedDetails.save(.init(name: "Jane", email: "jane@example.com"))
+
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.observerName = "Bob"
+        sighting.email = "bob@example.com"
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+        #expect(model.rememberDetails)
+
+        try model.save(in: context, replacing: sighting)
+
+        #expect(RememberedDetails.load() == RememberedDetails.Details(name: "Jane", email: "jane@example.com"))
+        #expect(sighting.observerName == "Bob")
+    }
+
+    @Test func switchingTheSettingBackOnDuringAnEditRemembersTheFormDetails() throws {
+        RememberedDetails.clear()
+        defer { RememberedDetails.clear() }
+        RememberedDetails.save(.init(name: "Jane", email: "jane@example.com"))
+
+        let context = try makeContext()
+        let sighting = makeSighting()
+        sighting.observerName = "Bob"
+        sighting.email = "bob@example.com"
+        context.insert(sighting)
+        defer { OutboxFiles.remove(for: sighting.id) }
+
+        let model = SightingFormModel(editing: sighting, defaultSpecies: "HerringGull")
+
+        model.rememberDetails = false
+        model.rememberDetailsChanged(to: false)
+        #expect(RememberedDetails.load() == nil)
+
+        model.rememberDetails = true
+        model.rememberDetailsChanged(to: true)
+        try model.save(in: context, replacing: sighting)
+
+        #expect(RememberedDetails.load() == RememberedDetails.Details(name: "Bob", email: "bob@example.com"))
     }
 }
