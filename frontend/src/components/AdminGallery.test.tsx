@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AdminGallery } from './AdminGallery';
 import * as api from '../services/api';
@@ -40,7 +40,118 @@ describe('AdminGallery', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
     expect(screen.getByText('Loading…')).toHaveClass('sr-only');
-    expect(api.getAdminGalleryPhotos).toHaveBeenLastCalledWith(1, 100);
+    expect(api.getAdminGalleryPhotos).toHaveBeenLastCalledWith(1, 100, 'all');
     expect(screen.getByRole('button', { name: 'Prev' })).toBeDisabled();
+  });
+});
+
+const photo = (overrides: Partial<api.GalleryPhoto> = {}): api.GalleryPhoto => ({
+  id: 1,
+  photoName: 'one.jpg',
+  url: '/photos/one.jpg',
+  thumbnailUrl: '/photos/thumb/one.jpg',
+  metalRing: 'GJ1',
+  displayRing: 'Blue J64',
+  spotId: 5,
+  sightedDate: null,
+  sightedDateDisplay: null,
+  submissionDate: null,
+  submissionDateDisplay: null,
+  isHidden: false,
+  reviewedAt: '2026-06-01T00:00:00Z',
+  reportCount: 0,
+  lastReportedAt: null,
+  ...overrides,
+});
+
+const pageOf = (photos: api.GalleryPhoto[]) => ({ photos, totalCount: photos.length, page: 1, pageSize: 100 });
+
+describe('AdminGallery moderation', () => {
+  it('labels photos that are hidden, reported or not yet reviewed', async () => {
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(
+      pageOf([
+        photo({ id: 1, isHidden: true }),
+        photo({ id: 2, reportCount: 2, lastReportedAt: '2026-06-02T00:00:00Z' }),
+        photo({ id: 3, reviewedAt: null }),
+      ]),
+    );
+
+    render(<AdminGallery />);
+
+    expect(await screen.findByText('Hidden')).toBeInTheDocument();
+    expect(screen.getByText('Reported ×2')).toBeInTheDocument();
+    expect(screen.getByText('Not reviewed')).toBeInTheDocument();
+  });
+
+  it('reloads the first page with the chosen filter', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([]));
+
+    render(<AdminGallery />);
+    await screen.findByText('No photos yet.');
+    await user.click(screen.getByRole('button', { name: 'Hidden only' }));
+
+    expect(api.getAdminGalleryPhotos).toHaveBeenLastCalledWith(1, 100, 'hidden');
+    expect(screen.getByRole('button', { name: 'Hidden only' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('hides a photo and then offers to show it again', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+    vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
+
+    render(<AdminGallery />);
+    await user.click(await screen.findByRole('button', { name: 'Hide' }));
+
+    expect(api.moderateAdminPhoto).toHaveBeenCalledWith(1, 'hide');
+    expect(await screen.findByRole('button', { name: 'Show' })).toBeInTheDocument();
+    expect(screen.getByText('Hidden')).toBeInTheDocument();
+  });
+
+  it('only offers Approve for a photo that has not been reviewed, and removes it once approved', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(
+      pageOf([photo({ id: 1 }), photo({ id: 2, reviewedAt: null })]),
+    );
+    vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
+
+    render(<AdminGallery />);
+    const approve = await screen.findByRole('button', { name: 'Approve' });
+    expect(screen.getAllByRole('button', { name: 'Approve' })).toHaveLength(1);
+    await user.click(approve);
+
+    expect(api.moderateAdminPhoto).toHaveBeenCalledWith(2, 'review');
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+  });
+
+  it('deletes a photo only after confirmation', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+    vi.mocked(api.deleteAdminPhoto).mockResolvedValue();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    render(<AdminGallery />);
+    const del = await screen.findByRole('button', { name: 'Delete' });
+
+    await user.click(del);
+    expect(api.deleteAdminPhoto).not.toHaveBeenCalled();
+
+    await user.click(del);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(api.deleteAdminPhoto).toHaveBeenCalledWith(1);
+    expect(await screen.findByText('No photos yet.')).toBeInTheDocument();
+  });
+
+  it('shows the error when an action fails and leaves the photo as it was', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+    vi.mocked(api.moderateAdminPhoto).mockRejectedValue(new Error('Server said no.'));
+
+    render(<AdminGallery />);
+    await user.click(await screen.findByRole('button', { name: 'Hide' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server said no.');
+    const card = screen.getByRole('button', { name: 'Hide' }).closest('li') as HTMLElement;
+    expect(within(card).queryByText('Hidden')).not.toBeInTheDocument();
   });
 });

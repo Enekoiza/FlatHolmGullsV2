@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { downloadBirdDocuments, getAdminBird, submitSighting, submitSightingBatch } from './api';
+import {
+  deleteAdminPhoto,
+  downloadBirdDocuments,
+  getAdminBird,
+  getAdminGalleryPhotos,
+  moderateAdminPhoto,
+  reportPhoto,
+  submitSighting,
+  submitSightingBatch,
+} from './api';
 import type { SubmitSightingInput } from './api';
 
 const input: SubmitSightingInput = {
@@ -18,8 +27,15 @@ const input: SubmitSightingInput = {
 };
 
 function stubFetch(status: number, body: unknown) {
-  return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status }));
+  // A 204 has no body, and the Response constructor rejects one.
+  const payload = status === 204 ? null : JSON.stringify(body);
+  return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(payload, { status }));
 }
+
+const requestedUrl = (fetchMock: ReturnType<typeof stubFetch>) => {
+  const input = fetchMock.mock.calls[0][0];
+  return typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+};
 
 const sentHeaders = (fetchMock: ReturnType<typeof stubFetch>) => new Headers(fetchMock.mock.calls[0][1]?.headers);
 
@@ -156,5 +172,43 @@ describe('getAdminBird', () => {
     stubFetch(404, { code: 'bird_not_found' });
 
     await expect(getAdminBird('GBT00001')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('photo moderation', () => {
+  it('asks for the page with the chosen filter', async () => {
+    const fetchMock = stubFetch(200, { photos: [], totalCount: 0, page: 2, pageSize: 50 });
+
+    await getAdminGalleryPhotos(2, 50, 'hidden');
+
+    expect(requestedUrl(fetchMock)).toContain('/admin/photos?page=2&pageSize=50&filter=hidden');
+  });
+
+  it.each(['review', 'hide', 'show'] as const)('sends PUT /admin/photos/:id/%s', async (action) => {
+    const fetchMock = stubFetch(204, null);
+
+    await moderateAdminPhoto(7, action);
+
+    expect(requestedUrl(fetchMock)).toContain(`/admin/photos/7/${action}`);
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('PUT');
+  });
+
+  it('sends DELETE /admin/photos/:id and rejects on failure', async () => {
+    const fetchMock = stubFetch(404, { code: 'photo_not_found', detail: 'Missing.' });
+
+    await expect(deleteAdminPhoto(9)).rejects.toThrow();
+
+    expect(requestedUrl(fetchMock)).toContain('/admin/photos/9');
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE');
+  });
+
+  it('reports a photo with an anonymous POST', async () => {
+    const fetchMock = stubFetch(204, null);
+
+    await reportPhoto(3);
+
+    expect(requestedUrl(fetchMock)).toContain('/photos/3/report');
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
+    expect(sentHeaders(fetchMock).has('Authorization')).toBe(false);
   });
 });

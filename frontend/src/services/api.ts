@@ -379,7 +379,15 @@ export interface GalleryPhoto {
   sightedDateDisplay: string | null;
   submissionDate: string | null;
   submissionDateDisplay: string | null;
+  isHidden: boolean;
+  reviewedAt: string | null;
+  reportCount: number;
+  lastReportedAt: string | null;
 }
+
+export type GalleryFilter = 'all' | 'pending' | 'hidden' | 'reported';
+
+export type PhotoModerationAction = 'review' | 'hide' | 'show';
 
 export interface GalleryPhotosResponse {
   photos: GalleryPhoto[];
@@ -388,12 +396,38 @@ export interface GalleryPhotosResponse {
   pageSize: number;
 }
 
-export async function getAdminGalleryPhotos(page = 1, pageSize = 100): Promise<GalleryPhotosResponse> {
-  const res = await fetch(`${API_BASE}/admin/photos?page=${page}&pageSize=${pageSize}`, {
+export async function getAdminGalleryPhotos(
+  page = 1,
+  pageSize = 100,
+  filter: GalleryFilter = 'all',
+): Promise<GalleryPhotosResponse> {
+  const res = await fetch(`${API_BASE}/admin/photos?page=${page}&pageSize=${pageSize}&filter=${filter}`, {
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
   return await readJson(res);
+}
+
+export async function moderateAdminPhoto(id: number, action: PhotoModerationAction): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/photos/${id}/${action}`, {
+    method: 'PUT',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+export async function deleteAdminPhoto(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/admin/photos/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await authedError(res);
+}
+
+/** Anonymous: flags a photo as inappropriate for an administrator to review. */
+export async function reportPhoto(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/photos/${id}/report`, { method: 'POST' });
+  if (!res.ok) throw new Error('We could not send your report. Please try again later.');
 }
 
 export interface ImportFieldMapping {

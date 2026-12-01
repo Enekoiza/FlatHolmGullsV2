@@ -1,13 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as api from '../services/api';
-import type { GalleryPhoto } from '../services/api';
+import type { GalleryFilter, GalleryPhoto } from '../services/api';
 import { photoThumbnailUrl } from '../services/api';
 import { PhotoModal } from './PhotoModal';
 import { PageHeader } from './PageHeader';
 import { Skeleton, SkeletonLine } from './Skeleton';
 
 const GALLERY_PAGE_SIZE = 100;
+
+const FILTERS: { value: GalleryFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Unreviewed' },
+  { value: 'hidden', label: 'Hidden only' },
+  { value: 'reported', label: 'Reported only' },
+];
+
+const ACTION_BUTTON =
+  'cursor-pointer rounded-lg border border-line-2 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
 export function AdminGallery() {
   const [page, setPage] = useState(1);
@@ -16,11 +26,14 @@ export function AdminGallery() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [active, setActive] = useState<GalleryPhoto | null>(null);
+  const [filter, setFilter] = useState<GalleryFilter>('all');
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     let isActive = true;
     api
-      .getAdminGalleryPhotos(page, GALLERY_PAGE_SIZE)
+      .getAdminGalleryPhotos(page, GALLERY_PAGE_SIZE, filter)
       .then((r) => {
         if (isActive) {
           setPhotos(r.photos);
@@ -37,7 +50,7 @@ export function AdminGallery() {
     return () => {
       isActive = false;
     };
-  }, [page]);
+  }, [page, filter]);
 
   const items = photos ?? [];
   const totalPages = Math.max(1, Math.ceil(totalCount / GALLERY_PAGE_SIZE));
@@ -47,6 +60,46 @@ export function AdminGallery() {
   const goToPage = (next: number) => {
     setLoading(true);
     setPage(next);
+  };
+
+  const changeFilter = (next: GalleryFilter) => {
+    if (next === filter) return;
+    setLoading(true);
+    setActionError('');
+    setPage(1);
+    setFilter(next);
+  };
+
+  const moderate = async (photo: GalleryPhoto, action: api.PhotoModerationAction) => {
+    setBusyId(photo.id);
+    setActionError('');
+    try {
+      await api.moderateAdminPhoto(photo.id, action);
+      const reviewedAt = new Date().toISOString();
+      const isHidden = action === 'hide' ? true : action === 'show' ? false : photo.isHidden;
+      setPhotos((current) =>
+        (current ?? []).map((p) => (p.id === photo.id ? { ...p, isHidden, reviewedAt } : p)),
+      );
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not update the photo.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const remove = async (photo: GalleryPhoto) => {
+    if (!window.confirm("Delete this photo? The file is removed too and this can't be undone.")) return;
+    setBusyId(photo.id);
+    setActionError('');
+    try {
+      await api.deleteAdminPhoto(photo.id);
+      setPhotos((current) => (current ?? []).filter((p) => p.id !== photo.id));
+      setTotalCount((count) => Math.max(0, count - 1));
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not delete the photo.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -81,6 +134,28 @@ export function AdminGallery() {
         }
       />
 
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter photos">
+        {FILTERS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={filter === value}
+            onClick={() => changeFilter(value)}
+            className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold ${
+              filter === value ? 'border-ink bg-ink text-cream' : 'border-line-2 bg-white text-ink'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {actionError && (
+        <div role="alert" className="mb-4">
+          <PanelMessage error>{actionError}</PanelMessage>
+        </div>
+      )}
+
       {loading ? (
         <Skeleton variant="gallery" />
       ) : error ? (
@@ -88,23 +163,29 @@ export function AdminGallery() {
       ) : items.length === 0 ? (
         <PanelMessage>No photos yet.</PanelMessage>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {items.map((photo) => (
-            <button
+            <li
               key={photo.id}
-              onClick={() => setActive(photo)}
-              className="group flex cursor-pointer flex-col overflow-hidden rounded-[14px] border border-line bg-cream text-left shadow-[0_4px_16px_rgba(20,38,47,0.05)]"
+              className="flex flex-col overflow-hidden rounded-[14px] border border-line bg-cream shadow-[0_4px_16px_rgba(20,38,47,0.05)]"
             >
-              <div className="aspect-square w-full overflow-hidden bg-cream-3">
+              <button
+                type="button"
+                onClick={() => setActive(photo)}
+                aria-label={`View photo of ${photo.displayRing ?? 'unattributed sighting'}`}
+                className="group aspect-square w-full cursor-pointer overflow-hidden bg-cream-3"
+              >
                 <img
                   src={photoThumbnailUrl(photo)}
                   alt={photo.displayRing ?? 'Unattributed sighting photo'}
                   loading="lazy"
                   decoding="async"
-                  className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  className={`h-full w-full object-cover transition-transform group-hover:scale-105 ${
+                    photo.isHidden ? 'opacity-40 grayscale' : ''
+                  }`}
                 />
-              </div>
-              <div className="flex flex-col gap-0.5 px-3 py-2.5">
+              </button>
+              <div className="flex flex-col gap-0.5 px-3 pt-2.5">
                 <span className="truncate text-[13.5px] font-semibold text-ink">
                   {photo.displayRing ?? 'Unattributed'}
                 </span>
@@ -114,13 +195,61 @@ export function AdminGallery() {
                 <span className="text-[11.5px] text-slate">
                   Registered: {photo.submissionDateDisplay ?? '—'}
                 </span>
+                <PhotoBadges photo={photo} />
               </div>
-            </button>
+              <div className="mt-auto flex flex-wrap gap-1.5 px-3 pb-3 pt-2.5">
+                {!photo.reviewedAt && (
+                  <button
+                    type="button"
+                    disabled={busyId === photo.id}
+                    onClick={() => void moderate(photo, 'review')}
+                    className={ACTION_BUTTON}
+                  >
+                    Approve
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busyId === photo.id}
+                  onClick={() => void moderate(photo, photo.isHidden ? 'show' : 'hide')}
+                  className={ACTION_BUTTON}
+                >
+                  {photo.isHidden ? 'Show' : 'Hide'}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === photo.id}
+                  onClick={() => void remove(photo)}
+                  className={`${ACTION_BUTTON} text-[#9c3a24]`}
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       {active && <PhotoModal photos={[active]} onClose={() => setActive(null)} />}
+    </div>
+  );
+}
+
+function PhotoBadges({ photo }: { photo: GalleryPhoto }) {
+  const badges: { text: string; tone: string }[] = [];
+  if (photo.isHidden) badges.push({ text: 'Hidden', tone: 'bg-[#fbeae5] text-[#9c3a24]' });
+  if (photo.reportCount > 0) {
+    badges.push({ text: `Reported ×${photo.reportCount}`, tone: 'bg-[#fff1d6] text-[#8a5a00]' });
+  }
+  if (!photo.reviewedAt) badges.push({ text: 'Not reviewed', tone: 'bg-cream-3 text-slate' });
+  if (badges.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {badges.map((b) => (
+        <span key={b.text} className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${b.tone}`}>
+          {b.text}
+        </span>
+      ))}
     </div>
   );
 }
