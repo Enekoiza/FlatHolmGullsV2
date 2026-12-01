@@ -80,9 +80,11 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/to a standard equal to the one in this notice, with two differences/i)).toBeInTheDocument();
   });
 
-  it('says administrators are emailed the observer details', () => {
+  it('says people chosen to receive sighting alerts are emailed the observer details', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/including the observer's name, email address and notes/i)).toBeInTheDocument();
+    expect(screen.getByText(/people the group chooses to receive sighting alerts/i)).toBeInTheDocument();
+    expect(screen.queryByText(/site administrators who receive sighting alerts/i)).not.toBeInTheDocument();
   });
 
   it('explains how to delete data held by the app', () => {

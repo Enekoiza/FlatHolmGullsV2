@@ -161,8 +161,8 @@ export function PrivacyPage() {
             </li>
             <li>Google also handles anything you email to us, because our contact address is a Gmail account.</li>
             <li>
-              Site administrators who receive sighting alerts are emailed the details of each new sighting, including the
-              observer&apos;s name, email address and notes.
+              People the group chooses to receive sighting alerts are emailed the details of each new sighting, including
+              the observer&apos;s name, email address and notes.
             </li>
           </ul>
           <p className={P}>
