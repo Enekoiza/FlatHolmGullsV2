@@ -33,9 +33,9 @@ Open `FlatHolmGulls/FlatHolmGulls.xcodeproj` (Xcode 26 or later; the app runs on
 source folders are synchronised, so new files are picked up automatically.
 
 - For a real device, choose your Team under **Signing & Capabilities**. No capabilities are needed.
-- Fonts (optional): download **Public Sans**, **Spectral** and **IBM Plex Mono** (SIL Open Font
-  Licence) from Google Fonts and add the `.ttf` files named in `Info.plist` to the app target.
-  Without them the app falls back to the system font.
+- Fonts: **Public Sans**, **Spectral** and **IBM Plex Mono** ship in
+  `FlatHolmGulls/Resources/Fonts/` with their licences (SIL Open Font Licence). A new weight needs
+  its `.ttf` there and an entry under `UIAppFonts` in `Info.plist`.
 
 ## Running it
 

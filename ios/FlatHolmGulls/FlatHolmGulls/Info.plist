@@ -21,7 +21,7 @@
 		<true/>
 	</dict>
 
-	<!-- Fonts used by the website. Add the matching .ttf files to the target (see ios/README.md). -->
+	<!-- Fonts used by the website. The files are in Resources/Fonts (see ios/README.md). -->
 	<key>UIAppFonts</key>
 	<array>
 		<string>PublicSans-Regular.ttf</string>

@@ -40,8 +40,8 @@ enum Theme {
         static let errorBannerBorder = Color(hex: 0xE0B4A8)
     }
 
-    /// Public Sans, Spectral and IBM Plex Mono, as on the website. If the font files are not
-    /// bundled, `Font.custom` quietly falls back to the system font, so the app still works.
+    /// Public Sans, Spectral and IBM Plex Mono, as on the website. The files are in
+    /// `Resources/Fonts`; `Font.custom` quietly falls back to the system font if one is missing.
     enum Typography {
         static func sans(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
             .custom("Public Sans", size: size, relativeTo: style).weight(weight)
