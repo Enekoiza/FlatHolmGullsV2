@@ -187,6 +187,9 @@ struct SightingFormView: View {
                     .foregroundStyle(Theme.Colour.slate)
             }
             .tint(Theme.Colour.rust)
+            .onChange(of: model.rememberDetails) { _, isOn in
+                model.rememberDetailsChanged(to: isOn)
+            }
 
             Link("Privacy", destination: AppConfig.webURL(path: "privacy"))
                 .font(Theme.Typography.sans(13, weight: .semibold, relativeTo: .footnote))

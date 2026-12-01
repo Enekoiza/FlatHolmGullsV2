@@ -13,6 +13,7 @@ public static partial class VisitorContext
         return (ip, isMobile);
     }
 
-    [GeneratedRegex("Mobi|Android|iPhone|iPad|iPod|Windows Phone", RegexOptions.IgnoreCase)]
+    // The iOS app sends URLSession's default User-Agent ("<app>/<build> CFNetwork/… Darwin/…"), which names no device; the app only runs on iPhone and iPad.
+    [GeneratedRegex("Mobi|Android|iPhone|iPad|iPod|Windows Phone|CFNetwork/", RegexOptions.IgnoreCase)]
     private static partial Regex MobileUserAgent();
 }

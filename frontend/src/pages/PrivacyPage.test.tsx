@@ -60,6 +60,13 @@ describe('PrivacyPage', () => {
   it('describes the details remembered in the Keychain', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/saved in the iOS Keychain/i)).toBeInTheDocument();
+    expect(screen.getByText(/Switching it off in the app deletes them straight away/i)).toBeInTheDocument();
+  });
+
+  it('says app sightings count as sent from a mobile device', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/sightings sent from the app count as sent from one/i)).toBeInTheDocument();
+    expect(screen.queryByText(/For the website we also record/i)).not.toBeInTheDocument();
   });
 
   it('lists what each provider receives', () => {
@@ -72,6 +79,10 @@ describe('PrivacyPage', () => {
     expect(screen.getByRole('link', { name: 'Google Privacy Policy' })).toHaveAttribute(
       'href',
       'https://policies.google.com/privacy',
+    );
+    expect(screen.getByRole('link', { name: 'Google Fonts privacy information' })).toHaveAttribute(
+      'href',
+      'https://fonts.google.com/faq#privacy',
     );
   });
 
@@ -90,7 +101,8 @@ describe('PrivacyPage', () => {
   it('explains how to delete data held by the app', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/choose "Delete" or "Remove from history"/i)).toBeInTheDocument();
-    expect(screen.getByText(/switch the setting off and then save a sighting/i)).toBeInTheDocument();
+    expect(screen.getByText(/switch the setting off on the sighting form before you delete the app/i)).toBeInTheDocument();
+    expect(screen.queryByText(/and then save a sighting/i)).not.toBeInTheDocument();
   });
 
   it('explains how to withdraw permissions', () => {

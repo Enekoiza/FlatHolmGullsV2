@@ -74,6 +74,7 @@ final class SightingFormModel {
             status = sighting.status
             notes = sighting.notes ?? ""
             coordinate = GeoPoint(latitude: sighting.latitude, longitude: sighting.longitude)
+            rememberDetails = RememberedDetails.load() != nil
 
             photos = OutboxFiles.loadPhotos(named: sighting.photoFileNames, for: sighting.id).compactMap { data in
                 ImageProcessing.thumbnail(from: data).map { DraftPhoto(jpeg: data, thumbnail: $0) }
@@ -187,6 +188,13 @@ final class SightingFormModel {
 
         errors = found
         return found.isEmpty
+    }
+
+    // MARK: Remembered details
+
+    /// Like the website: switching the setting off forgets the details straight away, without saving a sighting.
+    func rememberDetailsChanged(to isOn: Bool) {
+        if !isOn { RememberedDetails.clear() }
     }
 
     // MARK: Saving

@@ -5,7 +5,7 @@ const CONTACT_EMAIL = 'flatholmgulls@gmail.com';
 const LAST_UPDATED = '1 December 2026';
 const RESEND_DPA_URL = 'https://resend.com/legal/dpa';
 const GOOGLE_PRIVACY_URL = 'https://policies.google.com/privacy';
-const GOOGLE_FONTS_PRIVACY_URL = 'https://developers.google.com/fonts/faq/privacy';
+const GOOGLE_FONTS_PRIVACY_URL = 'https://fonts.google.com/faq#privacy';
 const IP_API_PRIVACY_URL = 'https://ip-api.com/docs/legal';
 const OSM_PRIVACY_URL = 'https://osmfoundation.org/wiki/Privacy_Policy';
 const APPLE_MAPS_PRIVACY_URL = 'https://www.apple.com/legal/privacy/data/en/apple-maps/';
@@ -73,10 +73,10 @@ export function PrivacyPage() {
             <li>
               <strong className="text-ink">Visits.</strong> When the website is opened, or when you send a sighting from
               the app, we record your IP address, the country and city it maps to, the time, and whether you submitted a
-              sighting, a photo or an email address during that visit. For the website we also record whether you used a
-              mobile device. We do not store your browser&apos;s identification string. We use this to count visitors,
-              see where they come from and keep the service secure, including for sightings sent from the app.
-              Administrators can see these records, including the IP address.
+              sighting, a photo or an email address during that visit. We also record whether you used a mobile device,
+              and sightings sent from the app count as sent from one. We do not store your browser&apos;s identification
+              string. We use this to count visitors, see where they come from and keep the service secure, including for
+              sightings sent from the app. Administrators can see these records, including the IP address.
             </li>
             <li>
               <strong className="text-ink">Administrator records.</strong> Changes made by site administrators are logged,
@@ -124,7 +124,7 @@ export function PrivacyPage() {
             <li>
               <strong className="text-ink">Remembered details.</strong> If you switch on &quot;Remember my name and email
               on this device&quot;, they are saved in the iOS Keychain on your device when you save a sighting.
-              Remembering them doesn&apos;t send them anywhere.
+              Switching it off in the app deletes them straight away. Remembering them doesn&apos;t send them anywhere.
             </li>
           </ul>
         </Section>
@@ -205,7 +205,7 @@ export function PrivacyPage() {
             </li>
             <li>
               Your remembered name and email can stay in the Keychain after you delete the app. To erase them, switch the
-              setting off and then save a sighting, before you delete the app.
+              setting off on the sighting form before you delete the app. You don&apos;t need to send a sighting.
             </li>
           </ul>
         </Section>

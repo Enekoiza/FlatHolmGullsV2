@@ -371,6 +371,75 @@ public sealed class SubmitSightingTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Subscriber_without_a_preference_token_still_gets_an_unsubscribe_link()
+    {
+        const string metalRing = "GJ0017";
+        const string subscriberEmail = "legacy@example.test";
+        await this.SeedAsync(db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing, "F:J77", "Orange"));
+            db.RingSubscribers.Add(new RingSubscriber
+            {
+                MetalRing = metalRing,
+                Email = subscriberEmail,
+                IsActive = true,
+                CreatedTs = this.Factory.Clock.UtcNow,
+            });
+            return Task.CompletedTask;
+        });
+        var client = this.CreateClient();
+
+        var response = await client.PostAsync(
+            "/sightings", BuildForm(colourRingCode: "F:J77", ringColour: "Orange", email: "someone-else@example.test"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+        var token = await dbContext.EmailPreferenceTokens.Where(t => t.Email == subscriberEmail).Select(t => t.Token).SingleAsync();
+        var email = this.Factory.EmailQueue.Enqueued.Single(m => m.To == subscriberEmail);
+        email.Html.ShouldContain($"/unsubscribe/{token}");
+    }
+
+    [Fact]
+    public async Task App_submission_is_recorded_as_a_mobile_visit()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0018", colourRingCode: "F:J78", colourRingColour: "Orange");
+        var client = this.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation(
+            "User-Agent", "FlatHolmGulls/1 CFNetwork/1568.100.1 Darwin/24.0.0");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.77, 127.0.0.1");
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:J78", ringColour: "Orange"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+        var visitor = await dbContext.Visitors.Where(v => v.Ip == "203.0.113.77").SingleAsync();
+        visitor.IsMobile.ShouldBeTrue();
+        visitor.IsDataSubmitted.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Desktop_submission_is_not_recorded_as_a_mobile_visit()
+    {
+        await this.SeedBirdAsync(metalRing: "GJ0019", colourRingCode: "F:J79", colourRingColour: "Orange");
+        var client = this.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.78, 127.0.0.1");
+
+        var response = await client.PostAsync("/sightings", BuildForm(colourRingCode: "F:J79", ringColour: "Orange"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.FlatHolmGullsDbContext>();
+        var visitor = await dbContext.Visitors.Where(v => v.Ip == "203.0.113.78").SingleAsync();
+        visitor.IsMobile.ShouldBeFalse();
+        visitor.IsDataSubmitted.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Subscriber_email_links_to_the_bird_by_colour_ring_code_not_the_combined_display_label()
     {
         // Reproduces a reported bug: the "View this gull" button used DisplayRing's combined
