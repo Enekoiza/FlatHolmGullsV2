@@ -99,6 +99,60 @@ public sealed class PhotoReportTests : IntegrationTestBase
         oneTooMany.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
+    [Fact]
+    public async Task Concurrent_reports_of_the_same_photo_are_all_counted()
+    {
+        var id = await this.SeedPhotoAsync();
+        var clients = Enumerable.Range(0, 10).Select(_ => this.CreateReporterClient()).ToList();
+
+        var responses = await Task.WhenAll(clients.Select(c => c.PostAsync($"/photos/{id}/report", null)));
+
+        responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.NoContent);
+        (await this.LoadAsync(id)).ReportCount.ShouldBe(10);
+    }
+
+    [Fact]
+    public async Task The_report_email_shows_the_count_including_this_report()
+    {
+        var id = await this.SeedPhotoAsync(reportCount: 3);
+        await this.SeedRecipientAsync();
+
+        await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+
+        var email = this.Factory.EmailQueue.Enqueued.ShouldHaveSingleItem();
+        email.Html.ShouldContain(">4</td>");
+    }
+
+    [Fact]
+    public async Task A_second_report_within_the_hour_is_counted_but_sends_no_new_email()
+    {
+        var id = await this.SeedPhotoAsync();
+        await this.SeedRecipientAsync();
+
+        await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+        this.Factory.Clock.UtcNow += TimeSpan.FromMinutes(30);
+        await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+
+        var photo = await this.LoadAsync(id);
+        photo.ReportCount.ShouldBe(2);
+        photo.LastReportedAt.ShouldBe(this.Factory.Clock.UtcNow);
+        this.Factory.EmailQueue.Enqueued.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_report_an_hour_or_more_after_the_previous_one_emails_again()
+    {
+        var id = await this.SeedPhotoAsync();
+        await this.SeedRecipientAsync();
+
+        await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+        this.Factory.Clock.UtcNow += TimeSpan.FromHours(1);
+        await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+
+        this.Factory.EmailQueue.Enqueued.Count.ShouldBe(2);
+        (await this.LoadAsync(id)).ReportCount.ShouldBe(2);
+    }
+
     // Each test reports from its own forwarded IP so one test's reports never count against another's
     // rate-limit partition (see LoginRateLimitTests).
     private HttpClient CreateReporterClient()
@@ -108,9 +162,15 @@ public sealed class PhotoReportTests : IntegrationTestBase
         return client;
     }
 
-    private async Task<int> SeedPhotoAsync(string? ring = null)
+    private Task SeedRecipientAsync() => this.SeedAsync(db =>
     {
-        var photo = new Photo { PhotoName = "reported.jpg", MetalRing = ring };
+        db.AdminNotificationRecipients.Add(new AdminNotificationRecipient { Email = "on@example.test", IsActive = true });
+        return Task.CompletedTask;
+    });
+
+    private async Task<int> SeedPhotoAsync(string? ring = null, int reportCount = 0)
+    {
+        var photo = new Photo { PhotoName = "reported.jpg", MetalRing = ring, ReportCount = reportCount };
         await this.SeedAsync(db =>
         {
             db.Photos.Add(photo);

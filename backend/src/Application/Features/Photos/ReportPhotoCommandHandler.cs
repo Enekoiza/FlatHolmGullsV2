@@ -9,6 +9,8 @@ using Shared.Errors;
 
 public sealed class ReportPhotoCommandHandler : IRequestHandler<ReportPhotoCommand>
 {
+    private static readonly TimeSpan NotificationQuietPeriod = TimeSpan.FromHours(1);
+
     private readonly IApplicationDbContext dbContext;
     private readonly IEmailQueue emailQueue;
     private readonly IDateTimeProvider clock;
@@ -25,14 +27,44 @@ public sealed class ReportPhotoCommandHandler : IRequestHandler<ReportPhotoComma
 
     public async Task Handle(ReportPhotoCommand request, CancellationToken cancellationToken)
     {
-        var photo = await this.dbContext.Photos.FirstOrDefaultAsync(p => p.Id == request.PhotoId, cancellationToken)
-            ?? throw new NotFoundException(ErrorCodes.PhotoNotFound, "We couldn't find that photo.");
+        var now = this.clock.UtcNow;
+        var quietSince = now - NotificationQuietPeriod;
 
-        photo.ReportCount++;
-        photo.LastReportedAt = this.clock.UtcNow;
-        await this.dbContext.SaveChangesAsync(cancellationToken);
+        // The counter always goes up, but the email only goes out when no other report landed in
+        // the last hour. Both are single atomic UPDATEs, so concurrent reports are never lost and
+        // exactly one of them wins the right to notify.
+        var claimed = await this.dbContext.Photos
+            .Where(p => p.Id == request.PhotoId && (p.LastReportedAt == null || p.LastReportedAt <= quietSince))
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(p => p.ReportCount, p => p.ReportCount + 1).SetProperty(p => p.LastReportedAt, now),
+                cancellationToken);
 
-        await this.NotifyAdminsAsync(photo.Id, photo.MetalRing, photo.ReportCount, cancellationToken);
+        if (claimed == 0)
+        {
+            var counted = await this.dbContext.Photos
+                .Where(p => p.Id == request.PhotoId)
+                .ExecuteUpdateAsync(
+                    s => s.SetProperty(p => p.ReportCount, p => p.ReportCount + 1).SetProperty(p => p.LastReportedAt, now),
+                    cancellationToken);
+
+            if (counted == 0)
+            {
+                throw new NotFoundException(ErrorCodes.PhotoNotFound, "We couldn't find that photo.");
+            }
+
+            return;
+        }
+
+        var row = await this.dbContext.Photos.AsNoTracking()
+            .Where(p => p.Id == request.PhotoId)
+            .Select(p => new { p.MetalRing, p.ReportCount })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (row is null)
+        {
+            return;
+        }
+
+        await this.NotifyAdminsAsync(request.PhotoId, row.MetalRing, row.ReportCount, cancellationToken);
     }
 
     private async Task NotifyAdminsAsync(int photoId, string? metalRing, int reportCount, CancellationToken cancellationToken)
