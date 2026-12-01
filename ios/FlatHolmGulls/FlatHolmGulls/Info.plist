@@ -8,6 +8,10 @@
 	<key>WEB_BASE_URL</key>
 	<string>$(WEB_BASE_URL)</string>
 
+	<!-- Only the system's own encryption (HTTPS, Keychain), so no export paperwork is needed. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
 	<!-- Permission prompts. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Flat Holm Gulls uses the camera so you can photograph the ringed gull you are recording.</string>

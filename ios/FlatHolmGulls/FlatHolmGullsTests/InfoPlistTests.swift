@@ -14,6 +14,12 @@ struct InfoPlistTests {
         }
     }
 
+    @Test func declaresNoNonExemptEncryption() {
+        let declared = Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool
+
+        #expect(declared == false)
+    }
+
     @Test(arguments: [
         ("Public Sans", ["PublicSans-Regular", "PublicSans-SemiBold", "PublicSans-Bold"]),
         ("Spectral", ["Spectral-SemiBold"]),
