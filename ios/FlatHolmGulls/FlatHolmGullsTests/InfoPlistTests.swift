@@ -8,7 +8,7 @@ struct InfoPlistTests {
     @Test func everyDeclaredFontShipsInTheApp() throws {
         let fonts = try #require(Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String])
 
-        #expect(fonts.count == 6)
+        #expect(fonts.count == 7)
         for font in fonts {
             #expect(Bundle.main.url(forResource: font, withExtension: nil) != nil, "\(font) is missing")
         }
@@ -21,7 +21,7 @@ struct InfoPlistTests {
     }
 
     @Test(arguments: [
-        ("Public Sans", ["PublicSans-Regular", "PublicSans-SemiBold", "PublicSans-Bold"]),
+        ("Public Sans", ["PublicSans-Regular", "PublicSans-Italic", "PublicSans-SemiBold", "PublicSans-Bold"]),
         ("Spectral", ["Spectral-SemiBold"]),
         ("IBM Plex Mono", ["IBMPlexMono-Regular", "IBMPlexMono-SemiBold"]),
     ])
