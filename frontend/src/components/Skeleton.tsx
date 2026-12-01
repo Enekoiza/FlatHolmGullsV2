@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type SkeletonVariant = 'page' | 'cards' | 'list' | 'table' | 'gallery';
+export type SkeletonVariant = 'page' | 'cards' | 'stats' | 'list' | 'table' | 'gallery' | 'sightings';
 
 interface SkeletonProps {
   variant: SkeletonVariant;
@@ -52,6 +52,37 @@ const SHAPES: Record<SkeletonVariant, { layout: string; blocks: () => ReactNode 
         </div>
       )),
   },
+  stats: {
+    layout: 'flex flex-col gap-[22px]',
+    blocks: () => (
+      <>
+        <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
+          {keys(5).map((key) => (
+            <div key={key} className="flex flex-col gap-2 rounded-[14px] border border-line bg-cream px-5 py-[18px]">
+              <div className={`${BAR} h-3 w-24`} />
+              <div className={`${BAR} my-1.5 h-10 w-16`} />
+              <div className={`${BAR} h-3 w-32`} />
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-stretch gap-[18px]">
+          <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-2.5 rounded-2xl border border-line bg-cream p-3">
+            <div className={`${BAR} mx-2 mt-1.5 h-3.5 w-36`} />
+            <div className={`${BAR} min-h-[340px] flex-1`} />
+          </div>
+          <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-3 rounded-2xl border border-line bg-cream px-5 py-[18px]">
+            <div className={`${BAR} h-3.5 w-32`} />
+            {keys(4).map((key) => (
+              <div key={key} className="flex items-center gap-3">
+                <div className={`${BAR} h-[38px] w-[38px] flex-none`} />
+                <div className={`${BAR} h-3.5 flex-1`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </>
+    ),
+  },
   list: {
     layout: 'flex flex-col gap-5',
     blocks: () => keys(3).map((key) => <TextCard key={key} />),
@@ -70,6 +101,24 @@ const SHAPES: Record<SkeletonVariant, { layout: string; blocks: () => ReactNode 
   gallery: {
     layout: 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5',
     blocks: () => keys(10).map((key) => <div key={key} className={`${BAR} aspect-square rounded-[14px]`} />),
+  },
+  sightings: {
+    layout: 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3',
+    blocks: () =>
+      keys(3).map((key) => (
+        <div key={key} className="flex flex-col gap-2 rounded-[14px] border border-line bg-white p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className={`${BAR} h-4 w-24`} />
+            <div className={`${BAR} h-5 w-14`} />
+          </div>
+          <div className={`${BAR} h-3.5 w-3/4`} />
+          <div className={`${BAR} h-3.5 w-full`} />
+          <div className="flex items-center justify-between gap-3 border-t border-line-3 pt-2">
+            <div className={`${BAR} h-3 w-32`} />
+            <div className={`${BAR} h-3 w-16`} />
+          </div>
+        </div>
+      )),
   },
 };
 

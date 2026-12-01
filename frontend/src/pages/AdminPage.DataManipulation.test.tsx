@@ -155,6 +155,7 @@ describe('DataManipulation (via AdminPage tab="data-manipulation")', () => {
     const status = await screen.findByRole('status');
     expect(status).toHaveTextContent('Loading sightings…');
     expect(status).toHaveClass('p-6');
+    expect(status.querySelector('[aria-hidden="true"]')).toHaveClass('grid', 'sm:grid-cols-2', 'xl:grid-cols-3');
     pending.resolve([]);
     expect(await screen.findByText('No sightings recorded for this bird.')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

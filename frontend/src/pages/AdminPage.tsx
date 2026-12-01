@@ -87,8 +87,30 @@ function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => vo
     };
   }, []);
 
-  if (loading) return <Skeleton variant="cards" />;
-  if (error) return <PanelMessage error>{error}</PanelMessage>;
+  const header = (
+    <PageHeader
+      size="admin"
+      title="Overview"
+      description="Ringing scheme activity across the Flat Holm colony."
+    />
+  );
+
+  if (loading) {
+    return (
+      <div>
+        {header}
+        <Skeleton variant="stats" />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div>
+        {header}
+        <PanelMessage error>{error}</PanelMessage>
+      </div>
+    );
+  }
   if (!data) return null;
 
   const cards = [
@@ -119,11 +141,7 @@ function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => vo
 
   return (
     <div>
-      <PageHeader
-        size="admin"
-        title="Overview"
-        description="Ringing scheme activity across the Flat Holm colony."
-      />
+      {header}
 
       <div className="mb-[22px] grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
         {cards.map((c) => (
@@ -1911,7 +1929,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
           )}
 
-          {spotlogsLoading && <Skeleton variant="cards" label="Loading sightings…" className="p-6" />}
+          {spotlogsLoading && <Skeleton variant="sightings" label="Loading sightings…" className="p-6" />}
 
           {!spotlogsLoading && spotlogs && spotlogs.length === 0 && (
             <PanelMessage>No sightings recorded for this bird.</PanelMessage>

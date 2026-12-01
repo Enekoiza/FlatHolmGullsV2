@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Skeleton, SkeletonLine, type SkeletonVariant } from './Skeleton';
 
-const VARIANTS: SkeletonVariant[] = ['page', 'cards', 'list', 'table', 'gallery'];
+const VARIANTS: SkeletonVariant[] = ['page', 'cards', 'stats', 'list', 'table', 'gallery', 'sightings'];
 
 describe('Skeleton', () => {
   it('announces the loading label as a status', () => {

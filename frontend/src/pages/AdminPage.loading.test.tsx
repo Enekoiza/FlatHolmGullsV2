@@ -32,6 +32,7 @@ describe('AdminPage loading states', () => {
     renderTab('overview');
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     expect(await screen.findByText('Ringed gulls')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
