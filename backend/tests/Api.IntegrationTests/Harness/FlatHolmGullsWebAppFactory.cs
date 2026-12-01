@@ -18,6 +18,9 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
 {
     private readonly DatabaseFixture database = new();
 
+    /// <summary>The test database's connection string, for tests that must talk to MySQL directly.</summary>
+    public string ConnectionString => this.database.ConnectionString;
+
     // AddInfrastructure now validates PhotoStorage:RootPath/EmbedStorage:RootPath are absolute
     // paths at startup (see StorageRootPath) — appsettings.json's placeholders would otherwise
     // fail every test host the moment it builds, even though ConfigureWebHost below replaces the

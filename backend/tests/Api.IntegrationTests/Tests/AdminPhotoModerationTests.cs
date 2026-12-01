@@ -1,6 +1,7 @@
 namespace Api.IntegrationTests.Tests;
 
 using System.Net;
+using System.Net.Http.Json;
 using Api.IntegrationTests.Harness;
 using Application.Abstractions;
 using Application.Features.Admin.Photos;
@@ -59,6 +60,33 @@ public sealed class AdminPhotoModerationTests : IntegrationTestBase
 
         (await client.PutAsync($"/admin/photos/{id}/show", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await this.LoadAsync(id))!.IsHidden.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Reviewing_a_reported_photo_takes_it_out_of_the_reported_filter()
+    {
+        var photo = new Photo
+        {
+            PhotoName = "reported.jpg",
+            ReviewedAt = this.Factory.Clock.UtcNow.AddDays(-2),
+            ReportCount = 1,
+            LastReportedAt = this.Factory.Clock.UtcNow.AddDays(-1),
+        };
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(photo);
+            return Task.CompletedTask;
+        });
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var before = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos?filter=reported");
+        before!.TotalCount.ShouldBe(1);
+
+        (await client.PutAsync($"/admin/photos/{photo.Id}/review", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var after = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos?filter=reported");
+        after!.TotalCount.ShouldBe(0);
+        (await this.LoadAsync(photo.Id))!.ReportCount.ShouldBe(1);
     }
 
     [Fact]

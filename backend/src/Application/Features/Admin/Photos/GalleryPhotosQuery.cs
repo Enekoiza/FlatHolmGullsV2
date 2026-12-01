@@ -11,7 +11,7 @@ public enum GalleryPhotoFilter
 
     Hidden,
 
-    /// <summary>Reported at least once.</summary>
+    /// <summary>Reported since an administrator last reviewed it (or never reviewed). Reviewing does not reset ReportCount; a newer report brings it back.</summary>
     Reported,
 }
 

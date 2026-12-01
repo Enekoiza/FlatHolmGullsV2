@@ -25,7 +25,7 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
         {
             GalleryPhotoFilter.Pending => this.dbContext.Photos.Where(p => p.ReviewedAt == null),
             GalleryPhotoFilter.Hidden => this.dbContext.Photos.Where(p => p.IsHidden),
-            GalleryPhotoFilter.Reported => this.dbContext.Photos.Where(p => p.ReportCount > 0),
+            GalleryPhotoFilter.Reported => this.dbContext.Photos.Where(p => p.ReportCount > 0 && (p.ReviewedAt == null || p.LastReportedAt > p.ReviewedAt)),
             _ => this.dbContext.Photos,
         };
 

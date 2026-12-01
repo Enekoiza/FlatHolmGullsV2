@@ -29,39 +29,48 @@ public sealed class PhotoModerationMigrationTests : IntegrationTestBase
             return Task.CompletedTask;
         });
 
-        await RunScriptAsync();
+        await this.RunScriptAsync();
 
         var photos = await this.LoadAllAsync();
         photos.Count.ShouldBe(2);
         photos.ShouldAllBe(p => p.ReviewedAt != null);
     }
 
-    [Fact]
-    public async Task Rerunning_once_moderation_is_in_use_leaves_unreviewed_photos_alone()
+    [Theory]
+    [InlineData("reviewed")]
+    [InlineData("hidden")]
+    [InlineData("reported")]
+    public async Task Rerunning_once_moderation_is_in_use_leaves_every_photo_as_it_was(string marker)
     {
         var reviewed = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var markerPhoto = marker switch
+        {
+            "reviewed" => new Photo { PhotoName = "marker.jpg", ReviewedAt = reviewed },
+            "hidden" => new Photo { PhotoName = "marker.jpg", IsHidden = true },
+            _ => new Photo { PhotoName = "marker.jpg", ReportCount = 1, LastReportedAt = reviewed },
+        };
         await this.SeedAsync(db =>
         {
-            db.Photos.Add(new Photo { PhotoName = "reviewed.jpg", ReviewedAt = reviewed });
+            db.Photos.Add(markerPhoto);
             db.Photos.Add(new Photo { PhotoName = "new.jpg", ReviewedAt = null });
             return Task.CompletedTask;
         });
 
-        await RunScriptAsync();
+        await this.RunScriptAsync();
 
         var photos = await this.LoadAllAsync();
         photos.Single(p => p.PhotoName == "new.jpg").ReviewedAt.ShouldBeNull();
+        photos.Single(p => p.PhotoName == "marker.jpg").ReviewedAt.ShouldBe(marker == "reviewed" ? reviewed : null);
     }
 
-    private static async Task RunScriptAsync()
+    private async Task RunScriptAsync()
     {
         var assembly = typeof(DbMigrator.MigrationScripts).Assembly;
         var resource = assembly.GetManifestResourceNames().Single(n => n.EndsWith("0027_photo_moderation.sql", StringComparison.Ordinal));
         using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
         var sql = await reader.ReadToEndAsync();
 
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__FlatHolmGullsTest")!;
-        var builder = new MySqlConnectionStringBuilder(connectionString) { AllowUserVariables = true };
+        var builder = new MySqlConnectionStringBuilder(this.Factory.ConnectionString) { AllowUserVariables = true };
         await using var connection = new MySqlConnection(builder.ConnectionString);
         await connection.OpenAsync();
         await using var command = new MySqlCommand(sql, connection);

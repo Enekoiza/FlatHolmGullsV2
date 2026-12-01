@@ -25,6 +25,7 @@ public sealed class ModeratePhotoCommandHandler : IRequestHandler<ModeratePhotoC
         switch (request.Action)
         {
             case PhotoModerationAction.Hide:
+                // Hiding stops new public responses only; copies already cached under PhotoEndpoints.PublicCacheControl may live on (accepted limitation).
                 photo.IsHidden = true;
                 break;
             case PhotoModerationAction.Show:
@@ -32,7 +33,7 @@ public sealed class ModeratePhotoCommandHandler : IRequestHandler<ModeratePhotoC
                 break;
         }
 
-        // Every decision counts as a review, so the photo leaves the "not yet reviewed" filter.
+        // Every decision counts as a review, so the photo leaves the "not yet reviewed" filter, and the "reported" filter until a newer report arrives (see GalleryPhotosQueryHandler).
         photo.ReviewedAt = this.clock.UtcNow;
         await this.dbContext.SaveChangesAsync(cancellationToken);
     }

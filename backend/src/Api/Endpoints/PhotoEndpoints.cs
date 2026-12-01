@@ -10,6 +10,9 @@ using Microsoft.Net.Http.Headers;
 
 public static class PhotoEndpoints
 {
+    // Public photos are immutable by name, so they are cached for a year. Known, accepted
+    // limitation: hiding a photo does not purge copies already held by browsers, proxies or a
+    // CDN; they may keep serving it until they expire.
     internal const string PublicCacheControl = "public, max-age=31536000, immutable";
     internal const string AdminCacheControl = "private, max-age=3600";
 

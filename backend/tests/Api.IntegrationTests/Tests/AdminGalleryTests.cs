@@ -278,7 +278,7 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         {
             db.Photos.Add(new Photo { PhotoName = "pending.jpg" });
             db.Photos.Add(new Photo { PhotoName = "hidden.jpg", IsHidden = true, ReviewedAt = reviewed });
-            db.Photos.Add(new Photo { PhotoName = "reported.jpg", ReviewedAt = reviewed, ReportCount = 1 });
+            db.Photos.Add(new Photo { PhotoName = "reported.jpg", ReviewedAt = reviewed, ReportCount = 1, LastReportedAt = reviewed.AddDays(1) });
             db.Photos.Add(new Photo { PhotoName = "clean.jpg", ReviewedAt = reviewed });
             return Task.CompletedTask;
         });
@@ -288,6 +288,27 @@ public sealed class AdminGalleryTests : IntegrationTestBase
 
         result!.TotalCount.ShouldBe(1);
         result.Photos.ShouldHaveSingleItem().PhotoName.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task The_reported_filter_lists_only_photos_reported_since_their_last_review()
+    {
+        var t0 = new DateTime(2026, 6, 3, 8, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "never-reviewed.jpg", ReportCount = 1, LastReportedAt = t0 });
+            db.Photos.Add(new Photo { PhotoName = "reported-after-review.jpg", ReviewedAt = t0, ReportCount = 2, LastReportedAt = t0.AddHours(1) });
+            db.Photos.Add(new Photo { PhotoName = "reviewed-after-report.jpg", ReviewedAt = t0.AddHours(1), ReportCount = 3, LastReportedAt = t0 });
+            db.Photos.Add(new Photo { PhotoName = "reviewed-same-instant.jpg", ReviewedAt = t0, ReportCount = 1, LastReportedAt = t0 });
+            db.Photos.Add(new Photo { PhotoName = "clean.jpg", ReviewedAt = t0 });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos?filter=reported");
+
+        result!.TotalCount.ShouldBe(2);
+        result.Photos.Select(p => p.PhotoName).ShouldBe(["never-reviewed.jpg", "reported-after-review.jpg"], ignoreOrder: true);
     }
 
     [Fact]
