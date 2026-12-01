@@ -74,6 +74,7 @@ final class SightingFormModel {
             status = sighting.status
             notes = sighting.notes ?? ""
             coordinate = GeoPoint(latitude: sighting.latitude, longitude: sighting.longitude)
+            rememberDetails = RememberedDetails.load() != nil
 
             photos = OutboxFiles.loadPhotos(named: sighting.photoFileNames, for: sighting.id).compactMap { data in
                 ImageProcessing.thumbnail(from: data).map { DraftPhoto(jpeg: data, thumbnail: $0) }
@@ -189,6 +190,13 @@ final class SightingFormModel {
         return found.isEmpty
     }
 
+    // MARK: Remembered details
+
+    /// Like the website: switching the setting off forgets the details straight away, without saving a sighting.
+    func rememberDetailsChanged(to isOn: Bool) {
+        if !isOn { RememberedDetails.clear() }
+    }
+
     // MARK: Saving
 
     /// Writes the sighting (new, or a corrected one passed as `existing`) to the outbox and puts
@@ -234,10 +242,13 @@ final class SightingFormModel {
 
         try context.save()
 
-        if rememberDetails {
-            RememberedDetails.save(.init(name: trimmedName, email: trimmedEmail))
-        } else {
+        // When correcting a rejected sighting the fields show that sighting's own name and email, so they
+        // only become the remembered details if nothing is remembered yet (for example, the setting was
+        // switched on during this edit). Switching it off still forgets them straight away.
+        if !rememberDetails {
             RememberedDetails.clear()
+        } else if editingID == nil || RememberedDetails.load() == nil {
+            RememberedDetails.save(.init(name: trimmedName, email: trimmedEmail))
         }
     }
 }

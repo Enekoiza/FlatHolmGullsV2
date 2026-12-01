@@ -455,37 +455,43 @@ public sealed class SightingRecorder
         await this.EnsurePreferenceTokenAsync(email, cancellationToken);
     }
 
-    // Every subscribed address needs an opaque token so a future notification email can link to
-    // a "manage your preferences" page without ever putting the address itself in a URL (browser
-    // history, Referer headers, server logs). Runs after the subscription commit above, in its
-    // own isolated save for the same reason as the rest of this file: losing a race on this
-    // "nice to have" token must never fail a sighting that already saved successfully.
-    private async Task EnsurePreferenceTokenAsync(string email, CancellationToken cancellationToken)
+    // Every subscribed address needs an opaque token so a notification email can link to a
+    // "manage your preferences" page without ever putting the address itself in a URL (browser
+    // history, Referer headers, server logs). The token is created on subscribing and repaired on
+    // send. It is saved on its own, after the sighting commit, for the same reason as the rest of
+    // this file: failing to save a token must never fail a sighting that already saved
+    // successfully. Returns null when no token can be obtained.
+    private async Task<string?> EnsurePreferenceTokenAsync(string email, CancellationToken cancellationToken)
     {
-        var alreadyHasToken = await this.dbContext.EmailPreferenceTokens.AsNoTracking()
-            .AnyAsync(t => t.Email == email, cancellationToken);
+        var existingToken = this.dbContext.EmailPreferenceTokens.AsNoTracking()
+            .Where(t => t.Email == email)
+            .Select(t => t.Token);
 
-        if (alreadyHasToken)
+        var token = await existingToken.FirstOrDefaultAsync(cancellationToken);
+        if (token is not null)
         {
-            return;
+            return token;
         }
 
-        this.dbContext.EmailPreferenceTokens.Add(new EmailPreferenceToken
+        var entity = new EmailPreferenceToken
         {
             Email = email,
             Token = Guid.NewGuid().ToString("N"),
             CreatedTs = this.clock.UtcNow,
-        });
+        };
+        this.dbContext.EmailPreferenceTokens.Add(entity);
 
         try
         {
             await this.dbContext.SaveChangesAsync(cancellationToken);
+            return entity.Token;
         }
         catch (DbUpdateException)
         {
-            // A concurrent submission created this email's token first, tripping the unique
-            // index. The token exists either way.
+            // A concurrent submission may have created this email's token first, tripping the
+            // unique index. If so, use that one.
             this.DetachAddedEntries();
+            return await existingToken.FirstOrDefaultAsync(cancellationToken);
         }
     }
 
@@ -519,9 +525,8 @@ public sealed class SightingRecorder
             return;
         }
 
-        // Fetched once for every recipient rather than per-recipient — SubscribeToRingAsync
-        // guarantees every subscriber has a token, but a legacy subscriber row predating the
-        // unsubscribe feature (before the 0016 migration's backfill ran) might not.
+        // Usually fetched in one query; any subscriber still without a token (a failed save after
+        // subscribing, or a legacy row) gets one below.
         var tokensByEmail = await this.dbContext.EmailPreferenceTokens.AsNoTracking()
             .Where(t => recipients.Contains(t.Email))
             .ToDictionaryAsync(t => t.Email, t => t.Token, StringComparer.OrdinalIgnoreCase, cancellationToken);
@@ -535,14 +540,22 @@ public sealed class SightingRecorder
 
         foreach (var email in recipients)
         {
-            var token = tokensByEmail.GetValueOrDefault(email);
+            var token = tokensByEmail.GetValueOrDefault(email)
+                ?? await this.EnsurePreferenceTokenAsync(email, cancellationToken);
+
+            // Never send a subscriber email without its unsubscribe link; the next notification retries.
+            if (token is null)
+            {
+                continue;
+            }
+
             var html = BuildSubscriberNotificationHtml(bird, ring, this.appOptions.PublicUrl, token);
             await this.emailQueue.EnqueueAsync(new EmailMessage(email, subject, html), cancellationToken);
         }
     }
 
     private static string BuildSubscriberNotificationHtml(
-        BirdBto bird, string ring, string publicUrl, string? unsubscribeToken)
+        BirdBto bird, string ring, string publicUrl, string unsubscribeToken)
     {
         // Ring/colour values originate from admin CSV/XLSX import with only a length check
         // (ColourRingParser.cs), not a character restriction, so this must be encoded.
@@ -552,14 +565,10 @@ public sealed class SightingRecorder
             $"<p>Hello,</p><p>A new sighting has just been reported for the gull <strong>{encodedRing}</strong> " +
             "that you asked to follow on the Flat Holm Gulls scheme.</p>" +
             EmailTemplate.Button("View this gull", BuildBirdLink(bird, trimmedPublicUrl)) +
-            "<p>Thank you for contributing to our seabird ringing project.</p>";
-
-        if (unsubscribeToken is not null)
-        {
-            body += EmailTemplate.SecondaryLink(
+            "<p>Thank you for contributing to our seabird ringing project.</p>" +
+            EmailTemplate.SecondaryLink(
                 "Manage which gulls you get emailed about",
                 $"{trimmedPublicUrl}/unsubscribe/{Uri.EscapeDataString(unsubscribeToken)}");
-        }
 
         return EmailTemplate.Wrap($"New sighting logged for gull {ring}", body);
     }
