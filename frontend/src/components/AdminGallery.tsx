@@ -19,6 +19,19 @@ const FILTERS: { value: GalleryFilter; label: string }[] = [
 const ACTION_BUTTON =
   'cursor-pointer rounded-lg border border-line-2 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
+function matchesFilter(photo: GalleryPhoto, filter: GalleryFilter): boolean {
+  switch (filter) {
+    case 'pending':
+      return !photo.reviewedAt;
+    case 'hidden':
+      return photo.isHidden;
+    case 'reported':
+      return photo.reportCount > 0;
+    default:
+      return true;
+  }
+}
+
 export function AdminGallery() {
   const [page, setPage] = useState(1);
   const [photos, setPhotos] = useState<GalleryPhoto[] | null>(null);
@@ -77,9 +90,14 @@ export function AdminGallery() {
       await api.moderateAdminPhoto(photo.id, action);
       const reviewedAt = new Date().toISOString();
       const isHidden = action === 'hide' ? true : action === 'show' ? false : photo.isHidden;
-      setPhotos((current) =>
-        (current ?? []).map((p) => (p.id === photo.id ? { ...p, isHidden, reviewedAt } : p)),
-      );
+      if (matchesFilter({ ...photo, isHidden, reviewedAt }, filter)) {
+        setPhotos((current) =>
+          (current ?? []).map((p) => (p.id === photo.id ? { ...p, isHidden, reviewedAt } : p)),
+        );
+      } else {
+        setPhotos((current) => (current ?? []).filter((p) => p.id !== photo.id));
+        setTotalCount((count) => Math.max(0, count - 1));
+      }
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not update the photo.');
     } finally {

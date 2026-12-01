@@ -34,7 +34,7 @@ public sealed class ReportPhotoCommandHandler : IRequestHandler<ReportPhotoComma
         // the last hour. Both are single atomic UPDATEs, so concurrent reports are never lost and
         // exactly one of them wins the right to notify.
         var claimed = await this.dbContext.Photos
-            .Where(p => p.Id == request.PhotoId && (p.LastReportedAt == null || p.LastReportedAt <= quietSince))
+            .Where(p => p.Id == request.PhotoId && !p.IsHidden && (p.LastReportedAt == null || p.LastReportedAt <= quietSince))
             .ExecuteUpdateAsync(
                 s => s.SetProperty(p => p.ReportCount, p => p.ReportCount + 1).SetProperty(p => p.LastReportedAt, now),
                 cancellationToken);
@@ -42,13 +42,14 @@ public sealed class ReportPhotoCommandHandler : IRequestHandler<ReportPhotoComma
         if (claimed == 0)
         {
             var counted = await this.dbContext.Photos
-                .Where(p => p.Id == request.PhotoId)
+                .Where(p => p.Id == request.PhotoId && !p.IsHidden)
                 .ExecuteUpdateAsync(
                     s => s.SetProperty(p => p.ReportCount, p => p.ReportCount + 1).SetProperty(p => p.LastReportedAt, now),
                     cancellationToken);
 
             if (counted == 0)
             {
+                // A hidden photo is treated as missing, as on the public /photos routes, so reports can't probe for it.
                 throw new NotFoundException(ErrorCodes.PhotoNotFound, "We couldn't find that photo.");
             }
 

@@ -440,7 +440,7 @@ export async function deleteAdminPhoto(id: number): Promise<void> {
   if (!res.ok) throw await authedError(res);
 }
 
-/** Anonymous: flags a photo as inappropriate for an administrator to review. */
+/** Anonymous: flags a photo as inappropriate for an administrator to review. No page calls it yet; the endpoint exists for a future report button. */
 export async function reportPhoto(id: number): Promise<void> {
   const res = await fetch(`${API_BASE}/photos/${id}/report`, { method: 'POST' });
   if (!res.ok) throw new Error('We could not send your report. Please try again later.');

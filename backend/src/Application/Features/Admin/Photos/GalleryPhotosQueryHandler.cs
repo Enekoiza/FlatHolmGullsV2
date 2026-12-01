@@ -49,7 +49,7 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
         // the linked sighting's ring, matching LookupBirdQueryHandler's treatment of the same
         // table. Like SightingsQueryHandler's short-circuit above, this assumes the join is
         // many-to-one throughout (Spotlog.SpotId and Bird.MetalRing are both primary keys) so
-        // totalCount (a plain Photos.Count) still matches the joined result's row count.
+        // totalCount (the count of the filtered query above) still matches the joined result's row count.
         var rows = await (
             from p in filtered.AsNoTracking()
             join s in this.dbContext.Spotlogs.AsNoTracking() on p.SpotId equals (int?)s.SpotId into spotlogs

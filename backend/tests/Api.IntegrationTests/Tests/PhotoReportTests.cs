@@ -53,6 +53,32 @@ public sealed class PhotoReportTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Reporting_a_hidden_photo_returns_404_without_counting_or_emailing()
+    {
+        var id = await this.SeedPhotoAsync(isHidden: true);
+        await this.SeedRecipientAsync();
+
+        var response = await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var photo = await this.LoadAsync(id);
+        photo.ReportCount.ShouldBe(0);
+        photo.LastReportedAt.ShouldBeNull();
+        this.Factory.EmailQueue.Enqueued.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Reporting_a_hidden_photo_reported_recently_returns_404_and_leaves_the_count_alone()
+    {
+        var id = await this.SeedPhotoAsync(reportCount: 2, isHidden: true, lastReportedAt: this.Factory.Clock.UtcNow);
+
+        var response = await this.CreateReporterClient().PostAsync($"/photos/{id}/report", null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await this.LoadAsync(id)).ReportCount.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task A_report_emails_each_active_admin_recipient_and_nobody_else()
     {
         var id = await this.SeedPhotoAsync(ring: "GJ3001");
@@ -168,9 +194,17 @@ public sealed class PhotoReportTests : IntegrationTestBase
         return Task.CompletedTask;
     });
 
-    private async Task<int> SeedPhotoAsync(string? ring = null, int reportCount = 0)
+    private async Task<int> SeedPhotoAsync(
+        string? ring = null, int reportCount = 0, bool isHidden = false, DateTime? lastReportedAt = null)
     {
-        var photo = new Photo { PhotoName = "reported.jpg", MetalRing = ring, ReportCount = reportCount };
+        var photo = new Photo
+        {
+            PhotoName = "reported.jpg",
+            MetalRing = ring,
+            ReportCount = reportCount,
+            IsHidden = isHidden,
+            LastReportedAt = lastReportedAt,
+        };
         await this.SeedAsync(db =>
         {
             db.Photos.Add(photo);

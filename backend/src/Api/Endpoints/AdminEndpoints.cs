@@ -51,9 +51,13 @@ public static class AdminEndpoints
         group.MapGet("/photos", async (int? page, int? pageSize, string? filter, ISender sender, CancellationToken ct) =>
             {
                 var parsed = GalleryPhotoFilter.All;
-                if (!string.IsNullOrEmpty(filter) && !Enum.TryParse(filter, ignoreCase: true, out parsed))
+                if (!string.IsNullOrEmpty(filter))
                 {
-                    throw new BadRequestException(ErrorCodes.BadRequest, "The photo filter is not recognised.");
+                    // Names only: Enum.TryParse also accepts numbers ("1") and comma lists ("pending,hidden" ORs to Reported).
+                    var name = Enum.GetNames<GalleryPhotoFilter>()
+                        .FirstOrDefault(n => string.Equals(n, filter, StringComparison.OrdinalIgnoreCase))
+                        ?? throw new BadRequestException(ErrorCodes.BadRequest, "The photo filter is not recognised.");
+                    parsed = Enum.Parse<GalleryPhotoFilter>(name);
                 }
 
                 return Results.Ok(await sender.Send(new GalleryPhotosQuery(page ?? 1, pageSize ?? 100, parsed), ct));

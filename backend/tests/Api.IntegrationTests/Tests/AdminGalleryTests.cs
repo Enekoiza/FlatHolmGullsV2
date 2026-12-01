@@ -30,6 +30,20 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData("7")]
+    [InlineData("1")]
+    [InlineData("pending,hidden")]
+    [InlineData("bogus")]
+    public async Task An_unrecognised_filter_returns_400(string filter)
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync($"/admin/photos?filter={Uri.EscapeDataString(filter)}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task A_photo_linked_to_a_sighting_includes_the_gulls_display_ring_and_both_dates()
     {

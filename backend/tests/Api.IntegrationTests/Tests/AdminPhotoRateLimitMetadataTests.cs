@@ -46,7 +46,9 @@ public sealed class AdminPhotoRateLimitMetadataTests
         var endpoint = this.FindEndpoint(name);
         endpoint.ShouldNotBeNull($"No endpoint named '{name}' was found.");
 
-        endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName.ShouldBe(RateLimiting.PhotosPolicy);
+        var rateLimiting = endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>();
+        rateLimiting.ShouldNotBeNull($"'{name}' has no rate-limiting policy.");
+        rateLimiting.PolicyName.ShouldBe(RateLimiting.PhotosPolicy);
     }
 
     private Endpoint? FindEndpoint(string name) =>

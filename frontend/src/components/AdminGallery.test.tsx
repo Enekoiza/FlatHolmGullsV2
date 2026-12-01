@@ -125,6 +125,51 @@ describe('AdminGallery moderation', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
+  it('removes a photo from the Unreviewed filter once approved and lowers the count', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(
+      pageOf([photo({ id: 1, reviewedAt: null }), photo({ id: 2, reviewedAt: null })]),
+    );
+    vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
+
+    render(<AdminGallery />);
+    await screen.findAllByRole('button', { name: 'Approve' });
+    await user.click(screen.getByRole('button', { name: 'Unreviewed' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Approve' }))[0]);
+
+    expect(await screen.findAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('1 photo — page 1 of 1')).toBeInTheDocument();
+  });
+
+  it('removes a photo from the Hidden only filter once shown', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo({ isHidden: true })]));
+    vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
+
+    render(<AdminGallery />);
+    await screen.findByRole('button', { name: 'Show' });
+    await user.click(screen.getByRole('button', { name: 'Hidden only' }));
+    await user.click(await screen.findByRole('button', { name: 'Show' }));
+
+    expect(await screen.findByText('No photos yet.')).toBeInTheDocument();
+    expect(screen.getByText('0 photos — page 1 of 1')).toBeInTheDocument();
+  });
+
+  it('keeps a hidden photo in the Reported only filter', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo({ reportCount: 2 })]));
+    vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
+
+    render(<AdminGallery />);
+    await screen.findByRole('button', { name: 'Hide' });
+    await user.click(screen.getByRole('button', { name: 'Reported only' }));
+    await user.click(await screen.findByRole('button', { name: 'Hide' }));
+
+    expect(await screen.findByRole('button', { name: 'Show' })).toBeInTheDocument();
+    expect(screen.getByText('Hidden')).toBeInTheDocument();
+    expect(screen.getByText('1 photo — page 1 of 1')).toBeInTheDocument();
+  });
+
   it('deletes a photo only after confirmation', async () => {
     const user = userEvent.setup();
     vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
