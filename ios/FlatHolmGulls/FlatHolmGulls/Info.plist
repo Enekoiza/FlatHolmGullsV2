@@ -8,6 +8,10 @@
 	<key>WEB_BASE_URL</key>
 	<string>$(WEB_BASE_URL)</string>
 
+	<!-- Only the system's own encryption (HTTPS, Keychain), so no export paperwork is needed. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
 	<!-- Permission prompts. -->
 	<key>NSCameraUsageDescription</key>
 	<string>Flat Holm Gulls uses the camera so you can photograph the ringed gull you are recording.</string>
@@ -21,10 +25,11 @@
 		<true/>
 	</dict>
 
-	<!-- Fonts used by the website. Add the matching .ttf files to the target (see ios/README.md). -->
+	<!-- Fonts used by the website. The files are in Resources/Fonts (see ios/README.md). -->
 	<key>UIAppFonts</key>
 	<array>
 		<string>PublicSans-Regular.ttf</string>
+		<string>PublicSans-Italic.ttf</string>
 		<string>PublicSans-SemiBold.ttf</string>
 		<string>PublicSans-Bold.ttf</string>
 		<string>Spectral-SemiBold.ttf</string>
