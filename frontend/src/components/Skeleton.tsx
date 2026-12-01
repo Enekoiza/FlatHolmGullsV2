@@ -1,0 +1,86 @@
+import type { ReactNode } from 'react';
+
+export type SkeletonVariant = 'page' | 'cards' | 'list' | 'table' | 'gallery';
+
+interface SkeletonProps {
+  variant: SkeletonVariant;
+  /** Read out by screen readers; sighted visitors only see the placeholder blocks. */
+  label?: string;
+  className?: string;
+}
+
+const BAR = 'rounded-md bg-line';
+const CARD = 'rounded-2xl border border-line bg-cream p-6';
+
+function keys(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index);
+}
+
+function TextCard() {
+  return (
+    <div className={`${CARD} flex flex-col gap-3`}>
+      <div className={`${BAR} h-6 w-1/3`} />
+      <div className={`${BAR} h-3.5 w-full`} />
+      <div className={`${BAR} h-3.5 w-11/12`} />
+      <div className={`${BAR} h-3.5 w-3/4`} />
+    </div>
+  );
+}
+
+const SHAPES: Record<SkeletonVariant, { layout: string; blocks: () => ReactNode }> = {
+  page: {
+    layout: 'flex flex-col gap-5',
+    blocks: () => (
+      <>
+        <div className="flex flex-col gap-3">
+          <div className={`${BAR} h-3 w-24`} />
+          <div className={`${BAR} h-9 w-64 max-w-full`} />
+        </div>
+        <TextCard />
+        <TextCard />
+      </>
+    ),
+  },
+  cards: {
+    layout: 'grid grid-cols-1 gap-6 lg:grid-cols-2',
+    blocks: () =>
+      keys(4).map((key) => (
+        <div key={key} className={`${CARD} flex flex-col gap-3`}>
+          <div className={`${BAR} h-5 w-2/5`} />
+          <div className={`${BAR} h-40 w-full`} />
+        </div>
+      )),
+  },
+  list: {
+    layout: 'flex flex-col gap-5',
+    blocks: () => keys(3).map((key) => <TextCard key={key} />),
+  },
+  table: {
+    layout: 'overflow-hidden rounded-[14px] border border-line bg-cream',
+    blocks: () =>
+      keys(6).map((key) => (
+        <div key={key} className="flex gap-4 border-b border-line-3 px-5 py-4 last:border-b-0">
+          <div className={`${BAR} h-3.5 w-1/5`} />
+          <div className={`${BAR} h-3.5 w-2/5`} />
+          <div className={`${BAR} h-3.5 flex-1`} />
+        </div>
+      )),
+  },
+  gallery: {
+    layout: 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5',
+    blocks: () => keys(10).map((key) => <div key={key} className={`${BAR} aspect-square rounded-[14px]`} />),
+  },
+};
+
+export function Skeleton({ variant, label = 'Loading…', className = '' }: SkeletonProps) {
+  const { layout, blocks } = SHAPES[variant];
+
+  return (
+    <div role="status" className={className}>
+      <span className="sr-only">{label}</span>
+      <div aria-hidden="true" className={`animate-pulse motion-reduce:animate-none ${layout}`}>
+        {blocks()}
+      </div>
+    </div>
+  );
+}
