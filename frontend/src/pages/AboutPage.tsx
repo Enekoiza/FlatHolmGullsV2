@@ -1062,14 +1062,9 @@ export function AboutPage() {
 
         <p className={P}>
           Any sightings can be submitted here:{' '}
-          <a
-            href="https://flatholmgulls.com/ReportBird"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-teal-deep underline"
-          >
+          <Link to="/" className="font-medium text-teal-deep underline">
             Flat Holm Gulls Project Webpage
-          </a>
+          </Link>
         </p>
 
         <figure className="my-6">
