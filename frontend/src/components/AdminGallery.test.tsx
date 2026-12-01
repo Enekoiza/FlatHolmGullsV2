@@ -8,6 +8,7 @@ vi.mock('../services/api');
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(api.getAdminPhotoBlobUrl).mockImplementation((path) => Promise.resolve(`blob:${path}`));
 });
 
 const emptyPage = (page: number) => ({ photos: [], totalCount: 200, page, pageSize: 100 });
@@ -48,8 +49,8 @@ describe('AdminGallery', () => {
 const photo = (overrides: Partial<api.GalleryPhoto> = {}): api.GalleryPhoto => ({
   id: 1,
   photoName: 'one.jpg',
-  url: '/photos/one.jpg',
-  thumbnailUrl: '/photos/thumb/one.jpg',
+  url: '/admin/photos/1/file',
+  thumbnailUrl: '/admin/photos/1/thumb',
   metalRing: 'GJ1',
   displayRing: 'Blue J64',
   spotId: 5,
@@ -153,5 +154,56 @@ describe('AdminGallery moderation', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Server said no.');
     const card = screen.getByRole('button', { name: 'Hide' }).closest('li') as HTMLElement;
     expect(within(card).queryByText('Hidden')).not.toBeInTheDocument();
+  });
+
+  it('loads a thumbnail through the authenticated admin route', async () => {
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+
+    render(<AdminGallery />);
+
+    const image = await screen.findByRole('img', { name: 'Blue J64' });
+    expect(image).toHaveAttribute('src', 'blob:/admin/photos/1/thumb');
+    expect(api.getAdminPhotoBlobUrl).toHaveBeenCalledWith('/admin/photos/1/thumb');
+  });
+
+  it('opens the full photo through the authenticated admin route', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+
+    render(<AdminGallery />);
+    await user.click(await screen.findByRole('button', { name: 'View photo of Blue J64' }));
+
+    const image = await screen.findByRole('img', { name: 'Sighting' });
+    expect(image).toHaveAttribute('src', 'blob:/admin/photos/1/file');
+  });
+
+  it('shows the thumbnail of a hidden photo under the Hidden only filter', async () => {
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo({ isHidden: true })]));
+
+    render(<AdminGallery />);
+
+    expect(await screen.findByRole('img', { name: 'Blue J64' })).toHaveAttribute(
+      'src',
+      'blob:/admin/photos/1/thumb',
+    );
+  });
+
+  it('releases the object URL when the photo is removed from the page', async () => {
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+
+    const { unmount } = render(<AdminGallery />);
+    await screen.findByRole('img', { name: 'Blue J64' });
+    unmount();
+
+    expect(api.releasePhotoBlobUrl).toHaveBeenCalledWith('blob:/admin/photos/1/thumb');
+  });
+
+  it('says so when a photo cannot be loaded', async () => {
+    vi.mocked(api.getAdminGalleryPhotos).mockResolvedValue(pageOf([photo()]));
+    vi.mocked(api.getAdminPhotoBlobUrl).mockRejectedValue({ status: 404 });
+
+    render(<AdminGallery />);
+
+    expect(await screen.findByText('Image unavailable')).toBeInTheDocument();
   });
 });

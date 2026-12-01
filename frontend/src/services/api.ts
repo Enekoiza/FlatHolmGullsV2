@@ -225,6 +225,21 @@ export function photoThumbnailUrl(photo: { thumbnailUrl: string }): string {
   return `${API_BASE}${photo.thumbnailUrl}`;
 }
 
+/**
+ * Loads an admin-only photo route (hidden photos included) with the bearer token and returns an
+ * object URL for it. Silent on 401 so a page of failing thumbnails doesn't clear the token 100 times.
+ */
+export async function getAdminPhotoBlobUrl(path: string): Promise<string> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
+  if (!res.ok) throw await authedError(res, { silent: true });
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Releases an object URL returned by getAdminPhotoBlobUrl. */
+export function releasePhotoBlobUrl(url: string): void {
+  URL.revokeObjectURL(url);
+}
+
 /** Rewrites a news body's embedded img/iframe src="/photos/..." or "/embeds/..." to the API origin. */
 export function resolveNewsBodyAssets(body: string): string {
   return body

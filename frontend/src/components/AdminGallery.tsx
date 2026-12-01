@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as api from '../services/api';
 import type { GalleryFilter, GalleryPhoto } from '../services/api';
-import { photoThumbnailUrl } from '../services/api';
+import { AdminPhotoImage } from './AdminPhotoImage';
 import { PhotoModal } from './PhotoModal';
 import { PageHeader } from './PageHeader';
 import { Skeleton, SkeletonLine } from './Skeleton';
@@ -175,11 +175,9 @@ export function AdminGallery() {
                 aria-label={`View photo of ${photo.displayRing ?? 'unattributed sighting'}`}
                 className="group aspect-square w-full cursor-pointer overflow-hidden bg-cream-3"
               >
-                <img
-                  src={photoThumbnailUrl(photo)}
+                <AdminPhotoImage
+                  path={photo.thumbnailUrl}
                   alt={photo.displayRing ?? 'Unattributed sighting photo'}
-                  loading="lazy"
-                  decoding="async"
                   className={`h-full w-full object-cover transition-transform group-hover:scale-105 ${
                     photo.isHidden ? 'opacity-40 grayscale' : ''
                   }`}
@@ -230,7 +228,7 @@ export function AdminGallery() {
         </ul>
       )}
 
-      {active && <PhotoModal photos={[active]} onClose={() => setActive(null)} />}
+      {active && <PhotoModal photos={[active]} authenticated onClose={() => setActive(null)} />}
     </div>
   );
 }

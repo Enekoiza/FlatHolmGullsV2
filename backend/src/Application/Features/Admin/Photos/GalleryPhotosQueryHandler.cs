@@ -95,8 +95,8 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
             return new GalleryPhotoDto(
                 r.Id,
                 r.PhotoName,
-                $"/photos/{Uri.EscapeDataString(r.PhotoName)}",
-                $"/photos/thumb/{Uri.EscapeDataString(r.PhotoName)}",
+                $"/admin/photos/{r.Id}/file",
+                $"/admin/photos/{r.Id}/thumb",
                 ring,
                 ColourRingCode.DisplayRing(r.BirdColour, r.BirdCode, ring),
                 r.SpotId,

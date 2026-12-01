@@ -61,6 +61,8 @@ public sealed class UploadLimitMetadataTests
         "AdminPhotoHide",
         "AdminPhotoShow",
         "DeleteAdminPhoto",
+        "AdminPhotoFile",
+        "AdminPhotoThumbnail",
         "AdminVisitors",
         "AdminSubscribers",
         "SetSubscriberActive",

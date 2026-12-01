@@ -18,6 +18,7 @@ using Application.Features.Admin.Spotlogs;
 using Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Shared.Errors;
 
@@ -86,6 +87,40 @@ public static class AdminEndpoints
             .WithName("DeleteAdminPhoto")
             .WithSummary("Delete one sighting photo, its file included.")
             .Produces(StatusCodes.Status204NoContent);
+
+        group.MapGet("/photos/{id:int}/file", async (int id, HttpContext http, IPhotoStorage storage, IApplicationDbContext dbContext, CancellationToken ct) =>
+            {
+                var name = await dbContext.Photos.AsNoTracking()
+                    .Where(p => p.Id == id)
+                    .Select(p => p.PhotoName)
+                    .FirstOrDefaultAsync(ct);
+                var photo = name is null ? null : await storage.OpenAsync(name, ct);
+                return photo is null
+                    ? Results.NotFound()
+                    : PhotoEndpoints.OriginalFile(photo, http, PhotoEndpoints.AdminCacheControl);
+            })
+            .RequireRateLimiting(RateLimiting.PhotosPolicy)
+            .WithName("AdminPhotoFile")
+            .WithSummary("Download a sighting photo, hidden ones included.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
+        group.MapGet("/photos/{id:int}/thumb", async (int id, HttpContext http, IPhotoStorage storage, IApplicationDbContext dbContext, CancellationToken ct) =>
+            {
+                var name = await dbContext.Photos.AsNoTracking()
+                    .Where(p => p.Id == id)
+                    .Select(p => p.PhotoName)
+                    .FirstOrDefaultAsync(ct);
+                var photo = name is null ? null : await storage.OpenThumbnailAsync(name, ct);
+                return photo is null
+                    ? Results.NotFound()
+                    : PhotoEndpoints.ThumbnailFile(photo, http, PhotoEndpoints.AdminCacheControl);
+            })
+            .RequireRateLimiting(RateLimiting.PhotosPolicy)
+            .WithName("AdminPhotoThumbnail")
+            .WithSummary("Download a thumbnail of a sighting photo, hidden ones included.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
 
         group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new VisitorsQuery(), ct)))

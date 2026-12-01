@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
+using Application.Abstractions;
 using Application.Features.Admin.Photos;
 using Domain.Entities;
 using Shouldly;
@@ -49,8 +50,8 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         result!.TotalCount.ShouldBe(1);
         var photo = result.Photos.ShouldHaveSingleItem();
         photo.PhotoName.ShouldBe("one.jpg");
-        photo.Url.ShouldBe("/photos/one.jpg");
-        photo.ThumbnailUrl.ShouldBe("/photos/thumb/one.jpg");
+        photo.Url.ShouldBe($"/admin/photos/{photo.Id}/file");
+        photo.ThumbnailUrl.ShouldBe($"/admin/photos/{photo.Id}/thumb");
         photo.MetalRing.ShouldBe("GJS001");
         photo.DisplayRing.ShouldBe("Blue J64");
         photo.SightedDate.ShouldBe(sightedAt);
@@ -289,5 +290,65 @@ public sealed class AdminGalleryTests : IntegrationTestBase
         var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
 
         result!.TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_hidden_photo_is_served_to_an_admin_from_the_file_and_thumb_routes()
+    {
+        var name = await this.StoreAsync();
+        var id = await this.SeedPhotoAsync(name, isHidden: true);
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        foreach (var route in new[] { "file", "thumb" })
+        {
+            var response = await client.GetAsync($"/admin/photos/{id}/{route}");
+
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            response.Headers.CacheControl!.Private.ShouldBeTrue();
+            response.Headers.CacheControl.Public.ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task The_admin_photo_file_routes_require_a_token()
+    {
+        var name = await this.StoreAsync();
+        var id = await this.SeedPhotoAsync(name, isHidden: true);
+        var client = this.CreateClient();
+
+        (await client.GetAsync($"/admin/photos/{id}/file")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.GetAsync($"/admin/photos/{id}/thumb")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task An_unknown_photo_id_returns_404_from_the_admin_file_routes()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        (await client.GetAsync("/admin/photos/999999/file")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.GetAsync("/admin/photos/999999/thumb")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_photo_whose_file_is_missing_returns_404_from_the_admin_file_route()
+    {
+        var id = await this.SeedPhotoAsync("missing.jpg", isHidden: false);
+        var client = await this.CreateAuthenticatedClientAsync();
+
+        (await client.GetAsync($"/admin/photos/{id}/file")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private Task<string> StoreAsync() =>
+        this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1, 2, 3]), CancellationToken.None);
+
+    private async Task<int> SeedPhotoAsync(string name, bool isHidden)
+    {
+        var photo = new Photo { PhotoName = name, IsHidden = isHidden };
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(photo);
+            return Task.CompletedTask;
+        });
+        return photo.Id;
     }
 }

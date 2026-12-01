@@ -4,6 +4,7 @@ import {
   downloadBirdDocuments,
   getAdminBird,
   getAdminGalleryPhotos,
+  getAdminPhotoBlobUrl,
   moderateAdminPhoto,
   reportPhoto,
   submitSighting,
@@ -176,6 +177,15 @@ describe('getAdminBird', () => {
 });
 
 describe('photo moderation', () => {
+  // jsdom implements neither URL method.
+  beforeEach(() => {
+    Object.assign(URL, { createObjectURL: () => 'blob:file', revokeObjectURL: () => {} });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
   it('asks for the page with the chosen filter', async () => {
     const fetchMock = stubFetch(200, { photos: [], totalCount: 0, page: 2, pageSize: 50 });
 
@@ -200,6 +210,21 @@ describe('photo moderation', () => {
 
     expect(requestedUrl(fetchMock)).toContain('/admin/photos/9');
     expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE');
+  });
+
+  it('loads an admin photo through the authenticated route and returns an object URL', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('image', { status: 200 }));
+
+    const url = await getAdminPhotoBlobUrl('/admin/photos/4/thumb');
+
+    expect(requestedUrl(fetchMock)).toContain('/admin/photos/4/thumb');
+    expect(url).toBe('blob:file');
+  });
+
+  it('rejects with the status when an admin photo cannot be loaded', async () => {
+    stubFetch(404, null);
+
+    await expect(getAdminPhotoBlobUrl('/admin/photos/4/file')).rejects.toMatchObject({ status: 404 });
   });
 
   it('reports a photo with an anonymous POST', async () => {
