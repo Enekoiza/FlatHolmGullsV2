@@ -3,6 +3,7 @@ import * as api from '../services/api';
 import type { MySubscription } from '../services/api';
 import { Switch } from '../components/Switch';
 import { PageHeader } from '../components/PageHeader';
+import { Skeleton } from '../components/Skeleton';
 
 export function UnsubscribePage({ token }: { token: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
@@ -53,7 +54,7 @@ export function UnsubscribePage({ token }: { token: string }) {
   };
 
   if (status === 'loading') {
-    return <div className="py-16 text-center text-[15px] text-slate">Loading your preferences…</div>;
+    return <Skeleton variant="page" label="Loading your preferences…" />;
   }
 
   if (status === 'not-found') {

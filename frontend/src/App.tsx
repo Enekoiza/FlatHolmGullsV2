@@ -13,6 +13,7 @@ import type { RingColourOption } from './types';
 import { defaultRingColours } from './data/ringColours';
 import { Header } from './components/Header';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { Skeleton } from './components/Skeleton';
 import { PublicLayout } from './routes/PublicLayout';
 import * as api from './services/api';
 
@@ -39,7 +40,8 @@ const NewsPage = lazy(() => import('./pages/NewsPage').then((m) => ({ default: m
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 function RouteFallback() {
-  return <div className="py-16 text-center text-[15px] text-slate">Loading…</div>;
+  // Sits outside PublicLayout, so it repeats that layout's width and padding.
+  return <Skeleton variant="page" className="mx-auto max-w-[1320px] px-[22px] pb-12 pt-[26px]" />;
 }
 
 function backgroundFor(pathname: string): string {

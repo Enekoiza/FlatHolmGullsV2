@@ -5,6 +5,7 @@ import type { NewsItem } from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { PageHeader } from '../components/PageHeader';
 import { CloseIcon, ImageIcon, MapIcon, TrashIcon } from '../components/icons';
+import { Skeleton } from '../components/Skeleton';
 
 const CARD =
   'rounded-2xl border border-line bg-cream p-6 shadow-[0_6px_22px_rgba(20,38,47,0.07)]';
@@ -394,7 +395,7 @@ export function NewsPage({ signedIn }: NewsPageProps) {
         </form>
       )}
 
-      {state.status === 'loading' && <div className={EMPTY}>Loading news…</div>}
+      {state.status === 'loading' && <Skeleton variant="list" label="Loading news…" />}
       {state.status === 'error' && (
         <div className={`${EMPTY} text-[#c0392b]`}>{state.message}</div>
       )}

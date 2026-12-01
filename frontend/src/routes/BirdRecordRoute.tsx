@@ -6,6 +6,7 @@ import { PageMeta } from '../components/PageMeta';
 import { BirdRecordPage } from '../pages/BirdRecordPage';
 import { displayRing } from '../utils';
 import type { RepeatSighting } from '../types';
+import { Skeleton } from '../components/Skeleton';
 
 const PUBLIC_ID_SHAPE = /^[0-9a-f]{16}$/i;
 
@@ -115,7 +116,7 @@ function BirdLookup({ ring, colour }: { ring: string; colour: string | undefined
     return (
       <>
         <PageMeta title="Bird record" path={canonicalPath} noindex />
-        <div className="py-16 text-center text-[15px] text-slate">Loading bird record…</div>
+        <Skeleton variant="page" label="Loading bird record…" />
       </>
     );
   }
