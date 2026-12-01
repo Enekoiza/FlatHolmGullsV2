@@ -20,6 +20,7 @@ import type {
 } from '../services/api';
 import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../components/icons';
 import { NotificationRecipients } from '../components/NotificationRecipients';
+import { Skeleton } from '../components/Skeleton';
 import { AdminGallery } from '../components/AdminGallery';
 import { PageHeader } from '../components/PageHeader';
 import { SightingCard } from '../components/SightingCard';
@@ -86,7 +87,7 @@ function Overview({ onOpenSighting }: { onOpenSighting: (row: SightingRef) => vo
     };
   }, []);
 
-  if (loading) return <PanelMessage>Loading…</PanelMessage>;
+  if (loading) return <Skeleton variant="cards" />;
   if (error) return <PanelMessage error>{error}</PanelMessage>;
   if (!data) return null;
 
@@ -318,7 +319,7 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
       />
 
       {loading ? (
-        <PanelMessage>Loading…</PanelMessage>
+        <Skeleton variant="table" />
       ) : error ? (
         <PanelMessage error>{error}</PanelMessage>
       ) : (
@@ -490,7 +491,7 @@ function Observers() {
       )}
 
       {loading ? (
-        <PanelMessage>Loading…</PanelMessage>
+        <Skeleton variant="table" />
       ) : error ? (
         <PanelMessage error>{error}</PanelMessage>
       ) : (
@@ -644,7 +645,7 @@ function Subscribers() {
       )}
 
       {loading ? (
-        <PanelMessage>Loading…</PanelMessage>
+        <Skeleton variant="table" />
       ) : error ? (
         <PanelMessage error>{error}</PanelMessage>
       ) : (
@@ -826,7 +827,7 @@ function Visitors() {
       />
 
       {loading ? (
-        <PanelMessage>Loading…</PanelMessage>
+        <Skeleton variant="table" />
       ) : error ? (
         <PanelMessage error>{error}</PanelMessage>
       ) : (
@@ -1910,7 +1911,7 @@ function DataManipulation({ ringColours }: { ringColours: RingColourOption[] }) 
             </div>
           )}
 
-          {spotlogsLoading && <PanelMessage>Loading sightings…</PanelMessage>}
+          {spotlogsLoading && <Skeleton variant="table" label="Loading sightings…" />}
 
           {!spotlogsLoading && spotlogs && spotlogs.length === 0 && (
             <PanelMessage>No sightings recorded for this bird.</PanelMessage>

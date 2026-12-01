@@ -31,9 +31,9 @@ describe('AdminPage loading states', () => {
 
     renderTab('overview');
 
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
     expect(await screen.findByText('Ringed gulls')).toBeInTheDocument();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -45,36 +45,36 @@ describe('AdminPage loading states', () => {
 
     renderTab(tab);
 
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
     expect(await screen.findByRole('table')).toBeInTheDocument();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it.each([
     ['overview', () => vi.mocked(api.getAdminOverview).mockRejectedValue(new Error('Overview failed.'))],
     ['observers', () => vi.mocked(api.getAdminObservers).mockRejectedValue(new Error('Observers failed.'))],
-  ] as const)('replaces the %s loading message with the error', async (tab, arrange) => {
+  ] as const)('replaces the %s skeleton with the error', async (tab, arrange) => {
     arrange();
 
     renderTab(tab);
 
     expect(await screen.findByText(/failed\./)).toBeInTheDocument();
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('shows the loading message again while another page of sightings is fetched', async () => {
+  it('shows the skeleton again while another page of sightings is fetched', async () => {
     const user = userEvent.setup();
     vi.mocked(api.getAdminSightings)
       .mockResolvedValueOnce({ items: [], totalCount: 400, page: 1, pageSize: 200 })
       .mockReturnValueOnce(new Promise(() => {}));
 
     renderTab('sightings');
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
     await screen.findByText('No sightings on this page.');
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
     expect(api.getAdminSightings).toHaveBeenLastCalledWith(2, 200);
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });

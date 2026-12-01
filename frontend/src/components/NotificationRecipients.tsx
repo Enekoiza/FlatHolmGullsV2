@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import * as api from '../services/api';
 import type { NotificationRecipient } from '../services/api';
 import { CloseIcon, TrashIcon } from './icons';
+import { Skeleton } from './Skeleton';
 
 export function NotificationRecipients() {
   const [rows, setRows] = useState<NotificationRecipient[] | null>(null);
@@ -126,7 +127,7 @@ export function NotificationRecipients() {
       )}
 
       {loading ? (
-        <p className="text-[13.5px] text-slate">Loading…</p>
+        <Skeleton variant="list" />
       ) : loadError ? (
         <p className="text-[13.5px] text-[#9c3a24]">{loadError}</p>
       ) : list.length === 0 ? (
