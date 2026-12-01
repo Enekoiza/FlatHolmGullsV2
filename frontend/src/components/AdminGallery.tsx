@@ -19,28 +19,38 @@ const FILTERS: { value: GalleryFilter; label: string }[] = [
 const ACTION_BUTTON =
   'cursor-pointer rounded-lg border border-line-2 bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
-function matchesFilter(photo: GalleryPhoto, filter: GalleryFilter): boolean {
+type GalleryState = { photos: GalleryPhoto[] | null; totalCount: number };
+
+// Every action marks the photo as reviewed, so it leaves "Unreviewed" and "Reported since
+// review"; the reload that follows brings it back if a newer report arrived meanwhile. Dates are
+// not compared on the client because the server sends them without a time zone.
+function staysAfterModeration(filter: GalleryFilter, isHidden: boolean): boolean {
   switch (filter) {
     case 'pending':
-      return !photo.reviewedAt;
-    case 'hidden':
-      return photo.isHidden;
     case 'reported':
-      return (
-        photo.reportCount > 0 &&
-        (!photo.reviewedAt ||
-          (photo.lastReportedAt !== null && Date.parse(photo.lastReportedAt) > Date.parse(photo.reviewedAt)))
-      );
+      return false;
+    case 'hidden':
+      return isHidden;
     default:
       return true;
   }
 }
 
+// If the list on screen no longer holds the photo, the page or filter changed while the action
+// was pending, so neither list nor count is touched and the reload resolves it. If the page
+// empties but the server still has more, keep its last total and show the skeleton until the
+// reload fills the page or steps back.
+function withoutPhoto(state: GalleryState, id: number): GalleryState {
+  if (!state.photos || !state.photos.some((p) => p.id === id)) return state;
+  const remaining = state.photos.filter((p) => p.id !== id);
+  const count = Math.max(0, state.totalCount - 1);
+  if (remaining.length === 0 && count > 0) return { photos: null, totalCount: state.totalCount };
+  return { photos: remaining, totalCount: count };
+}
+
 export function AdminGallery() {
   const [page, setPage] = useState(1);
-  const [photos, setPhotos] = useState<GalleryPhoto[] | null>(null);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [gallery, setGallery] = useState<GalleryState>({ photos: null, totalCount: 0 });
   const [error, setError] = useState('');
   const [active, setActive] = useState<GalleryPhoto | null>(null);
   const [filter, setFilter] = useState<GalleryFilter>('all');
@@ -57,39 +67,42 @@ export function AdminGallery() {
         if (!isActive) return;
         const lastPage = Math.max(1, Math.ceil(r.totalCount / GALLERY_PAGE_SIZE));
         if (r.photos.length === 0 && page > lastPage) {
-          setLoading(true);
+          setGallery((g) => ({ ...g, photos: null }));
+          setError('');
           setPage(lastPage);
           return;
         }
-        setPhotos(r.photos);
-        setTotalCount(r.totalCount);
+        setGallery({ photos: r.photos, totalCount: r.totalCount });
         setError('');
-        setLoading(false);
       })
       .catch((e) => {
         if (!isActive) return;
         setError(e instanceof Error ? e.message : 'Could not load the gallery.');
-        setLoading(false);
       });
     return () => {
       isActive = false;
     };
   }, [page, filter, reloadKey]);
 
+  const { photos, totalCount } = gallery;
+  const loading = photos === null && !error;
   const items = photos ?? [];
+  const notice = actionError || (photos ? error : '');
   const totalPages = Math.max(1, Math.ceil(totalCount / GALLERY_PAGE_SIZE));
 
   // Only called by the buttons, which are disabled at either end, so the page always changes
-  // and the fetch it triggers is what ends the loading state. (A fetch that comes back empty and
-  // out of range also changes the page, stepping back to the last one.)
+  // and the fetch it triggers is what removes the skeleton, including the step back after a fetch
+  // that comes back empty and out of range.
   const goToPage = (next: number) => {
-    setLoading(true);
+    setGallery((g) => ({ ...g, photos: null }));
+    setError('');
     setPage(next);
   };
 
   const changeFilter = (next: GalleryFilter) => {
     if (next === filter) return;
-    setLoading(true);
+    setGallery((g) => ({ ...g, photos: null }));
+    setError('');
     setActionError('');
     setPage(1);
     filterRef.current = next;
@@ -99,24 +112,25 @@ export function AdminGallery() {
   const moderate = async (photo: GalleryPhoto, action: api.PhotoModerationAction) => {
     setBusyId(photo.id);
     setActionError('');
+    setError('');
     try {
       await api.moderateAdminPhoto(photo.id, action);
       const reviewedAt = new Date().toISOString();
       const isHidden = action === 'hide' ? true : action === 'show' ? false : photo.isHidden;
-      if (filterRef.current !== filter) {
-        // The list on screen belongs to another filter and may have been fetched before this
-        // change landed, so reload it rather than edit it.
-        setReloadKey((k) => k + 1);
-      } else if (matchesFilter({ ...photo, isHidden, reviewedAt }, filter)) {
-        setPhotos((current) =>
-          (current ?? []).map((p) => (p.id === photo.id ? { ...p, isHidden, reviewedAt } : p)),
+      // filterRef is used because, if the filter changed during the action, the list on screen
+      // belongs to the new filter (changeFilter clears the old one). Every action reloads so an
+      // earlier refresh already in flight cannot overwrite this change, since the effect cleanup
+      // discards it.
+      if (staysAfterModeration(filterRef.current, isHidden)) {
+        setGallery((g) =>
+          g.photos
+            ? { ...g, photos: g.photos.map((p) => (p.id === photo.id ? { ...p, isHidden, reviewedAt } : p)) }
+            : g,
         );
       } else {
-        setPhotos((current) => (current ?? []).filter((p) => p.id !== photo.id));
-        setTotalCount((count) => Math.max(0, count - 1));
-        // Refetch so the server's paging catches up with the photo that left.
-        setReloadKey((k) => k + 1);
+        setGallery((g) => withoutPhoto(g, photo.id));
       }
+      setReloadKey((k) => k + 1);
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not update the photo.');
     } finally {
@@ -128,10 +142,10 @@ export function AdminGallery() {
     if (!window.confirm("Delete this photo? The file is removed too and this can't be undone.")) return;
     setBusyId(photo.id);
     setActionError('');
+    setError('');
     try {
       await api.deleteAdminPhoto(photo.id);
-      setPhotos((current) => (current ?? []).filter((p) => p.id !== photo.id));
-      setTotalCount((count) => Math.max(0, count - 1));
+      setGallery((g) => withoutPhoto(g, photo.id));
       setReloadKey((k) => k + 1);
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not delete the photo.');
@@ -188,15 +202,15 @@ export function AdminGallery() {
         ))}
       </div>
 
-      {actionError && (
+      {notice && (
         <div role="alert" className="mb-4">
-          <PanelMessage error>{actionError}</PanelMessage>
+          <PanelMessage error>{notice}</PanelMessage>
         </div>
       )}
 
       {loading ? (
         <Skeleton variant="gallery" />
-      ) : error ? (
+      ) : photos === null ? (
         <PanelMessage error>{error}</PanelMessage>
       ) : items.length === 0 ? (
         <PanelMessage>No photos yet.</PanelMessage>
