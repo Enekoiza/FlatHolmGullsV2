@@ -46,6 +46,8 @@ struct HomeView: View {
 
                     queueCard
 
+                    supportContact
+
                     Link("Privacy", destination: AppConfig.webURL(path: "privacy"))
                         .font(Theme.Typography.sans(13, weight: .semibold, relativeTo: .footnote))
                         .foregroundStyle(Theme.Colour.teal)
@@ -99,6 +101,19 @@ struct HomeView: View {
                 .font(Theme.Typography.sans(15))
                 .foregroundStyle(Theme.Colour.slate)
         }
+    }
+
+    private var supportContact: some View {
+        VStack(spacing: 4) {
+            Text("Support: \(SupportContact.name)")
+                .font(Theme.Typography.sans(13, relativeTo: .footnote))
+                .foregroundStyle(Theme.Colour.slate)
+            Link(SupportContact.email, destination: SupportContact.mailURL)
+                .font(Theme.Typography.sans(13, weight: .semibold, relativeTo: .footnote))
+                .foregroundStyle(Theme.Colour.teal)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
     }
 
     private var queueCard: some View {
