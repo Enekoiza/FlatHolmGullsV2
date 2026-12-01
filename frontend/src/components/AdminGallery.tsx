@@ -48,6 +48,17 @@ function withoutPhoto(state: GalleryState, id: number): GalleryState {
   return { photos: remaining, totalCount: count };
 }
 
+function withId(ids: ReadonlySet<number>, id: number): ReadonlySet<number> {
+  return new Set(ids).add(id);
+}
+
+function withoutId(ids: ReadonlySet<number>, id: number): ReadonlySet<number> {
+  if (!ids.has(id)) return ids;
+  const next = new Set(ids);
+  next.delete(id);
+  return next;
+}
+
 export function AdminGallery() {
   const [page, setPage] = useState(1);
   const [gallery, setGallery] = useState<GalleryState>({ photos: null, totalCount: 0 });
@@ -56,7 +67,7 @@ export function AdminGallery() {
   const [filter, setFilter] = useState<GalleryFilter>('all');
   const filterRef = useRef(filter);
   const [reloadKey, setReloadKey] = useState(0);
-  const [busyId, setBusyId] = useState<number | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(() => new Set());
   const [actionError, setActionError] = useState('');
 
   useEffect(() => {
@@ -110,7 +121,7 @@ export function AdminGallery() {
   };
 
   const moderate = async (photo: GalleryPhoto, action: api.PhotoModerationAction) => {
-    setBusyId(photo.id);
+    setBusyIds((ids) => withId(ids, photo.id));
     setActionError('');
     setError('');
     try {
@@ -134,13 +145,13 @@ export function AdminGallery() {
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not update the photo.');
     } finally {
-      setBusyId(null);
+      setBusyIds((ids) => withoutId(ids, photo.id));
     }
   };
 
   const remove = async (photo: GalleryPhoto) => {
     if (!window.confirm("Delete this photo? The file is removed too and this can't be undone.")) return;
-    setBusyId(photo.id);
+    setBusyIds((ids) => withId(ids, photo.id));
     setActionError('');
     setError('');
     try {
@@ -150,7 +161,7 @@ export function AdminGallery() {
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not delete the photo.');
     } finally {
-      setBusyId(null);
+      setBusyIds((ids) => withoutId(ids, photo.id));
     }
   };
 
@@ -251,7 +262,7 @@ export function AdminGallery() {
                 {!photo.reviewedAt && (
                   <button
                     type="button"
-                    disabled={busyId === photo.id}
+                    disabled={busyIds.has(photo.id)}
                     onClick={() => void moderate(photo, 'review')}
                     className={ACTION_BUTTON}
                   >
@@ -260,7 +271,7 @@ export function AdminGallery() {
                 )}
                 <button
                   type="button"
-                  disabled={busyId === photo.id}
+                  disabled={busyIds.has(photo.id)}
                   onClick={() => void moderate(photo, photo.isHidden ? 'show' : 'hide')}
                   className={ACTION_BUTTON}
                 >
@@ -268,7 +279,7 @@ export function AdminGallery() {
                 </button>
                 <button
                   type="button"
-                  disabled={busyId === photo.id}
+                  disabled={busyIds.has(photo.id)}
                   onClick={() => void remove(photo)}
                   className={`${ACTION_BUTTON} text-[#9c3a24]`}
                 >

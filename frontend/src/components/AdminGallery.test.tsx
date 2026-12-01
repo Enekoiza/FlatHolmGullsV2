@@ -100,7 +100,9 @@ describe('AdminGallery moderation', () => {
     const user = userEvent.setup();
     vi.mocked(api.getAdminGalleryPhotos)
       .mockResolvedValueOnce(pageOf([photo()]))
-      .mockResolvedValueOnce(pageOf([photo({ isHidden: true })]));
+      .mockResolvedValueOnce(
+        pageOf([photo({ isHidden: true, reportCount: 3, lastReportedAt: '2026-06-02T00:00:00Z' })]),
+      );
     vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
 
     render(<AdminGallery />);
@@ -110,15 +112,19 @@ describe('AdminGallery moderation', () => {
     expect(await screen.findByRole('button', { name: 'Show' })).toBeInTheDocument();
     expect(screen.getByText('Hidden')).toBeInTheDocument();
     await waitFor(() => expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(2));
-    expect(await screen.findByRole('button', { name: 'Show' })).toBeInTheDocument();
+    expect(await screen.findByText('Reported ×3')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show' })).toBeInTheDocument();
     expect(screen.getByText('Hidden')).toBeInTheDocument();
+    expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(2);
   });
 
   it('only offers Approve for a photo that has not been reviewed, and removes it once approved', async () => {
     const user = userEvent.setup();
     vi.mocked(api.getAdminGalleryPhotos)
       .mockResolvedValueOnce(pageOf([photo({ id: 1 }), photo({ id: 2, reviewedAt: null })]))
-      .mockResolvedValueOnce(pageOf([photo({ id: 1 }), photo({ id: 2 })]));
+      .mockResolvedValueOnce(
+        pageOf([photo({ id: 1 }), photo({ id: 2, reportCount: 1, lastReportedAt: '2026-06-02T00:00:00Z' })]),
+      );
     vi.mocked(api.moderateAdminPhoto).mockResolvedValue();
 
     render(<AdminGallery />);
@@ -129,7 +135,10 @@ describe('AdminGallery moderation', () => {
     expect(api.moderateAdminPhoto).toHaveBeenCalledWith(2, 'review');
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     await waitFor(() => expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Reported ×1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Not reviewed')).not.toBeInTheDocument();
+    expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(2);
   });
 
   it('removes a photo from the Unreviewed filter once approved and lowers the count', async () => {
@@ -216,7 +225,7 @@ describe('AdminGallery moderation', () => {
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     await user.click(screen.getByRole('button', { name: 'All' }));
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2));
-    act(() => resolve());
+    await act(() => Promise.resolve(resolve()));
 
     await waitFor(() => expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(4));
     expect(await screen.findAllByRole('listitem')).toHaveLength(2);
@@ -365,7 +374,7 @@ describe('AdminGallery moderation', () => {
     await user.click(await screen.findByRole('button', { name: 'Hide' }));
     await user.click(screen.getByRole('button', { name: 'Unreviewed' }));
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2));
-    act(() => resolve());
+    await act(() => Promise.resolve(resolve()));
 
     await waitFor(() => expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(3));
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -416,6 +425,46 @@ describe('AdminGallery moderation', () => {
     expect(await screen.findByText('No photos yet.')).toBeInTheDocument();
     await waitFor(() => expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(2));
     expect(api.getAdminGalleryPhotos).toHaveBeenLastCalledWith(1, 100, 'all');
+  });
+
+  it('keeps each photo locked until its own action finishes', async () => {
+    const user = userEvent.setup();
+    const a = photo({ id: 1 });
+    const b = photo({ id: 2, displayRing: 'Red A1' });
+    const resolvers = new Map<number, () => void>();
+    vi.mocked(api.deleteAdminPhoto).mockImplementation(
+      (id) =>
+        new Promise<void>((r) => {
+          resolvers.set(id, r);
+        }),
+    );
+    vi.mocked(api.getAdminGalleryPhotos)
+      .mockResolvedValueOnce(pageOf([a, b]))
+      .mockResolvedValueOnce(pageOf([b]))
+      .mockReturnValueOnce(new Promise(() => {}));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(<AdminGallery />);
+    const [deleteA, deleteB] = await screen.findAllByRole('button', { name: 'Delete' });
+    await user.click(deleteA);
+    await user.click(deleteB);
+
+    expect(deleteA).toBeDisabled();
+    expect(deleteB).toBeDisabled();
+
+    await act(() => Promise.resolve(resolvers.get(1)?.()));
+    await waitFor(() => expect(api.getAdminGalleryPhotos).toHaveBeenCalledTimes(2));
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(api.deleteAdminPhoto).toHaveBeenCalledTimes(2);
+    expect(api.deleteAdminPhoto).toHaveBeenNthCalledWith(1, 1);
+    expect(api.deleteAdminPhoto).toHaveBeenNthCalledWith(2, 2);
+
+    await act(() => Promise.resolve(resolvers.get(2)?.()));
+
+    expect(await screen.findByText('No photos yet.')).toBeInTheDocument();
+    expect(api.deleteAdminPhoto).toHaveBeenCalledTimes(2);
   });
 
   it('shows the error when an action fails and leaves the photo as it was', async () => {
