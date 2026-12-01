@@ -21,7 +21,15 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
     {
         var (page, pageSize, boundedSkip) = Pagination.Clamp(request.Page, request.PageSize, MaxPageSize);
 
-        var totalCount = await this.dbContext.Photos.CountAsync(cancellationToken);
+        var filtered = request.Filter switch
+        {
+            GalleryPhotoFilter.Pending => this.dbContext.Photos.Where(p => p.ReviewedAt == null),
+            GalleryPhotoFilter.Hidden => this.dbContext.Photos.Where(p => p.IsHidden),
+            GalleryPhotoFilter.Reported => this.dbContext.Photos.Where(p => p.ReportCount > 0),
+            _ => this.dbContext.Photos,
+        };
+
+        var totalCount = await filtered.CountAsync(cancellationToken);
 
         // An out-of-range page (boundedSkip at or past the last row) always yields an empty
         // page — skip straight to that rather than paying for the join/order/skip/take below.
@@ -43,7 +51,7 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
         // many-to-one throughout (Spotlog.SpotId and Bird.MetalRing are both primary keys) so
         // totalCount (a plain Photos.Count) still matches the joined result's row count.
         var rows = await (
-            from p in this.dbContext.Photos.AsNoTracking()
+            from p in filtered.AsNoTracking()
             join s in this.dbContext.Spotlogs.AsNoTracking() on p.SpotId equals (int?)s.SpotId into spotlogs
             from s in spotlogs.DefaultIfEmpty()
             let ring = p.MetalRing ?? (s != null ? s.MetalRing : null)
@@ -62,6 +70,10 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
                 p.PhotoName,
                 Ring = ring,
                 p.SpotId,
+                p.IsHidden,
+                p.ReviewedAt,
+                p.ReportCount,
+                p.LastReportedAt,
                 SightedTs = s != null ? (DateTime?)s.Ts : null,
                 SubmissionTs = s != null ? s.SubmissionTs : null,
                 BirdColour = b != null ? b.ColourRingColour : null,
@@ -91,7 +103,11 @@ public sealed class GalleryPhotosQueryHandler : IRequestHandler<GalleryPhotosQue
                 r.SightedTs,
                 r.SightedTs?.ToBritishDate(),
                 r.SubmissionTs,
-                r.SubmissionTs?.ToBritishDate());
+                r.SubmissionTs?.ToBritishDate(),
+                r.IsHidden,
+                r.ReviewedAt,
+                r.ReportCount,
+                r.LastReportedAt);
         }).ToList();
 
         return new GalleryPhotosResponse(items, totalCount, page, pageSize);

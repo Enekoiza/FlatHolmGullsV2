@@ -223,4 +223,71 @@ public sealed class AdminGalleryTests : IntegrationTestBase
 
         firstPage.Photos.Select(p => p.Id).Intersect(secondPage.Photos.Select(p => p.Id)).ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task Each_photo_reports_its_moderation_state()
+    {
+        var reviewedAt = new DateTime(2026, 6, 3, 8, 0, 0, DateTimeKind.Utc);
+        var reportedAt = new DateTime(2026, 6, 4, 8, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo
+            {
+                PhotoName = "state.jpg",
+                IsHidden = true,
+                ReviewedAt = reviewedAt,
+                ReportCount = 2,
+                LastReportedAt = reportedAt,
+            });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        var photo = result!.Photos.ShouldHaveSingleItem();
+        photo.IsHidden.ShouldBeTrue();
+        photo.ReviewedAt.ShouldBe(reviewedAt);
+        photo.ReportCount.ShouldBe(2);
+        photo.LastReportedAt.ShouldBe(reportedAt);
+    }
+
+    [Theory]
+    [InlineData("pending", "pending.jpg")]
+    [InlineData("hidden", "hidden.jpg")]
+    [InlineData("reported", "reported.jpg")]
+    public async Task The_filter_narrows_the_list_and_the_total_to_the_matching_photos(string filter, string expected)
+    {
+        var reviewed = new DateTime(2026, 6, 3, 8, 0, 0, DateTimeKind.Utc);
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "pending.jpg" });
+            db.Photos.Add(new Photo { PhotoName = "hidden.jpg", IsHidden = true, ReviewedAt = reviewed });
+            db.Photos.Add(new Photo { PhotoName = "reported.jpg", ReviewedAt = reviewed, ReportCount = 1 });
+            db.Photos.Add(new Photo { PhotoName = "clean.jpg", ReviewedAt = reviewed });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>($"/admin/photos?filter={filter}");
+
+        result!.TotalCount.ShouldBe(1);
+        result.Photos.ShouldHaveSingleItem().PhotoName.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Without_a_filter_every_photo_is_listed()
+    {
+        await this.SeedAsync(db =>
+        {
+            db.Photos.Add(new Photo { PhotoName = "a.jpg" });
+            db.Photos.Add(new Photo { PhotoName = "b.jpg", IsHidden = true });
+            return Task.CompletedTask;
+        });
+
+        var client = await this.CreateAuthenticatedClientAsync();
+        var result = await client.GetFromJsonAsync<GalleryPhotosResponse>("/admin/photos");
+
+        result!.TotalCount.ShouldBe(2);
+    }
 }

@@ -3,14 +3,22 @@ namespace Api.Endpoints;
 using System.Security.Cryptography;
 using System.Text;
 using Application.Abstractions;
+using Application.Features.Photos;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 
 public static class PhotoEndpoints
 {
     public static IEndpointRouteBuilder MapPhotoEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/photos/{name}", async (string name, HttpContext http, IPhotoStorage storage, CancellationToken ct) =>
+        app.MapGet("/photos/{name}", async (string name, HttpContext http, IPhotoStorage storage, IApplicationDbContext dbContext, CancellationToken ct) =>
             {
+                if (await IsHiddenAsync(dbContext, name, ct))
+                {
+                    return Results.NotFound();
+                }
+
                 var photo = await storage.OpenAsync(name, ct);
                 if (photo is null)
                 {
@@ -41,8 +49,13 @@ public static class PhotoEndpoints
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
-        app.MapGet("/photos/thumb/{name}", async (string name, HttpContext http, IPhotoStorage storage, CancellationToken ct) =>
+        app.MapGet("/photos/thumb/{name}", async (string name, HttpContext http, IPhotoStorage storage, IApplicationDbContext dbContext, CancellationToken ct) =>
             {
+                if (await IsHiddenAsync(dbContext, name, ct))
+                {
+                    return Results.NotFound();
+                }
+
                 var photo = await storage.OpenThumbnailAsync(name, ct);
                 if (photo is null)
                 {
@@ -77,6 +90,24 @@ public static class PhotoEndpoints
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
+        app.MapPost("/photos/{id:int}/report", async (int id, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new ReportPhotoCommand(id), ct);
+                return Results.NoContent();
+            })
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.ReportsPolicy)
+            .WithTags("Photos")
+            .WithName("ReportPhoto")
+            .WithSummary("Report a sighting photo as inappropriate so an administrator can review it.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
+
         return app;
     }
+
+    // A hidden photo must disappear even though its file is still on disk. A name with no row
+    // (legacy files, news photos) is served as before.
+    private static Task<bool> IsHiddenAsync(IApplicationDbContext dbContext, string name, CancellationToken ct) =>
+        dbContext.Photos.AsNoTracking().AnyAsync(p => p.PhotoName == name && p.IsHidden, ct);
 }

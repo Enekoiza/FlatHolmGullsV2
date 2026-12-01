@@ -75,7 +75,7 @@ public sealed class LookupBirdQueryHandler
         await this.BackfillPlaceNamesAsync(birds, sightings, cancellationToken);
 
         var photos = await this.dbContext.Photos.AsNoTracking()
-            .Where(p => p.MetalRing != null && metalRings.Contains(p.MetalRing))
+            .Where(p => !p.IsHidden && p.MetalRing != null && metalRings.Contains(p.MetalRing))
             .ToListAsync(cancellationToken);
 
         var records = birds

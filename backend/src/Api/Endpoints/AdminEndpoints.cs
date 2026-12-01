@@ -47,11 +47,45 @@ public static class AdminEndpoints
             .WithSummary("A page of spotlog sightings, most recent first.")
             .Produces<SightingsPageDto>();
 
-        group.MapGet("/photos", async (int? page, int? pageSize, ISender sender, CancellationToken ct) =>
-                Results.Ok(await sender.Send(new GalleryPhotosQuery(page ?? 1, pageSize ?? 100), ct)))
+        group.MapGet("/photos", async (int? page, int? pageSize, string? filter, ISender sender, CancellationToken ct) =>
+            {
+                var parsed = GalleryPhotoFilter.All;
+                if (!string.IsNullOrEmpty(filter) && !Enum.TryParse(filter, ignoreCase: true, out parsed))
+                {
+                    throw new BadRequestException(ErrorCodes.BadRequest, "The photo filter is not recognised.");
+                }
+
+                return Results.Ok(await sender.Send(new GalleryPhotosQuery(page ?? 1, pageSize ?? 100, parsed), ct));
+            })
             .WithName("AdminGalleryPhotos")
             .WithSummary("A page of sighting photos, with the gull each belongs to and its dates.")
             .Produces<GalleryPhotosResponse>();
+
+        foreach (var (route, action) in new[]
+        {
+            ("review", PhotoModerationAction.Approve),
+            ("hide", PhotoModerationAction.Hide),
+            ("show", PhotoModerationAction.Show),
+        })
+        {
+            group.MapPut($"/photos/{{id:int}}/{route}", async (int id, ISender sender, CancellationToken ct) =>
+                {
+                    await sender.Send(new ModeratePhotoCommand(id, action), ct);
+                    return Results.NoContent();
+                })
+                .WithName($"AdminPhoto{action}")
+                .WithSummary($"Moderate one sighting photo: {route}.")
+                .Produces(StatusCodes.Status204NoContent);
+        }
+
+        group.MapDelete("/photos/{id:int}", async (int id, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new DeletePhotoCommand(id), ct);
+                return Results.NoContent();
+            })
+            .WithName("DeleteAdminPhoto")
+            .WithSummary("Delete one sighting photo, its file included.")
+            .Produces(StatusCodes.Status204NoContent);
 
         group.MapGet("/visitors", async (ISender sender, CancellationToken ct) =>
                 Results.Ok(await sender.Send(new VisitorsQuery(), ct)))
