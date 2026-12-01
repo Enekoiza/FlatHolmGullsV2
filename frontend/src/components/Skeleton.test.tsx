@@ -27,6 +27,19 @@ describe('Skeleton', () => {
     expect(blocks!.children.length).toBeGreaterThan(0);
   });
 
+  it('draws the statistics layout: two chart cards and a full-width third', () => {
+    render(<Skeleton variant="cards" />);
+
+    const grid = screen.getByRole('status').querySelector('[aria-hidden="true"]')!;
+    expect(grid.children.length).toBe(3);
+    expect(grid.children[2]).toHaveClass('lg:col-span-2');
+    expect(grid.children[0]).not.toHaveClass('lg:col-span-2');
+    expect(grid.children[1]).not.toHaveClass('lg:col-span-2');
+    for (const child of Array.from(grid.children)) {
+      expect(child.lastElementChild).toHaveClass('h-[280px]');
+    }
+  });
+
   it('renders a distinct shape for each variant', () => {
     const shapes = VARIANTS.map((variant) => {
       const { container, unmount } = render(<Skeleton variant={variant} />);

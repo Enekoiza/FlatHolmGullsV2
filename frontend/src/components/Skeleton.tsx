@@ -45,10 +45,11 @@ const SHAPES: Record<SkeletonVariant, { layout: string; blocks: () => ReactNode 
   cards: {
     layout: 'grid grid-cols-1 gap-6 lg:grid-cols-2',
     blocks: () =>
-      keys(4).map((key) => (
-        <div key={key} className={`${CARD} flex flex-col gap-3`}>
-          <div className={`${BAR} h-5 w-2/5`} />
-          <div className={`${BAR} h-40 w-full`} />
+      keys(3).map((key) => (
+        <div key={key} className={`${CARD} flex flex-col${key === 2 ? ' lg:col-span-2' : ''}`}>
+          <div className={`${BAR} mb-2.5 h-6 w-2/5`} />
+          <div className={`${BAR} mb-[26px] h-3.5 w-3/4`} />
+          <div className={`${BAR} h-[280px] w-full`} />
         </div>
       )),
   },
