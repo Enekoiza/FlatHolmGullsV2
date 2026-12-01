@@ -4,7 +4,7 @@ export type SkeletonVariant = 'page' | 'cards' | 'list' | 'table' | 'gallery';
 
 interface SkeletonProps {
   variant: SkeletonVariant;
-  /** Read out by screen readers; sighted visitors only see the placeholder blocks. */
+  /** Text exposed to screen readers inside the status region; sighted visitors only see the placeholder blocks. */
   label?: string;
   className?: string;
 }
@@ -73,6 +73,13 @@ const SHAPES: Record<SkeletonVariant, { layout: string; blocks: () => ReactNode 
   },
 };
 
+/**
+ * Loading placeholder exposed to assistive technology as a status with a text label.
+ *
+ * The status region mounts together with its label, so most screen readers (NVDA and JAWS in
+ * particular) will not speak it automatically; users find it when they navigate to it. Speaking
+ * it on load would need a region that already exists in the DOM before the label is inserted.
+ */
 export function Skeleton({ variant, label = 'Loading…', className = '' }: SkeletonProps) {
   const { layout, blocks } = SHAPES[variant];
 
