@@ -225,11 +225,15 @@ private struct PhotoSet: Identifiable {
 
 private struct PhotoViewer: View {
     let photos: [BirdPhoto]
+    var client = APIClient()
     @Environment(\.dismiss) private var dismiss
+    @State private var currentID: Int?
+    @State private var confirmingReport = false
+    @State private var reportOutcome: ReportOutcome?
 
     var body: some View {
         NavigationStack {
-            TabView {
+            TabView(selection: $currentID) {
                 ForEach(photos) { photo in
                     AsyncImage(url: URL(string: photo.url, relativeTo: AppConfig.apiBaseURL)) { phase in
                         if let image = phase.image {
@@ -240,15 +244,64 @@ private struct PhotoViewer: View {
                             ProgressView()
                         }
                     }
+                    .tag(Optional(photo.id))
                 }
             }
             .tabViewStyle(.page)
             .background(Color.black.ignoresSafeArea())
+            .onAppear { currentID = currentID ?? photos.first?.id }
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Report photo", systemImage: "flag") { confirmingReport = true }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
+            .confirmationDialog("Report this photo?", isPresented: $confirmingReport, titleVisibility: .visible) {
+                Button("Report as inappropriate", role: .destructive) { report() }
+            } message: {
+                Text("An administrator will review it and remove it if it breaks the rules.")
+            }
+            .alert(item: $reportOutcome) { outcome in
+                Alert(title: Text(outcome.title), message: Text(outcome.message), dismissButton: .default(Text("OK")))
+            }
+        }
+    }
+
+    private func report() {
+        guard let id = currentID ?? photos.first?.id else { return }
+        Task {
+            do {
+                try await client.reportPhoto(id: id)
+                reportOutcome = .sent
+            } catch {
+                reportOutcome = .failed(error.localizedDescription)
+            }
+        }
+    }
+}
+
+private enum ReportOutcome: Identifiable {
+    case sent
+    case failed(String)
+
+    var id: String {
+        switch self {
+        case .sent: "sent"
+        case .failed: "failed"
+        }
+    }
+    var title: String {
+        switch self {
+        case .sent: String(localized: "Report sent")
+        case .failed: String(localized: "Could not send the report")
+        }
+    }
+    var message: String {
+        switch self {
+        case .sent: String(localized: "Thank you. An administrator will review the photo.")
+        case .failed(let reason): reason
         }
     }
 }
