@@ -88,12 +88,26 @@ struct RemoteContent<Value: Sendable, Content: View>: View {
     }
 }
 
+/// Turns a failed request into a message fit to show a person.
 enum RemoteError {
-    static func message(for error: Error) -> String {
+    static func message(
+        for error: Error,
+        fallback: String = String(localized: "This could not be loaded. Please try again."),
+        tooManyRequests: String = String(localized: "You've made several requests in a short time. Please wait a minute and try again.")
+    ) -> String {
         if let error = error as? APIError { return error.message }
+        if let error = error as? HTTPStatusError, error.statusCode == 429 { return tooManyRequests }
         if let error = error as? URLError, error.code == .notConnectedToInternet {
-            return "You're offline. Connect to the internet and try again."
+            return String(localized: "You're offline. Connect to the internet and try again.")
         }
-        return "This could not be loaded. Please try again."
+        return fallback
+    }
+
+    /// The same mapping, worded for reporting a photo.
+    static func reportMessage(for error: Error) -> String {
+        message(
+            for: error,
+            fallback: String(localized: "The report could not be sent. Please try again."),
+            tooManyRequests: String(localized: "You've sent several reports in a short time. Please wait a minute and try again."))
     }
 }

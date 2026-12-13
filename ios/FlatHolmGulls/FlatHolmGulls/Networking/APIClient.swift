@@ -1,6 +1,6 @@
 import Foundation
 
-/// Read-only calls: the form's dropdowns and the Tracking, News and Statistics screens. Submitting a sighting goes through
+/// Read-only calls (plus reporting a photo): the form's dropdowns and the Tracking, News and Statistics screens. Submitting a sighting goes through
 /// `BackgroundUploader` instead, so it can finish while the app is suspended.
 struct APIClient: Sendable {
     var baseURL: URL = AppConfig.apiBaseURL
@@ -37,16 +37,22 @@ struct APIClient: Sendable {
         return file
     }
 
+    /// Flags a photo as inappropriate so an administrator reviews it (`POST /photos/{id}/report`, 204 on success).
+    func reportPhoto(id: Int) async throws {
+        _ = try await data("photos/\(id)/report", query: [], method: "POST")
+    }
+
     private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
         try JSONDecoder().decode(T.self, from: try await data(path, query: query))
     }
 
-    private func data(_ path: String, query: [URLQueryItem]) async throws -> Data {
+    private func data(_ path: String, query: [URLQueryItem], method: String = "GET") async throws -> Data {
         var url = baseURL.appending(path: path)
         if !query.isEmpty {
             url.append(queryItems: query)
         }
         var request = URLRequest(url: url)
+        request.httpMethod = method
         request.timeoutInterval = 30
 
         let (data, response) = try await session.data(for: request)
@@ -59,7 +65,7 @@ struct APIClient: Sendable {
                problem.detail != nil || problem.title != nil || problem.errors != nil {
                 throw APIError(message: problem.message)
             }
-            throw URLError(.badServerResponse)
+            throw HTTPStatusError(statusCode: http.statusCode)
         }
         return data
     }
@@ -69,4 +75,9 @@ struct APIClient: Sendable {
 struct APIError: LocalizedError, Equatable {
     let message: String
     var errorDescription: String? { message }
+}
+
+/// A non-2xx reply the API did not explain (empty body), e.g. a rate-limited 429.
+struct HTTPStatusError: Error, Equatable {
+    let statusCode: Int
 }
