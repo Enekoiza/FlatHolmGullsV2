@@ -51,18 +51,18 @@ struct ReportPhotoTests {
             try await client().reportPhoto(id: 7)
             Issue.record("Expected the report to fail")
         } catch {
-            #expect(ReportError.message(for: error) == "You've sent several reports in a short time. Please wait a minute and try again.")
+            #expect(RemoteError.reportMessage(for: error) == "You've sent several reports in a short time. Please wait a minute and try again.")
         }
     }
 
     @Test func reportFailuresBecomeFriendlyMessages() {
         let generic = "The report could not be sent. Please try again."
-        #expect(ReportError.message(for: APIError(message: "We couldn't find that photo.")) == "We couldn't find that photo.")
-        #expect(ReportError.message(for: HTTPStatusError(statusCode: 429)) == "You've sent several reports in a short time. Please wait a minute and try again.")
-        #expect(ReportError.message(for: URLError(.notConnectedToInternet)) == "You're offline. Connect to the internet and try again.")
-        #expect(ReportError.message(for: HTTPStatusError(statusCode: 500)) == generic)
-        #expect(ReportError.message(for: URLError(.badServerResponse)) == generic)
-        #expect(!ReportError.message(for: URLError(.badServerResponse)).contains("NSURLErrorDomain"))
+        #expect(RemoteError.reportMessage(for: APIError(message: "We couldn't find that photo.")) == "We couldn't find that photo.")
+        #expect(RemoteError.reportMessage(for: HTTPStatusError(statusCode: 429)) == "You've sent several reports in a short time. Please wait a minute and try again.")
+        #expect(RemoteError.reportMessage(for: URLError(.notConnectedToInternet)) == "You're offline. Connect to the internet and try again.")
+        #expect(RemoteError.reportMessage(for: HTTPStatusError(statusCode: 500)) == generic)
+        #expect(RemoteError.reportMessage(for: URLError(.badServerResponse)) == generic)
+        #expect(!RemoteError.reportMessage(for: URLError(.badServerResponse)).contains("NSURLErrorDomain"))
     }
 
     @Test func readingStillUsesGet() async throws {

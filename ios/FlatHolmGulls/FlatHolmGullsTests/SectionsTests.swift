@@ -51,4 +51,12 @@ struct SectionsTests {
         #expect(html.contains("<h1>&lt;b>&amp;</h1>"))
         #expect(html.contains("<p>Hi</p>"))
     }
+
+    @Test func remoteFailuresBecomeFriendlyMessages() {
+        #expect(RemoteError.message(for: APIError(message: "No bird found.")) == "No bird found.")
+        #expect(RemoteError.message(for: URLError(.notConnectedToInternet)) == "You're offline. Connect to the internet and try again.")
+        #expect(RemoteError.message(for: HTTPStatusError(statusCode: 429)) == "You've made several requests in a short time. Please wait a minute and try again.")
+        #expect(RemoteError.message(for: HTTPStatusError(statusCode: 500)) == "This could not be loaded. Please try again.")
+        #expect(RemoteError.message(for: URLError(.badServerResponse)) == "This could not be loaded. Please try again.")
+    }
 }

@@ -230,6 +230,7 @@ private struct PhotoViewer: View {
     @State private var currentID: Int?
     @State private var confirmingReport = false
     @State private var reportOutcome: ReportOutcome?
+    @State private var isReporting = false
 
     var body: some View {
         NavigationStack {
@@ -251,8 +252,9 @@ private struct PhotoViewer: View {
             .background(Color.black.ignoresSafeArea())
             .onAppear { currentID = currentID ?? photos.first?.id }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Report photo", systemImage: "flag") { confirmingReport = true }
+                        .disabled(isReporting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
@@ -263,49 +265,36 @@ private struct PhotoViewer: View {
             } message: {
                 Text("An administrator will review it and remove it if it breaks the rules.")
             }
-            .alert(item: $reportOutcome) { outcome in
-                Alert(title: Text(outcome.title), message: Text(outcome.message), dismissButton: .default(Text("OK")))
+            .alert(
+                reportOutcome?.title ?? "",
+                isPresented: Binding(get: { reportOutcome != nil }, set: { if !$0 { reportOutcome = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(reportOutcome?.message ?? "")
             }
         }
     }
 
     private func report() {
-        guard let id = currentID ?? photos.first?.id else { return }
+        guard !isReporting, let id = currentID ?? photos.first?.id else { return }
+        isReporting = true
         Task {
+            defer { isReporting = false }
             do {
                 try await client.reportPhoto(id: id)
                 reportOutcome = .sent
             } catch {
-                reportOutcome = .failed(ReportError.message(for: error))
+                reportOutcome = .failed(RemoteError.reportMessage(for: error))
             }
         }
     }
 }
 
-/// Turns a failed photo report into a message fit to show a person.
-enum ReportError {
-    static func message(for error: Error) -> String {
-        if let error = error as? APIError { return error.message }
-        if let error = error as? HTTPStatusError, error.statusCode == 429 {
-            return String(localized: "You've sent several reports in a short time. Please wait a minute and try again.")
-        }
-        if let error = error as? URLError, error.code == .notConnectedToInternet {
-            return String(localized: "You're offline. Connect to the internet and try again.")
-        }
-        return String(localized: "The report could not be sent. Please try again.")
-    }
-}
-
-private enum ReportOutcome: Identifiable {
+private enum ReportOutcome {
     case sent
     case failed(String)
 
-    var id: String {
-        switch self {
-        case .sent: "sent"
-        case .failed: "failed"
-        }
-    }
     var title: String {
         switch self {
         case .sent: String(localized: "Report sent")
