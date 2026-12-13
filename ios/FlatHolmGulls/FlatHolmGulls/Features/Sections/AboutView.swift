@@ -108,15 +108,6 @@ private struct BulletLabelStyle: LabelStyle {
     }
 }
 
-private extension Text {
-    /// Renders the Markdown links in the generated content.
-    init(markdown: String?) {
-        let source = markdown ?? ""
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        self.init((try? AttributedString(markdown: source, options: options)) ?? AttributedString(source))
-    }
-}
-
 struct AboutBlock: Decodable {
     enum Kind: String, Decodable { case season, h3, h4, h5, p, signature, list, figure, map }
 

@@ -1,8 +1,10 @@
-// Debug build settings. Like Release, Debug talks to the live API, so any sighting submitted
-// from a development build is a real record.
+// Debug build settings. Debug talks to the API on this Mac (http://localhost:5297), so nothing
+// submitted while developing reaches production. The local API must be running before you launch.
+// That address only works in the Simulator; on a real device use the Mac's LAN address instead.
+// Release still uses the live API.
 //
 // In an .xcconfig file "//" starts a comment, so every URL is written as "https:/$()/host":
 // the empty $() stops the two slashes being read as one.
 
-API_BASE_URL = https:/$()/api.flatholmgulls.com
+API_BASE_URL = http:/$()/localhost:5297
 WEB_BASE_URL = https:/$()/flatholmgulls.com
