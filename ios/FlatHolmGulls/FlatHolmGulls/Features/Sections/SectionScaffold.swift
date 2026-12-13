@@ -38,6 +38,15 @@ extension View {
     }
 }
 
+extension Text {
+    /// Renders the inline Markdown (bold text and links) in content generated from the website.
+    init(markdown: String?) {
+        let source = markdown ?? ""
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        self.init((try? AttributedString(markdown: source, options: options)) ?? AttributedString(source))
+    }
+}
+
 /// Loads something from the API and shows progress, the content, or the error with a retry.
 struct RemoteContent<Value: Sendable, Content: View>: View {
     let load: () async throws -> Value

@@ -40,9 +40,8 @@ source folders are synchronised, so new files are picked up automatically.
 ## Running it
 
 - **API**: Debug builds use the API on your Mac, `http://localhost:5297` (Simulator only), so
-  sightings submitted while developing stay in a local database. Start it first with
-  `backend/tools/run-local.sh` (needs a local MySQL and .NET 10; it creates `flatholmgulls_dev`
-  and loads demo data). Release builds use `https://api.flatholmgulls.com`: those are real
+  sightings submitted while developing stay in a local database. Start the local API
+  (local MySQL database `flatholmgulls_dev`, .NET 10) before launching. Release builds use `https://api.flatholmgulls.com`: those are real
   records. To test on a real device, put your Mac's LAN address in `Config/Debug.xcconfig`.
 - **Tests**: ⌘U, or
   `xcodebuild test -scheme FlatHolmGulls -destination 'platform=iOS Simulator,name=iPhone 17'`.

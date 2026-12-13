@@ -1,10 +1,11 @@
 import SwiftUI
+import os
 
 /// The website's Privacy notice. Its text ships with the app, so it can be read offline; it is
 /// generated from the website by `ios/Tools/generate-privacy.py`.
 struct PrivacyView: View {
     @Environment(\.dismiss) private var dismiss
-    private let content = PrivacyContent.load()
+    private let content = PrivacyContent.bundled
 
     var body: some View {
         NavigationStack {
@@ -14,8 +15,13 @@ struct PrivacyView: View {
                         eyebrow: "Your data",
                         title: "Privacy notice",
                         description: content.map { "Last updated \($0.updated)" })
-                    ForEach(Array((content?.blocks ?? []).enumerated()), id: \.offset) { _, block in
-                        view(for: block)
+                    if let content {
+                        ForEach(Array(content.blocks.enumerated()), id: \.offset) { _, block in
+                            view(for: block)
+                        }
+                    } else {
+                        MessageBanner(tone: .error,
+                                      message: "The privacy notice could not be loaded. You can read it at flatholmgulls.com/privacy.")
                     }
                 }
                 .padding(16)
@@ -65,31 +71,34 @@ struct PrivacyView: View {
     }
 }
 
-private extension Text {
-    /// Renders the bold text and links in the generated content.
-    init(markdown: String?) {
-        let source = markdown ?? ""
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        self.init((try? AttributedString(markdown: source, options: options)) ?? AttributedString(source))
-    }
-}
-
-struct PrivacyBlock: Decodable {
-    enum Kind: String, Decodable { case h2, p, list }
+struct PrivacyBlock: Decodable, Sendable {
+    enum Kind: String, Decodable, Sendable { case h2, p, list }
 
     let kind: Kind
     let text: String?
     let items: [String]?
 }
 
-struct PrivacyContent: Decodable {
+struct PrivacyContent: Decodable, Sendable {
     let updated: String
     let blocks: [PrivacyBlock]
 
-    static func load() -> PrivacyContent? {
-        guard let url = Bundle.main.url(forResource: "privacy-content", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(PrivacyContent.self, from: data)
+    /// Decoded once, the first time the notice is shown.
+    static let bundled: PrivacyContent? = load()
+
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "FlatHolmGulls", category: "Privacy")
+
+    static func load(from bundle: Bundle = .main) -> PrivacyContent? {
+        guard let url = bundle.url(forResource: "privacy-content", withExtension: "json") else {
+            logger.error("privacy-content.json is missing from the bundle")
+            return nil
+        }
+        do {
+            return try JSONDecoder().decode(PrivacyContent.self, from: Data(contentsOf: url))
+        } catch {
+            logger.error("privacy-content.json could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 }
 

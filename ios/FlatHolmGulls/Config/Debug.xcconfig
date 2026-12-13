@@ -1,5 +1,5 @@
 // Debug build settings. Debug talks to the API on this Mac (http://localhost:5297), so nothing
-// submitted while developing reaches production. Start it first with `backend/tools/run-local.sh`.
+// submitted while developing reaches production. The local API must be running before you launch.
 // That address only works in the Simulator; on a real device use the Mac's LAN address instead.
 // Release still uses the live API.
 //
