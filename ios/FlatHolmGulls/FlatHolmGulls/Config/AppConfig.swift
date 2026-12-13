@@ -3,7 +3,7 @@ import Foundation
 /// Build-time and server-mirrored settings.
 ///
 /// The two base URLs come from `Info.plist`, which in turn reads them from the Debug/Release
-/// `.xcconfig` files. Both point at the live API.
+/// `.xcconfig` files. Debug points at the API on this Mac; Release at the live one.
 enum AppConfig {
     static let apiBaseURL: URL = url(forInfoKey: "API_BASE_URL", fallback: "https://api.flatholmgulls.com")
     static let webBaseURL: URL = url(forInfoKey: "WEB_BASE_URL", fallback: "https://flatholmgulls.com")
