@@ -191,9 +191,7 @@ struct SightingFormView: View {
                 model.rememberDetailsChanged(to: isOn)
             }
 
-            Link("Privacy", destination: AppConfig.webURL(path: "privacy"))
-                .font(Theme.Typography.sans(13, weight: .semibold, relativeTo: .footnote))
-                .foregroundStyle(Theme.Colour.teal)
+            PrivacyLink()
 
             if model.hasEmail {
                 Toggle(isOn: $model.notifyOnFutureSightings) {

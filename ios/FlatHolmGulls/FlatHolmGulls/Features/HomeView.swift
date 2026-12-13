@@ -48,9 +48,7 @@ struct HomeView: View {
 
                     supportContact
 
-                    Link("Privacy", destination: AppConfig.webURL(path: "privacy"))
-                        .font(Theme.Typography.sans(13, weight: .semibold, relativeTo: .footnote))
-                        .foregroundStyle(Theme.Colour.teal)
+                    PrivacyLink()
                         .frame(maxWidth: .infinity)
                 }
                 .padding(16)
