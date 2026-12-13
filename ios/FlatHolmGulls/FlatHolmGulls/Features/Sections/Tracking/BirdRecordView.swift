@@ -276,9 +276,23 @@ private struct PhotoViewer: View {
                 try await client.reportPhoto(id: id)
                 reportOutcome = .sent
             } catch {
-                reportOutcome = .failed(error.localizedDescription)
+                reportOutcome = .failed(ReportError.message(for: error))
             }
         }
+    }
+}
+
+/// Turns a failed photo report into a message fit to show a person.
+enum ReportError {
+    static func message(for error: Error) -> String {
+        if let error = error as? APIError { return error.message }
+        if let error = error as? HTTPStatusError, error.statusCode == 429 {
+            return String(localized: "You've sent several reports in a short time. Please wait a minute and try again.")
+        }
+        if let error = error as? URLError, error.code == .notConnectedToInternet {
+            return String(localized: "You're offline. Connect to the internet and try again.")
+        }
+        return String(localized: "The report could not be sent. Please try again.")
     }
 }
 

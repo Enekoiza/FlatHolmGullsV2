@@ -65,7 +65,7 @@ struct APIClient: Sendable {
                problem.detail != nil || problem.title != nil || problem.errors != nil {
                 throw APIError(message: problem.message)
             }
-            throw URLError(.badServerResponse)
+            throw HTTPStatusError(statusCode: http.statusCode)
         }
         return data
     }
@@ -75,4 +75,9 @@ struct APIClient: Sendable {
 struct APIError: LocalizedError, Equatable {
     let message: String
     var errorDescription: String? { message }
+}
+
+/// A non-2xx reply the API did not explain (empty body), e.g. a rate-limited 429.
+struct HTTPStatusError: Error, Equatable {
+    let statusCode: Int
 }

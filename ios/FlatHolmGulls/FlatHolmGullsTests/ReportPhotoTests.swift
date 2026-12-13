@@ -39,14 +39,30 @@ struct ReportPhotoTests {
 
     @Test func reportingAPhotoThatIsGoneFails() async {
         StubProtocol.status = 404
-        StubProtocol.body = Data()
-        await #expect(throws: URLError.self) { try await client().reportPhoto(id: 7) }
+        StubProtocol.body = Data(#"{"title":"Not found.","detail":"We couldn't find that photo.","status":404,"code":"photo_not_found"}"#.utf8)
+        await #expect(throws: APIError(message: "We couldn't find that photo.")) { try await client().reportPhoto(id: 7) }
     }
 
-    @Test func tooManyReportsShowTheServersExplanation() async {
+    @Test func tooManyReportsComeBackAsAnUnexplained429() async {
         StubProtocol.status = 429
-        StubProtocol.body = Data(#"{"title":"Too many requests","detail":"Try again in a minute."}"#.utf8)
-        await #expect(throws: APIError(message: "Try again in a minute.")) { try await client().reportPhoto(id: 7) }
+        StubProtocol.body = Data()
+        await #expect(throws: HTTPStatusError(statusCode: 429)) { try await client().reportPhoto(id: 7) }
+        do {
+            try await client().reportPhoto(id: 7)
+            Issue.record("Expected the report to fail")
+        } catch {
+            #expect(ReportError.message(for: error) == "You've sent several reports in a short time. Please wait a minute and try again.")
+        }
+    }
+
+    @Test func reportFailuresBecomeFriendlyMessages() {
+        let generic = "The report could not be sent. Please try again."
+        #expect(ReportError.message(for: APIError(message: "We couldn't find that photo.")) == "We couldn't find that photo.")
+        #expect(ReportError.message(for: HTTPStatusError(statusCode: 429)) == "You've sent several reports in a short time. Please wait a minute and try again.")
+        #expect(ReportError.message(for: URLError(.notConnectedToInternet)) == "You're offline. Connect to the internet and try again.")
+        #expect(ReportError.message(for: HTTPStatusError(statusCode: 500)) == generic)
+        #expect(ReportError.message(for: URLError(.badServerResponse)) == generic)
+        #expect(!ReportError.message(for: URLError(.badServerResponse)).contains("NSURLErrorDomain"))
     }
 
     @Test func readingStillUsesGet() async throws {
