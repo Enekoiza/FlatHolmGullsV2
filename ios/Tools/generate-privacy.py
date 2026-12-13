@@ -31,8 +31,11 @@ def resolve(expr):
 
 
 def clean(jsx):
-    jsx = re.sub(r"\{' '\}", ' ', jsx)
-    jsx = re.sub(r'\s+', ' ', jsx)
+    # JSX drops whitespace that holds a line break next to a tag or an explicit {' '}; only
+    # spaces on the same line survive. Keep the explicit spaces behind a placeholder meanwhile.
+    jsx = re.sub(r"\{' '\}", '\x00', jsx)
+    jsx = re.sub(r'\s*\n\s*(?=[<\x00])|(?<=[>\x00])\s*\n\s*', '', jsx)
+    jsx = re.sub(r'\s+', ' ', jsx).replace('\x00', ' ')
     jsx = re.sub(r'<strong\b[^>]*>(.*?)</strong>', r'**\1**', jsx)
 
     def link(m):
