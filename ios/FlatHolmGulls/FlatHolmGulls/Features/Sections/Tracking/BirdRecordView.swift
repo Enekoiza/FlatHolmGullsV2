@@ -230,6 +230,7 @@ private struct PhotoViewer: View {
     @State private var currentID: Int?
     @State private var confirmingReport = false
     @State private var reportOutcome: ReportOutcome?
+    @State private var showingReportOutcome = false
     @State private var isReporting = false
 
     var body: some View {
@@ -267,11 +268,12 @@ private struct PhotoViewer: View {
             }
             .alert(
                 reportOutcome?.title ?? "",
-                isPresented: Binding(get: { reportOutcome != nil }, set: { if !$0 { reportOutcome = nil } })
-            ) {
+                isPresented: $showingReportOutcome,
+                presenting: reportOutcome
+            ) { _ in
                 Button("OK", role: .cancel) {}
-            } message: {
-                Text(reportOutcome?.message ?? "")
+            } message: { outcome in
+                Text(outcome.message)
             }
         }
     }
@@ -287,6 +289,7 @@ private struct PhotoViewer: View {
             } catch {
                 reportOutcome = .failed(RemoteError.reportMessage(for: error))
             }
+            showingReportOutcome = true
         }
     }
 }

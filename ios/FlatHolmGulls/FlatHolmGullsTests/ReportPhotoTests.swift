@@ -43,16 +43,12 @@ struct ReportPhotoTests {
         await #expect(throws: APIError(message: "We couldn't find that photo.")) { try await client().reportPhoto(id: 7) }
     }
 
-    @Test func tooManyReportsComeBackAsAnUnexplained429() async {
+    @Test func tooManyReportsComeBackAsAnUnexplained429() async throws {
         StubProtocol.status = 429
         StubProtocol.body = Data()
-        await #expect(throws: HTTPStatusError(statusCode: 429)) { try await client().reportPhoto(id: 7) }
-        do {
-            try await client().reportPhoto(id: 7)
-            Issue.record("Expected the report to fail")
-        } catch {
-            #expect(RemoteError.reportMessage(for: error) == "You've sent several reports in a short time. Please wait a minute and try again.")
-        }
+        let error = try await #require(throws: HTTPStatusError.self) { try await client().reportPhoto(id: 7) }
+        #expect(error == HTTPStatusError(statusCode: 429))
+        #expect(RemoteError.reportMessage(for: error) == "You've sent several reports in a short time. Please wait a minute and try again.")
     }
 
     @Test func reportFailuresBecomeFriendlyMessages() {
