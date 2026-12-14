@@ -7,6 +7,7 @@ using Api.Endpoints;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
 using Application.Features.Admin.Spotlogs;
+using Application.Abstractions;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -340,6 +341,64 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
         using var scope = this.Factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
         (await dbContext.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Deleting_a_spotlog_whose_photo_file_cannot_be_removed_keeps_the_photo_hidden_and_not_served()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var spotId = await this.SeedSpotlogWithPhotoAsync("GJS010", name);
+        var admin = await this.CreateAuthenticatedClientAsync();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+
+        var response = await admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+
+        response.IsSuccessStatusCode.ShouldBeFalse();
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+            (await dbContext.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeTrue();
+            (await dbContext.Photos.SingleAsync(p => p.PhotoName == name)).IsHidden.ShouldBeTrue();
+        }
+
+        var anonymous = this.CreateClient();
+        (await anonymous.GetAsync($"/photos/{name}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await anonymous.GetAsync($"/photos/thumb/{name}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Deleting_a_spotlog_again_after_a_failed_file_removal_completes_the_deletion()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var spotId = await this.SeedSpotlogWithPhotoAsync("GJS011", name);
+        var admin = await this.CreateAuthenticatedClientAsync();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+        await admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+        this.Factory.PhotoStorage.FailOnDelete = false;
+
+        var response = await admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await dbContext.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeFalse();
+        (await dbContext.Photos.AnyAsync(p => p.PhotoName == name)).ShouldBeFalse();
+        (await this.Factory.PhotoStorage.OpenAsync(name, CancellationToken.None)).ShouldBeNull();
+    }
+
+    private async Task<int> SeedSpotlogWithPhotoAsync(string metalRing, string photoName)
+    {
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: metalRing));
+            var spot = SeedData.Sighting(metalRing);
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+            db.Photos.Add(new Photo { PhotoName = photoName, MetalRing = metalRing, SpotId = spotId });
+        });
+        return spotId;
     }
 
     [Fact]

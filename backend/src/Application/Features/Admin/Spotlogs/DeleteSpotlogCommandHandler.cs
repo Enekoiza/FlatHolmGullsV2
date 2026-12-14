@@ -52,11 +52,25 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
                 ? ring
                 : null;
 
-        // Database rows are the source of truth; file cleanup below is best-effort (mirrors
-        // SightingRecorder.DeleteStoredPhotosAsync) — a file left behind after the DB
-        // rows are gone is just disk waste, but a DB row left behind after a file is gone would
-        // 404 every time it's viewed. Delete the DB rows first, then the files.
-        //
+        // The public routes only hide a photo while its row says so; a file with no row is served.
+        // So the photo files go first, with their rows hidden beforehand and removed in the
+        // transaction below. If a file cannot be removed this throws with the spotlog and the
+        // hidden photo rows intact: nothing is served and the administrator can simply retry.
+        if (photos.Count > 0)
+        {
+            foreach (var photo in photos)
+            {
+                photo.IsHidden = true;
+            }
+
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+
+            foreach (var photo in photos)
+            {
+                await this.photoStorage.DeleteAsync(photo.PhotoName, cancellationToken);
+            }
+        }
+
         // The execution strategy re-runs this whole delegate on a transient failure without
         // resetting the change tracker, and repeating the Remove/Add calls is safe. After a
         // failure before or during SaveChanges the entries are still Deleted/Added, so repeating
@@ -115,11 +129,6 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
         if (spotlog.MetalRing is not null)
         {
             await SpotlogAliveReconciler.ReconcileAsync(this.dbContext, [spotlog.MetalRing], cancellationToken);
-        }
-
-        foreach (var photo in photos)
-        {
-            await this.photoStorage.DeleteAsync(photo.PhotoName, cancellationToken);
         }
 
         await this.WriteAuditAsync(request.SpotId, photos.Count);
