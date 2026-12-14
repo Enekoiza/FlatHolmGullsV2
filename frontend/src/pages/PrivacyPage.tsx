@@ -88,14 +88,14 @@ export function PrivacyPage() {
         <Section title="Photos">
           <p className={P}>Photos sent with a sighting are public, whether they come from the website or the app.</p>
           <p className={P}>
-            Photos appear on the website straight away, before anyone has checked them. An administrator can hide or
-            delete any photo at any time.
+            Photos appear on the website and in the app straight away, before anyone has checked them. An administrator
+            can hide or delete any photo at any time.
           </p>
           <p className={P}>
             Anyone can report a photo from the app, or email us about it. A report from the app does not store who sent
-            it: we keep only how many times the photo was reported and when it last was, and we email the administrators.
-            Your request is still recorded in our server logs like any other visit. A photo that has been hidden may stay
-            visible for up to a year in browser, app or proxy caches that already hold a copy.
+            it: we keep only how many times the photo was reported and when it last was, and we let the administrators know by email.
+            Your request is still recorded in our server logs like any other visit. A photo that has been hidden or deleted may
+            stay visible for up to a year in browser, app or proxy caches that already hold a copy.
           </p>
           <p className={P}>
             Photos you upload on the website are stored exactly as you send them. The public site shows resized copies with
