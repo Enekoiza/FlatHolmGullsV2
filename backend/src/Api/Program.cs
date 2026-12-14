@@ -27,6 +27,11 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .Enrich.WithProperty("Environment", context.HostingEnvironment.EnvironmentName);
 });
 
+var appliedStorageDefaults = DevelopmentStorageDefaults.Apply(
+    builder.Configuration,
+    builder.Environment.IsDevelopment(),
+    builder.Environment.ContentRootPath);
+
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -128,6 +133,14 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddOutputCache();
 
 var app = builder.Build();
+
+foreach (var (key, path) in appliedStorageDefaults)
+{
+    app.Logger.LogInformation(
+        "Development storage: {StorageKey} is not set to an absolute path; using {StorageRootPath}",
+        key,
+        path);
+}
 
 // The API only ever receives traffic from the Caddy reverse proxy on 127.0.0.1, which is
 // trusted by default (ForwardedHeadersOptions defaults KnownProxies/KnownNetworks to

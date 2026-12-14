@@ -5,6 +5,7 @@ artifacts/
 
 # Local uploads and logs
 App_Data/
+.local-storage/
 logs/
 *.log
 
