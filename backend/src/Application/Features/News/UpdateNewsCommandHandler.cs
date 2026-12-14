@@ -4,6 +4,7 @@ using Application.Abstractions;
 using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Shared.Errors;
 using Shared.Formatting;
 
@@ -13,14 +14,20 @@ public sealed class UpdateNewsCommandHandler : IRequestHandler<UpdateNewsCommand
     private readonly IHtmlSanitizer sanitizer;
     private readonly IPhotoStorage photoStorage;
     private readonly IEmbedStorage embedStorage;
+    private readonly ILogger<UpdateNewsCommandHandler> logger;
 
     public UpdateNewsCommandHandler(
-        IApplicationDbContext dbContext, IHtmlSanitizer sanitizer, IPhotoStorage photoStorage, IEmbedStorage embedStorage)
+        IApplicationDbContext dbContext,
+        IHtmlSanitizer sanitizer,
+        IPhotoStorage photoStorage,
+        IEmbedStorage embedStorage,
+        ILogger<UpdateNewsCommandHandler> logger)
     {
         this.dbContext = dbContext;
         this.sanitizer = sanitizer;
         this.photoStorage = photoStorage;
         this.embedStorage = embedStorage;
+        this.logger = logger;
     }
 
     public async Task<NewsItemDto> Handle(UpdateNewsCommand request, CancellationToken cancellationToken)
@@ -52,7 +59,7 @@ public sealed class UpdateNewsCommandHandler : IRequestHandler<UpdateNewsCommand
         var droppedPhotoNames = NewsBodyAssets.ExtractPhotoNames(previousBody)
             .Except(NewsBodyAssets.ExtractPhotoNames(item.Body), StringComparer.OrdinalIgnoreCase);
         await NewsAssetCleanup.DeletePhotosAsync(
-            this.dbContext, this.photoStorage, droppedPhotoNames, item.Id, CancellationToken.None);
+            this.dbContext, this.photoStorage, droppedPhotoNames, item.Id, this.logger, CancellationToken.None);
 
         var droppedEmbedNames = NewsBodyAssets.ExtractEmbedNames(previousBody)
             .Except(NewsBodyAssets.ExtractEmbedNames(item.Body), StringComparer.OrdinalIgnoreCase);

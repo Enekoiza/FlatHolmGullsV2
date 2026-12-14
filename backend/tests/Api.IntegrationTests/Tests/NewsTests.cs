@@ -194,6 +194,24 @@ public sealed class NewsTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_a_news_item_succeeds_even_if_its_photo_file_cannot_be_removed()
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var photoUpload = await (await client.PostAsync(
+            "/admin/news/photos", new MultipartFormDataContent { { JpegContent(), "file", "photo.jpg" } }))
+            .Content.ReadFromJsonAsync<UploadNewsPhotoResult>();
+        var created = await (await client.PostAsJsonAsync(
+                "/admin/news",
+                new CreateNewsRequest("With photo", $"<figure><img src=\"{photoUpload!.Url}\" alt=\"\"></figure>")))
+            .Content.ReadFromJsonAsync<NewsItemDto>();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+
+        var response = await client.DeleteAsync($"/admin/news/{created!.Id}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task Deleting_a_news_item_deletes_its_referenced_photo_and_embed_files()
     {
         var client = await this.CreateAuthenticatedClientAsync();

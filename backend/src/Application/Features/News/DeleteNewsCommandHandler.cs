@@ -4,6 +4,7 @@ using Application.Abstractions;
 using Application.Common.Exceptions;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Shared.Errors;
 
 public sealed class DeleteNewsCommandHandler : IRequestHandler<DeleteNewsCommand>
@@ -11,12 +12,14 @@ public sealed class DeleteNewsCommandHandler : IRequestHandler<DeleteNewsCommand
     private readonly IApplicationDbContext dbContext;
     private readonly IPhotoStorage photoStorage;
     private readonly IEmbedStorage embedStorage;
+    private readonly ILogger<DeleteNewsCommandHandler> logger;
 
-    public DeleteNewsCommandHandler(IApplicationDbContext dbContext, IPhotoStorage photoStorage, IEmbedStorage embedStorage)
+    public DeleteNewsCommandHandler(IApplicationDbContext dbContext, IPhotoStorage photoStorage, IEmbedStorage embedStorage, ILogger<DeleteNewsCommandHandler> logger)
     {
         this.dbContext = dbContext;
         this.photoStorage = photoStorage;
         this.embedStorage = embedStorage;
+        this.logger = logger;
     }
 
     public async Task Handle(DeleteNewsCommand request, CancellationToken cancellationToken)
@@ -40,7 +43,7 @@ public sealed class DeleteNewsCommandHandler : IRequestHandler<DeleteNewsCommand
         // CancellationToken.None: the DB delete has already committed, so a client disconnect at
         // this point must not leave the cleanup half-done.
         await NewsAssetCleanup.DeletePhotosAsync(
-            this.dbContext, this.photoStorage, NewsBodyAssets.ExtractPhotoNames(item.Body), id, CancellationToken.None);
+            this.dbContext, this.photoStorage, NewsBodyAssets.ExtractPhotoNames(item.Body), id, this.logger, CancellationToken.None);
         await NewsAssetCleanup.DeleteEmbedsAsync(
             this.dbContext, this.embedStorage, NewsBodyAssets.ExtractEmbedNames(item.Body), id, CancellationToken.None);
     }
