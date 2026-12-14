@@ -29,6 +29,19 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/original file can be opened by anyone/i)).toBeInTheDocument();
   });
 
+  it('says photos appear straight away and an administrator can hide or delete them', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/appear on the website straight away, before anyone has checked them/i)).toBeInTheDocument();
+    expect(screen.getByText(/administrator can hide or delete any photo/i)).toBeInTheDocument();
+  });
+
+  it('explains photo reports store nothing about the reporter and hidden photos may linger in caches', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/anyone can report a photo from the app, or email us about it/i)).toBeInTheDocument();
+    expect(screen.getByText(/a report from the app does not store who sent it/i)).toBeInTheDocument();
+    expect(screen.getByText(/may stay visible for a while in browser or proxy caches/i)).toBeInTheDocument();
+  });
+
   it('says the notice covers the website and the app', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/covers the website and the Flat Holm Gulls app/i)).toBeInTheDocument();

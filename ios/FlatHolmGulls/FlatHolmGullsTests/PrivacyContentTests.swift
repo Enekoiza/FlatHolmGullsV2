@@ -3,6 +3,15 @@ import Testing
 @testable import FlatHolmGulls
 
 struct PrivacyContentTests {
+    @Test func bundledPrivacyNoticeExplainsPhotoModeration() throws {
+        let content = try #require(PrivacyContent.load())
+        let text = content.blocks.compactMap(\.text).joined(separator: " ")
+
+        #expect(text.contains("straight away, before anyone has checked them"))
+        #expect(text.contains("administrator can hide or delete any photo"))
+        #expect(text.contains("does not store who sent it"))
+    }
+
     @Test func bundledPrivacyNoticeDecodesWithContent() throws {
         let content = try #require(PrivacyContent.load())
 
