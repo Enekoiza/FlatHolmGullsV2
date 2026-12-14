@@ -102,6 +102,71 @@ public sealed class DevelopmentStorageDefaultsTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Returns_the_paths_it_applied()
+    {
+        var configuration = BuildConfiguration(null, null);
+
+        var applied = DevelopmentStorageDefaults.Apply(configuration, isDevelopment: true, this.contentRoot);
+
+        applied.Count.ShouldBe(2);
+        applied["PhotoStorage:RootPath"].ShouldBe(Path.Combine(this.solutionRoot, ".local-storage", "photos"));
+        applied["EmbedStorage:RootPath"].ShouldBe(Path.Combine(this.solutionRoot, ".local-storage", "embeds"));
+    }
+
+    [Fact]
+    public void Returns_only_the_value_it_replaced()
+    {
+        var photos = Path.Combine(Path.GetTempPath(), "my-photos");
+        var configuration = BuildConfiguration(photos, "<absolute-path-to-embed-storage>");
+
+        var applied = DevelopmentStorageDefaults.Apply(configuration, isDevelopment: true, this.contentRoot);
+
+        applied.Keys.ShouldBe(["EmbedStorage:RootPath"]);
+        applied["EmbedStorage:RootPath"].ShouldBe(Path.Combine(this.solutionRoot, ".local-storage", "embeds"));
+    }
+
+    [Fact]
+    public void Returns_nothing_when_both_paths_are_absolute()
+    {
+        var configuration = BuildConfiguration(
+            Path.Combine(Path.GetTempPath(), "my-photos"),
+            Path.Combine(Path.GetTempPath(), "my-embeds"));
+
+        var applied = DevelopmentStorageDefaults.Apply(configuration, isDevelopment: true, this.contentRoot);
+
+        applied.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Returns_nothing_outside_development()
+    {
+        var configuration = BuildConfiguration(null, null);
+
+        var applied = DevelopmentStorageDefaults.Apply(configuration, isDevelopment: false, this.contentRoot);
+
+        applied.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Returns_nothing_when_the_solution_root_cannot_be_found()
+    {
+        var orphan = Path.Combine(Path.GetTempPath(), "flatholmgulls-tests-orphan-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(orphan);
+        try
+        {
+            var configuration = BuildConfiguration(null, null);
+
+            var applied = DevelopmentStorageDefaults.Apply(configuration, isDevelopment: true, orphan);
+
+            applied.ShouldBeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(orphan, recursive: true);
+        }
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(this.solutionRoot))
