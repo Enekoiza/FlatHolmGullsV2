@@ -104,6 +104,40 @@ public sealed class AdminPhotoModerationTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Deleting_a_photo_whose_file_cannot_be_removed_keeps_it_hidden_and_not_served()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var id = await this.SeedPhotoAsync(name);
+        var admin = await this.CreateAuthenticatedClientAsync();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+
+        var response = await admin.DeleteAsync($"/admin/photos/{id}");
+
+        response.IsSuccessStatusCode.ShouldBeFalse();
+        (await this.LoadAsync(id))!.IsHidden.ShouldBeTrue();
+        var anonymous = this.CreateClient();
+        (await anonymous.GetAsync($"/photos/{name}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await anonymous.GetAsync($"/photos/thumb/{name}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Deleting_again_after_a_failed_file_removal_completes_the_deletion()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var id = await this.SeedPhotoAsync(name);
+        var admin = await this.CreateAuthenticatedClientAsync();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+        await admin.DeleteAsync($"/admin/photos/{id}");
+        this.Factory.PhotoStorage.FailOnDelete = false;
+
+        var response = await admin.DeleteAsync($"/admin/photos/{id}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await this.LoadAsync(id)).ShouldBeNull();
+        (await this.Factory.PhotoStorage.OpenAsync(name, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Deleting_a_photo_is_recorded_in_the_audit_log()
     {
         var id = await this.SeedPhotoAsync();

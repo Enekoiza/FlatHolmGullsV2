@@ -15,6 +15,9 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
     /// <summary>Runs at the start of DeleteAsync, so a test can change data while a failed submission cleans up.</summary>
     public Func<Task>? BeforeDelete { get; set; }
 
+    /// <summary>When true, DeleteAsync throws and keeps the file, to simulate a file that cannot be removed.</summary>
+    public bool FailOnDelete { get; set; }
+
     /// <summary>Number of photos currently held.</summary>
     public int Count => this.photos.Count;
 
@@ -54,6 +57,11 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
             await this.BeforeDelete();
         }
 
+        if (this.FailOnDelete)
+        {
+            throw new IOException("Simulated failure removing the photo file.");
+        }
+
         this.photos.TryRemove(fileName, out _);
     }
 
@@ -66,5 +74,6 @@ public sealed class InMemoryPhotoStorage : IPhotoStorage
         Interlocked.Exchange(ref this.callCount, 0);
         this.FailOnCall = null;
         this.BeforeDelete = null;
+        this.FailOnDelete = false;
     }
 }

@@ -13,5 +13,10 @@ public interface IPhotoStorage
     /// </summary>
     Task<StoredPhoto?> OpenThumbnailAsync(string fileName, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Removes the photo and its cached thumbnail. A file that does not exist is not an error, but
+    /// a file that exists and cannot be removed throws: it may still be served, so callers must
+    /// decide explicitly what to do (keep the photo hidden, or log and move on).
+    /// </summary>
     Task DeleteAsync(string fileName, CancellationToken cancellationToken);
 }

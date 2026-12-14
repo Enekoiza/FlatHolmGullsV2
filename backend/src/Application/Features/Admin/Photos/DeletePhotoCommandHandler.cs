@@ -22,11 +22,15 @@ public sealed class DeletePhotoCommandHandler : IRequestHandler<DeletePhotoComma
         var photo = await this.dbContext.Photos.FirstOrDefaultAsync(p => p.Id == request.PhotoId, cancellationToken)
             ?? throw new NotFoundException(ErrorCodes.PhotoNotFound, "We couldn't find a photo with that id.");
 
-        // The row is the source of truth: delete it first, then the file on a best-effort basis
-        // (see DeleteSpotlogCommandHandler) — a file left behind is only disk waste, while a row
-        // left behind after its file is gone would 404 every time it is viewed.
-        this.dbContext.Photos.Remove(photo);
+        // The public routes only hide a photo while its row says so; a file with no row is served.
+        // So the row must outlive the file: hide it first, remove the file, and only then remove
+        // the row. If the file cannot be removed this throws with the row still hidden, so
+        // nothing is served and the administrator can simply retry.
+        photo.IsHidden = true;
         await this.dbContext.SaveChangesAsync(cancellationToken);
         await this.photoStorage.DeleteAsync(photo.PhotoName, cancellationToken);
+
+        this.dbContext.Photos.Remove(photo);
+        await this.dbContext.SaveChangesAsync(cancellationToken);
     }
 }

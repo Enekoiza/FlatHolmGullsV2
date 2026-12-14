@@ -1,6 +1,7 @@
 namespace Api.IntegrationTests.Tests;
 
 using System.Reflection;
+using System.Runtime.Versioning;
 using Application.Abstractions;
 using Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -49,6 +50,36 @@ public sealed class FileSystemPhotoStorageTests : IDisposable
         await storage.DeleteAsync(storedName, CancellationToken.None);
 
         File.Exists(Path.Combine(this.rootPath, storedName)).ShouldBeFalse();
+    }
+
+    [Fact]
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macos")]
+    public async Task DeleteAsync_throws_when_the_photo_file_cannot_be_removed()
+    {
+        Assert.SkipWhen(
+            OperatingSystem.IsWindows() || Environment.UserName == "root",
+            "Needs POSIX directory permissions that are enforced for the current user.");
+
+        var storage = new FileSystemPhotoStorage(
+            Options.Create(new PhotoStorageOptions { RootPath = this.rootPath }),
+            NullLogger<FileSystemPhotoStorage>.Instance);
+        var storedName = await storage.SaveAsync(
+            new PhotoContent("bird.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF]),
+            CancellationToken.None);
+        var original = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+        // A file cannot be unlinked from a directory the process may not write to.
+        File.SetUnixFileMode(this.rootPath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            await Should.ThrowAsync<IOException>(() => storage.DeleteAsync(storedName, CancellationToken.None));
+            File.Exists(Path.Combine(this.rootPath, storedName)).ShouldBeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(this.rootPath, original);
+        }
     }
 
     [Fact]
