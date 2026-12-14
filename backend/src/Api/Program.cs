@@ -27,6 +27,11 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .Enrich.WithProperty("Environment", context.HostingEnvironment.EnvironmentName);
 });
 
+DevelopmentStorageDefaults.Apply(
+    builder.Configuration,
+    builder.Environment.IsDevelopment(),
+    builder.Environment.ContentRootPath);
+
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
