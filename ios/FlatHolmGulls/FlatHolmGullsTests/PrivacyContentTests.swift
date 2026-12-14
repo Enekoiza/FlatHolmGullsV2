@@ -10,6 +10,7 @@ struct PrivacyContentTests {
         #expect(text.contains("straight away, before anyone has checked them"))
         #expect(text.contains("administrator can hide or delete any photo"))
         #expect(text.contains("does not store who sent it"))
+        #expect(text.contains("may stay visible for up to a year in browser, app or proxy caches"))
     }
 
     @Test func bundledPrivacyNoticeDecodesWithContent() throws {

@@ -95,7 +95,7 @@ export function PrivacyPage() {
             Anyone can report a photo from the app, or email us about it. A report from the app does not store who sent
             it: we keep only how many times the photo was reported and when it last was, and we email the administrators.
             Your request is still recorded in our server logs like any other visit. A photo that has been hidden may stay
-            visible for a while in browser or proxy caches that already hold a copy.
+            visible for up to a year in browser, app or proxy caches that already hold a copy.
           </p>
           <p className={P}>
             Photos you upload on the website are stored exactly as you send them. The public site shows resized copies with
