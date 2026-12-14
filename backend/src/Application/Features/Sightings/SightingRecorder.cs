@@ -7,6 +7,7 @@ using Application.Features.Sightings.Submit;
 using Domain.Entities;
 using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Shared.Errors;
 using Shared.Formatting;
 
@@ -21,19 +22,22 @@ public sealed class SightingRecorder
     private readonly IDateTimeProvider clock;
     private readonly IEmailQueue emailQueue;
     private readonly AppOptions appOptions;
+    private readonly ILogger<SightingRecorder> logger;
 
     public SightingRecorder(
         IApplicationDbContext dbContext,
         IPhotoStorage photoStorage,
         IDateTimeProvider clock,
         IEmailQueue emailQueue,
-        AppOptions appOptions)
+        AppOptions appOptions,
+        ILogger<SightingRecorder> logger)
     {
         this.dbContext = dbContext;
         this.photoStorage = photoStorage;
         this.clock = clock;
         this.emailQueue = emailQueue;
         this.appOptions = appOptions;
+        this.logger = logger;
     }
 
     /// <param name="request">The sighting to record, already validated.</param>
@@ -410,9 +414,20 @@ public sealed class SightingRecorder
 
     private async Task DeleteStoredPhotosAsync(IReadOnlyList<string> storedPhotoNames, CancellationToken cancellationToken)
     {
+        // Cleanup of files this failed submission wrote. They have no Photo row and their names
+        // were never returned to anyone, so a file that cannot be removed is only disk waste:
+        // log it and carry on, so the real outcome (the winner's sighting, or the original
+        // error about to be rethrown) is not replaced by a cleanup failure.
         foreach (var name in storedPhotoNames)
         {
-            await this.photoStorage.DeleteAsync(name, cancellationToken);
+            try
+            {
+                await this.photoStorage.DeleteAsync(name, cancellationToken);
+            }
+            catch (IOException ex)
+            {
+                this.logger.LogWarning(ex, "Could not delete orphaned photo {PhotoName} after a failed submission", name);
+            }
         }
     }
 
