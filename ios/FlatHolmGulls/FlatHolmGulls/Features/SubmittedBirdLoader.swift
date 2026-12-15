@@ -32,7 +32,7 @@ final class SubmittedBirdLoader {
                 state = .failed("This bird's record is not available yet. Please try again in a moment.")
             }
         } catch {
-            state = .failed("The record could not be loaded. Check your connection and try again.")
+            state = .failed(RemoteError.message(for: error, fallback: "The record could not be loaded. Check your connection and try again."))
         }
     }
 }

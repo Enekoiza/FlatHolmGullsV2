@@ -52,4 +52,31 @@ struct SubmittedBirdLoaderTests {
         await loader.load()
         #expect(loader.state == .loaded(expected))
     }
+
+    @Test func notFoundShowsServerMessage() async {
+        let loader = SubmittedBirdLoader(publicId: "abc123") { _ in
+            throw APIError(message: "No bird matches that ID.")
+        }
+
+        await loader.load()
+        #expect(loader.state == .failed("No bird matches that ID."))
+    }
+
+    @Test func rateLimitedShowsWaitMessage() async {
+        let loader = SubmittedBirdLoader(publicId: "abc123") { _ in
+            throw HTTPStatusError(statusCode: 429)
+        }
+
+        await loader.load()
+        #expect(loader.state == .failed("You've made several requests in a short time. Please wait a minute and try again."))
+    }
+
+    @Test func offlineShowsOfflineMessage() async {
+        let loader = SubmittedBirdLoader(publicId: "abc123") { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+
+        await loader.load()
+        #expect(loader.state == .failed("You're offline. Connect to the internet and try again."))
+    }
 }
