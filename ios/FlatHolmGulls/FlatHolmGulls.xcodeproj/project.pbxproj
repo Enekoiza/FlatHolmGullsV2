@@ -6,33 +6,47 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXTargetDependency section */
-		AA0000000000000000000008 = {isa = PBXTargetDependency; target = 6AD4CF3C30BB5E3C001B42BB; targetProxy = AA0000000000000000000007; };
-/* End PBXTargetDependency section */
-
 /* Begin PBXContainerItemProxy section */
-		AA0000000000000000000007 = {isa = PBXContainerItemProxy; containerPortal = 6AD4CF3530BB5E3C001B42BB; proxyType = 1; remoteGlobalIDString = 6AD4CF3C30BB5E3C001B42BB; remoteInfo = FlatHolmGulls; };
+		AA0000000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6AD4CF3530BB5E3C001B42BB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6AD4CF3C30BB5E3C001B42BB;
+			remoteInfo = FlatHolmGulls;
+		};
 /* End PBXContainerItemProxy section */
-
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		AA0000000000000000000005 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist, ); target = 6AD4CF3C30BB5E3C001B42BB; };
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileReference section */
 		6AD4CF3D30BB5E3C001B42BB /* FlatHolmGulls.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FlatHolmGulls.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		AA0000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
-		AA0000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
-		AA0000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlatHolmGullsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		AA0000000000000000000002 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		AA0000000000000000000004 /* FlatHolmGullsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlatHolmGullsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AA0000000000000000000005 /* Exceptions for "FlatHolmGulls" folder in "FlatHolmGulls" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 6AD4CF3C30BB5E3C001B42BB /* FlatHolmGulls */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		6AD4CF3F30BB5E3C001B42BB /* FlatHolmGulls */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (AA0000000000000000000005, );
+			exceptions = (
+				AA0000000000000000000005 /* Exceptions for "FlatHolmGulls" folder in "FlatHolmGulls" target */,
+			);
 			path = FlatHolmGulls;
 			sourceTree = "<group>";
 		};
-		AA0000000000000000000006 = {isa = PBXFileSystemSynchronizedRootGroup; path = FlatHolmGullsTests; sourceTree = "<group>"; };
+		AA0000000000000000000006 /* FlatHolmGullsTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FlatHolmGullsTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -43,7 +57,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA0000000000000000000010 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000010 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -51,8 +71,8 @@
 			isa = PBXGroup;
 			children = (
 				6AD4CF3F30BB5E3C001B42BB /* FlatHolmGulls */,
-				AA0000000000000000000006,
-				AA0000000000000000000003,
+				AA0000000000000000000006 /* FlatHolmGullsTests */,
+				AA0000000000000000000003 /* Config */,
 				6AD4CF3E30BB5E3C001B42BB /* Products */,
 			);
 			sourceTree = "<group>";
@@ -61,12 +81,20 @@
 			isa = PBXGroup;
 			children = (
 				6AD4CF3D30BB5E3C001B42BB /* FlatHolmGulls.app */,
-				AA0000000000000000000004,
+				AA0000000000000000000004 /* FlatHolmGullsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AA0000000000000000000003 = {isa = PBXGroup; children = (AA0000000000000000000001, AA0000000000000000000002, ); path = Config; sourceTree = "<group>"; };
+		AA0000000000000000000003 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000000000000000000001 /* Debug.xcconfig */,
+				AA0000000000000000000002 /* Release.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -92,7 +120,27 @@
 			productReference = 6AD4CF3D30BB5E3C001B42BB /* FlatHolmGulls.app */;
 			productType = "com.apple.product-type.application";
 		};
-		AA0000000000000000000012 = {isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000013; buildPhases = (AA0000000000000000000009, AA0000000000000000000010, AA0000000000000000000011, ); buildRules = (); dependencies = (AA0000000000000000000008, ); fileSystemSynchronizedGroups = (AA0000000000000000000006, ); name = FlatHolmGullsTests; productName = FlatHolmGullsTests; productReference = AA0000000000000000000004; productType = "com.apple.product-type.bundle.unit-test"; };
+		AA0000000000000000000012 /* FlatHolmGullsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000013 /* Build configuration list for PBXNativeTarget "FlatHolmGullsTests" */;
+			buildPhases = (
+				AA0000000000000000000009 /* Sources */,
+				AA0000000000000000000010 /* Frameworks */,
+				AA0000000000000000000011 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA0000000000000000000008 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000006 /* FlatHolmGullsTests */,
+			);
+			name = FlatHolmGullsTests;
+			productName = FlatHolmGullsTests;
+			productReference = AA0000000000000000000004 /* FlatHolmGullsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -123,7 +171,7 @@
 			projectRoot = "";
 			targets = (
 				6AD4CF3C30BB5E3C001B42BB /* FlatHolmGulls */,
-				AA0000000000000000000012,
+				AA0000000000000000000012 /* FlatHolmGullsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -136,7 +184,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA0000000000000000000011 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000011 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -147,13 +201,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA0000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AA0000000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6AD4CF3C30BB5E3C001B42BB /* FlatHolmGulls */;
+			targetProxy = AA0000000000000000000007 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		6AD4CF4630BB5E3D001B42BB /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = AA0000000000000000000001;
+			baseConfigurationReference = AA0000000000000000000001 /* Debug.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -217,7 +285,7 @@
 		};
 		6AD4CF4730BB5E3D001B42BB /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = AA0000000000000000000002;
+			baseConfigurationReference = AA0000000000000000000002 /* Release.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -279,6 +347,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4CCB7KAFLS;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FlatHolmGulls/Info.plist;
@@ -310,6 +379,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 4CCB7KAFLS;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FlatHolmGulls/Info.plist;
@@ -334,8 +404,40 @@
 			};
 			name = Release;
 		};
-		AA0000000000000000000014 = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = FlatholmRingingGroup.FlatholmGullsTests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_APPROACHABLE_CONCURRENCY = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FlatHolmGulls.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FlatHolmGulls"; }; name = Debug; };
-		AA0000000000000000000015 = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 18.0; PRODUCT_BUNDLE_IDENTIFIER = FlatholmRingingGroup.FlatholmGullsTests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_APPROACHABLE_CONCURRENCY = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FlatHolmGulls.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FlatHolmGulls"; }; name = Release; };
+		AA0000000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CCB7KAFLS;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = FlatholmRingingGroup.FlatholmGullsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FlatHolmGulls.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FlatHolmGulls";
+			};
+			name = Debug;
+		};
+		AA0000000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CCB7KAFLS;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = FlatholmRingingGroup.FlatholmGullsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FlatHolmGulls.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/FlatHolmGulls";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -357,7 +459,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AA0000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (AA0000000000000000000014, AA0000000000000000000015, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		AA0000000000000000000013 /* Build configuration list for PBXNativeTarget "FlatHolmGullsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000014 /* Debug */,
+				AA0000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 	};
 	rootObject = 6AD4CF3530BB5E3C001B42BB /* Project object */;
