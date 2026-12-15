@@ -6,10 +6,11 @@ using System.Text.Json;
 using Api.Endpoints;
 using Api.IntegrationTests.Harness;
 using Api.IntegrationTests.Support;
-using Application.Features.Admin.Spotlogs;
 using Application.Abstractions;
+using Application.Features.Admin.Spotlogs;
 using Domain.Entities;
 using Infrastructure.Persistence;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -386,19 +387,47 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
         (await this.Factory.PhotoStorage.OpenAsync(name, CancellationToken.None)).ShouldBeNull();
     }
 
-    private async Task<int> SeedSpotlogWithPhotoAsync(string metalRing, string photoName)
+    [Fact]
+    public async Task Deleting_a_spotlog_whose_photo_file_cannot_be_removed_tells_the_admin_to_retry()
     {
-        var spotId = 0;
-        await this.SeedAsync(async db =>
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var spotId = await this.SeedSpotlogWithPhotoAsync("GJS012", name);
+        var admin = await this.CreateAuthenticatedClientAsync();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+
+        var response = await admin.DeleteAsync($"/admin/spotlogs/{spotId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("photo_file_not_deleted");
+        problem["detail"].ToString().ShouldBe(
+            "The sighting's photos are hidden but a photo file couldn't be removed. Please try again to finish deleting the sighting.");
+    }
+
+    [Fact]
+    public async Task Deleting_a_spotlog_completes_even_if_the_request_is_cancelled_after_its_photo_files_are_removed()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var spotId = await this.SeedSpotlogWithPhotoAsync("GJS013", name);
+        using var cts = new CancellationTokenSource();
+        this.Factory.PhotoStorage.BeforeDelete = () =>
         {
-            db.Birds.Add(SeedData.Bird(metalRing: metalRing));
-            var spot = SeedData.Sighting(metalRing);
-            db.Spotlogs.Add(spot);
-            await db.SaveChangesAsync();
-            spotId = spot.SpotId;
-            db.Photos.Add(new Photo { PhotoName = photoName, MetalRing = metalRing, SpotId = spotId });
-        });
-        return spotId;
+            cts.Cancel();
+            return Task.CompletedTask;
+        };
+
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            await Should.NotThrowAsync(() => sender.Send(new DeleteSpotlogCommand(spotId), cts.Token));
+        }
+
+        cts.IsCancellationRequested.ShouldBeTrue();
+        using var checkScope = this.Factory.Services.CreateScope();
+        var dbContext = checkScope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        (await dbContext.Spotlogs.AnyAsync(s => s.SpotId == spotId)).ShouldBeFalse();
+        (await dbContext.Photos.AnyAsync(p => p.PhotoName == name)).ShouldBeFalse();
+        (await this.Factory.PhotoStorage.OpenAsync(name, CancellationToken.None)).ShouldBeNull();
     }
 
     [Fact]
@@ -529,5 +558,20 @@ public sealed class AdminSpotlogEditTests : IntegrationTestBase
 
         (await client.GetAsync("/admin/birds/GJ0000/spotlogs")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await client.DeleteAsync("/admin/spotlogs/1")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private async Task<int> SeedSpotlogWithPhotoAsync(string metalRing, string photoName)
+    {
+        var spotId = 0;
+        await this.SeedAsync(async db =>
+        {
+            db.Birds.Add(SeedData.Bird(metalRing: metalRing));
+            var spot = SeedData.Sighting(metalRing);
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+            spotId = spot.SpotId;
+            db.Photos.Add(new Photo { PhotoName = photoName, MetalRing = metalRing, SpotId = spotId });
+        });
+        return spotId;
     }
 }

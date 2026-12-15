@@ -7,6 +7,7 @@ using Application.Abstractions;
 using Application.Features.Admin.Photos;
 using Domain.Entities;
 using Infrastructure.Persistence;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -118,6 +119,46 @@ public sealed class AdminPhotoModerationTests : IntegrationTestBase
         var anonymous = this.CreateClient();
         (await anonymous.GetAsync($"/photos/{name}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await anonymous.GetAsync($"/photos/thumb/{name}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Deleting_a_photo_whose_file_cannot_be_removed_tells_the_admin_to_retry()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var id = await this.SeedPhotoAsync(name);
+        var admin = await this.CreateAuthenticatedClientAsync();
+        this.Factory.PhotoStorage.FailOnDelete = true;
+
+        var response = await admin.DeleteAsync($"/admin/photos/{id}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("photo_file_not_deleted");
+        problem["detail"].ToString().ShouldBe(
+            "The photo is hidden but its file couldn't be removed. Please try again to finish deleting it.");
+    }
+
+    [Fact]
+    public async Task Deleting_a_photo_completes_even_if_the_request_is_cancelled_after_the_file_is_removed()
+    {
+        var name = await this.Factory.PhotoStorage.SaveAsync(new PhotoContent("p.jpg", "image/jpeg", [1]), CancellationToken.None);
+        var id = await this.SeedPhotoAsync(name);
+        using var cts = new CancellationTokenSource();
+        this.Factory.PhotoStorage.BeforeDelete = () =>
+        {
+            cts.Cancel();
+            return Task.CompletedTask;
+        };
+
+        using (var scope = this.Factory.Services.CreateScope())
+        {
+            var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+            await Should.NotThrowAsync(() => sender.Send(new DeletePhotoCommand(id), cts.Token));
+        }
+
+        cts.IsCancellationRequested.ShouldBeTrue();
+        (await this.LoadAsync(id)).ShouldBeNull();
+        (await this.Factory.PhotoStorage.OpenAsync(name, CancellationToken.None)).ShouldBeNull();
     }
 
     [Fact]
