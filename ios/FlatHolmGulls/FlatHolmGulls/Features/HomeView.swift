@@ -14,6 +14,7 @@ struct HomeView: View {
     @Query(sort: \PendingSighting.createdAt) private var sightings: [PendingSighting]
 
     @State private var path: [Route] = []
+    @State private var viewingBird: ViewedBird?
 
     private var queue: [PendingSighting] {
         sightings.filter { $0.state != .submitted }
@@ -65,6 +66,7 @@ struct HomeView: View {
             .toolbarBackground(Theme.Colour.navy, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .sheet(item: $viewingBird) { SubmittedBirdView(publicId: $0.publicId) }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .newSighting:
@@ -158,7 +160,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             MessageBanner(tone: .success, message: "Thank you. Your sighting was uploaded.")
             HStack {
-                Link("View this bird", destination: AppConfig.webURL(path: "bird/\(submitted.publicId)"))
+                Button("View this bird") { viewingBird = ViewedBird(publicId: submitted.publicId) }
                     .font(Theme.Typography.sans(13.5, weight: .semibold, relativeTo: .footnote))
                     .foregroundStyle(Theme.Colour.teal)
                 Spacer()

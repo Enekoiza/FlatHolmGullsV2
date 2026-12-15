@@ -10,6 +10,8 @@ struct OutboxView: View {
     @Environment(ReferenceStore.self) private var reference
     @Query(sort: \PendingSighting.createdAt, order: .reverse) private var sightings: [PendingSighting]
 
+    @State private var viewingBird: ViewedBird?
+
     var body: some View {
         Group {
             if sightings.isEmpty {
@@ -32,6 +34,7 @@ struct OutboxView: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .environment(\.locale, Locale(identifier: "en_GB"))
+        .sheet(item: $viewingBird) { SubmittedBirdView(publicId: $0.publicId) }
     }
 
     @ViewBuilder
@@ -75,7 +78,7 @@ struct OutboxView: View {
 
             if sighting.state == .submitted {
                 if let publicId = sighting.publicId, !publicId.isEmpty {
-                    Link("View this bird", destination: AppConfig.webURL(path: "bird/\(publicId)"))
+                    Button("View this bird") { viewingBird = ViewedBird(publicId: publicId) }
                         .font(Theme.Typography.sans(13.5, weight: .semibold, relativeTo: .footnote))
                         .foregroundStyle(Theme.Colour.teal)
                         .buttonStyle(.borderless)
