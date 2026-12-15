@@ -34,4 +34,16 @@ struct SightingFormModelCoordinateTests {
 
         #expect(model.coordinateEntryError == nil)
     }
+
+    @Test(arguments: ["", "   "])
+    func blankTextIsIgnored(text: String) {
+        let model = SightingFormModel(defaultSpecies: "Herring Gull")
+        model.setPin(GeoPoint(latitude: 51.0, longitude: -3.0))
+
+        let applied = model.applyTypedCoordinates(text)
+
+        #expect(!applied)
+        #expect(model.coordinate == GeoPoint(latitude: 51.0, longitude: -3.0))
+        #expect(model.coordinateEntryError == nil)
+    }
 }

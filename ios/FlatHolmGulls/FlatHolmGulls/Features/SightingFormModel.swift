@@ -162,9 +162,10 @@ final class SightingFormModel {
     }
 
     /// Places the pin from coordinates typed by hand. Returns false, leaving the pin where it was,
-    /// when the text is not a valid position.
+    /// when the text is not a valid position. Blank text is ignored without an error message.
     @discardableResult
     func applyTypedCoordinates(_ text: String) -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         guard let point = CoordinateParser.parse(text) else {
             coordinateEntryError = "Enter coordinates as decimal degrees or degrees, minutes, seconds (N/S/E/W)."
             return false
