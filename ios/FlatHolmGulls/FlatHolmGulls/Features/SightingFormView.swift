@@ -17,6 +17,7 @@ struct SightingFormView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showCamera = false
     @State private var saveError: String?
+    @State private var typedCoordinates = ""
 
     init(editing: PendingSighting? = nil, defaultSpecies: String) {
         self.editing = editing
@@ -309,6 +310,30 @@ struct SightingFormView: View {
                 }
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    TextField("Or type coordinates", text: $typedCoordinates)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .keyboardType(.numbersAndPunctuation)
+                        .submitLabel(.done)
+                        .onSubmit { model.applyTypedCoordinates(typedCoordinates) }
+                        .font(Theme.Typography.mono(14, relativeTo: .body))
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityLabel("Coordinates")
+                        .accessibilityHint("Decimal degrees such as 51.3783, -3.1206, or degrees, minutes and seconds such as 51°22'42\"N 3°07'14\"W")
+
+                    Button("Set pin") { model.applyTypedCoordinates(typedCoordinates) }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(typedCoordinates.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if let entryError = model.coordinateEntryError {
+                    Text(entryError)
+                        .font(Theme.Typography.sans(12.5, relativeTo: .footnote))
+                        .foregroundStyle(Theme.Colour.rust)
+                }
+            }
+
             if let coordinate = model.coordinate {
                 Text(String(format: "Pin at %.5f, %.5f", coordinate.latitude, coordinate.longitude))
                     .font(Theme.Typography.mono(12, relativeTo: .caption))
@@ -321,6 +346,8 @@ struct SightingFormView: View {
             }
             FieldError(message: model.errors[.location])
         }
+        .onChange(of: model.coordinate) { typedCoordinates = "" }
+        .onChange(of: typedCoordinates) { model.coordinateEntryError = nil }
     }
 
     // MARK: Saving
