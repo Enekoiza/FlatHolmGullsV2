@@ -54,8 +54,9 @@ public sealed class DeleteSpotlogCommandHandler : IRequestHandler<DeleteSpotlogC
 
         // The public routes only hide a photo while its row says so; a file with no row is served.
         // So the photo files go first, with their rows hidden beforehand and removed in the
-        // transaction below. If a file cannot be removed this throws PhotoFileDeletionException with the spotlog and the
-        // hidden photo rows intact: nothing is served and the administrator can simply retry.
+        // transaction below. If a file cannot be removed this throws PhotoFileDeletionException
+        // with the spotlog and the hidden photo rows intact: nothing is served and the
+        // administrator can simply retry.
         if (photos.Count > 0)
         {
             foreach (var photo in photos)
