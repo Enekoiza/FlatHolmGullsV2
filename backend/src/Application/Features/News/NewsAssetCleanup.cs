@@ -2,6 +2,7 @@ namespace Application.Features.News;
 
 using Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Deletes photo/embed files a news edit/delete stopped referencing — but only once nothing else
@@ -17,6 +18,7 @@ internal static class NewsAssetCleanup
         IPhotoStorage photoStorage,
         IEnumerable<string> candidateNames,
         int excludeNewsId,
+        ILogger logger,
         CancellationToken cancellationToken)
     {
         foreach (var name in candidateNames)
@@ -34,7 +36,16 @@ internal static class NewsAssetCleanup
                 continue;
             }
 
-            await photoStorage.DeleteAsync(name, CancellationToken.None);
+            // The news item is already committed and a news photo has no Photo row to hide, so a
+            // file that cannot be removed is only disk waste: log it and carry on.
+            try
+            {
+                await photoStorage.DeleteAsync(name, CancellationToken.None);
+            }
+            catch (IOException ex)
+            {
+                logger.LogWarning(ex, "Could not delete news photo {PhotoName}", name);
+            }
         }
     }
 

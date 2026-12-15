@@ -223,9 +223,27 @@ public sealed class FileSystemPhotoStorage : IPhotoStorage
     {
         var safeName = Path.GetFileName(fileName);
         var thumbFullPath = this.ThumbnailFullPath(safeName);
-        this.TryDelete(Path.Combine(this.rootPath, safeName), "photo");
-        this.TryDelete(thumbFullPath, "thumbnail");
-        this.TryDelete(thumbFullPath + NegativeMarkerSuffix, "thumbnail negative marker");
+
+        // Every file is attempted even if an earlier one fails, so a retry has less left to do;
+        // the failures are then reported together because a file left behind may still be served.
+        List<Exception>? failures = null;
+        foreach (var path in new[] { Path.Combine(this.rootPath, safeName), thumbFullPath, thumbFullPath + NegativeMarkerSuffix })
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this.logger.LogWarning(ex, "Failed to delete {FullPath}", path);
+                (failures ??= []).Add(ex);
+            }
+        }
+
+        if (failures is not null)
+        {
+            throw new IOException($"Could not delete every file of photo '{safeName}'.", new AggregateException(failures));
+        }
 
         return Task.CompletedTask;
     }

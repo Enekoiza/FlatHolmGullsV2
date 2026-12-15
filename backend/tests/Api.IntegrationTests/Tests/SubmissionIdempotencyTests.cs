@@ -550,6 +550,28 @@ public sealed class SubmissionIdempotencyTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task A_failed_cleanup_of_surplus_photos_does_not_hide_the_winning_sighting()
+    {
+        await this.SeedBirdAsync();
+        var client = this.CreateClient();
+        var key = Guid.NewGuid();
+
+        this.Factory.Geocoder.BeforeReturn = () => this.SeedAsync(async db =>
+        {
+            var spot = SeedData.Sighting("GJIDEMP64");
+            spot.SubmissionId = key;
+            db.Spotlogs.Add(spot);
+            await db.SaveChangesAsync();
+        });
+        this.Factory.PhotoStorage.FailOnDelete = true;
+
+        var response = await client.SendAsync(Request(key.ToString(), withPhoto: true));
+
+        response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
+        (await this.CountSpotlogsAsync()).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_deletion_during_the_duplicate_key_recovery_is_reported_as_deleted()
     {
         await this.SeedBirdAsync();

@@ -1,5 +1,6 @@
 namespace Api.IntegrationTests.Harness;
 
+using System.Globalization;
 using Api.IntegrationTests.Fakes;
 using Application.Abstractions;
 using Infrastructure.Email;
@@ -47,6 +48,7 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
 
     public const string AdminUserName = "integration-admin";
     public const string AdminPassword = "Integration-Test-P4ssword!";
+    public const int LoginPermitLimit = 400;
 
     public FlatHolmGullsWebAppFactory()
     {
@@ -69,12 +71,13 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         Environment.SetEnvironmentVariable("RateLimiting__WindowSeconds", "1");
         Environment.SetEnvironmentVariable("RateLimiting__QueueLimit", "0");
         // Deliberately low so LoginRateLimitTests can trip the 429 without thousands of requests,
-        // but comfortably above the legitimate /auth/login calls the rest of the suite makes
-        // from the shared (unforwarded) partition within the same test run — that count grows
-        // as the suite grows, so this needs generous headroom rather than tracking the exact
-        // total (it crept up to the old limit of 20, then 50, as the suite grew; 200 removes
-        // this class of flakiness rather than deferring it again).
-        Environment.SetEnvironmentVariable("RateLimiting__Login__PermitLimit", "200");
+        // but it must stay above every /auth/login call the rest of the suite makes from the
+        // shared (unforwarded) partition in one run (about 200 at this point). It has been raised
+        // from 20 to 50, then 200, then 400 as the suite grew. 400 leaves headroom roughly equal
+        // to the suite's entire current login volume; the cost is linear and small, since
+        // LoginRateLimitTests takes about 6 s at 200 and the extra ~200 failed PBKDF2 logins add
+        // a few seconds. LoginRateLimitTests reads LoginPermitLimit, so the two cannot drift apart.
+        Environment.SetEnvironmentVariable("RateLimiting__Login__PermitLimit", LoginPermitLimit.ToString(CultureInfo.InvariantCulture));
         Environment.SetEnvironmentVariable("RateLimiting__Login__WindowSeconds", "900");
         Environment.SetEnvironmentVariable("RateLimiting__Login__QueueLimit", "0");
         // GlobalLimiter applies to every request regardless of which named policy (if any) also

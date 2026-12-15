@@ -138,6 +138,13 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "The uploaded file or form data could not be read. Please check the file and try again.",
                 null),
 
+            PhotoFileDeletionException photoFile => (
+                StatusCodes.Status500InternalServerError,
+                photoFile.Code,
+                "The deletion could not be completed.",
+                photoFile.Message,
+                null),
+
             _ => (
                 StatusCodes.Status500InternalServerError,
                 ErrorCodes.Unexpected,

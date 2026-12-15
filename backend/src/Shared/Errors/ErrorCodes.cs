@@ -36,6 +36,8 @@ public static class ErrorCodes
 
     public const string PhotoNotFound = "photo_not_found";
 
+    public const string PhotoFileNotDeleted = "photo_file_not_deleted";
+
     public const string PreferenceTokenNotFound = "preference_token_not_found";
 
     public const string NewsNotFound = "news_not_found";
