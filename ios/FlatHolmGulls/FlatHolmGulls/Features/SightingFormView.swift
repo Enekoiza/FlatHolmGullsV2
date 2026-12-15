@@ -347,6 +347,7 @@ struct SightingFormView: View {
             FieldError(message: model.errors[.location])
         }
         .onChange(of: model.coordinate) { typedCoordinates = "" }
+        .onChange(of: typedCoordinates) { model.coordinateEntryError = nil }
     }
 
     // MARK: Saving
