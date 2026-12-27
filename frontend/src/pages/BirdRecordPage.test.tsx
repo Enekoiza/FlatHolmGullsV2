@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -179,5 +179,50 @@ describe('BirdRecordPage journey', () => {
 
     expect(map()).toContain('static');
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});
+
+const smallScreen = () =>
+  vi
+    .spyOn(window, 'matchMedia')
+    .mockImplementation(
+      (query) =>
+        ({
+          matches: query.includes('max-width'),
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+
+describe('BirdRecordPage on small screens', () => {
+  const scroll = vi.fn();
+
+  beforeEach(() => {
+    saveJourneyPreference(true);
+    scroll.mockClear();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    smallScreen();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the static map without a switch on small screens', () => {
+    render(page(null));
+
+    expect(screen.getByTestId('map').textContent).toContain('static');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('scrolls to the map when an entry is chosen on small screens', async () => {
+    const user = userEvent.setup();
+    render(page(null));
+
+    await user.click(screen.getByText('Cardiff'));
+
+    expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
   });
 });

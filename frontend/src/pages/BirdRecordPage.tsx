@@ -4,6 +4,7 @@ import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
 import { distFromHome, displayRing } from '../utils';
+import { useSmallScreen } from '../use-small-screen';
 import type { RepeatSighting } from '../types';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
@@ -121,7 +122,8 @@ export function BirdRecordPage({
   const [playedFor, setPlayedFor] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [resetKey, setResetKey] = useState(0);
-  const canAnimate = points.length > 1;
+  const smallScreen = useSmallScreen();
+  const canAnimate = !smallScreen && points.length > 1;
   const playing = canAnimate && animate && playedFor !== bird.publicId;
   const finishJourney = useCallback(() => setPlayedFor(bird.publicId), [bird.publicId]);
 
@@ -145,10 +147,10 @@ export function BirdRecordPage({
       finishJourney();
       setFocusKey((key) => key + 1);
     }
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    if (smallScreen) {
       mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [playing, finishJourney]);
+  }, [playing, finishJourney, smallScreen]);
 
   return (
     <div>
