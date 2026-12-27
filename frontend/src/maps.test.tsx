@@ -46,6 +46,19 @@ describe('TrackerMap static view', () => {
     expect(drawnLine().map((p) => p.lat)).toEqual([RINGED.lat, WINTER.lat, SPRING.lat]);
   });
 
+  it('starts the route at the ringing when a sighting has no date', () => {
+    render(
+      <TrackerMap
+        ring="J64"
+        sightings={[RINGED, { ...SPRING, date: '0001-01-01T00:00:00' }, WINTER]}
+        selectedId={null}
+        onSelect={() => {}}
+      />,
+    );
+
+    expect(drawnLine().map((p) => p.lat)).toEqual([RINGED.lat, SPRING.lat, WINTER.lat]);
+  });
+
   it('fits every sighting', () => {
     renderMap();
 

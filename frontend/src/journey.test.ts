@@ -29,6 +29,40 @@ describe('byDate', () => {
       midnight,
     ]);
   });
+
+  it('keeps an undated sighting after the ringing', () => {
+    const points = [
+      { id: 'original', date: '2024-06-01T14:30:00Z' },
+      { id: 'spot-1', date: '0001-01-01T00:00:00' },
+      { id: 'spot-2', date: '2025-01-10T00:00:00Z' },
+    ];
+
+    const ordered = byDate(points);
+
+    expect(ordered.map((p) => p.id)).toEqual(['original', 'spot-1', 'spot-2']);
+    expect(byDate(ordered).map((p) => p.id)).toEqual(['original', 'spot-1', 'spot-2']);
+  });
+
+  it('keeps an undated ringing first', () => {
+    for (const date of ['', '0001-01-01T00:00:00']) {
+      const points = [
+        { id: 'original', date },
+        { id: 'spot-1', date: '0001-01-01T00:00:00' },
+        { id: 'spot-2', date: '2025-01-10T00:00:00Z' },
+      ];
+
+      expect(byDate(points).map((p) => p.id)).toEqual(['original', 'spot-1', 'spot-2']);
+    }
+  });
+
+  it('leaves a sighting dated before the ringing first', () => {
+    const points = [
+      { id: 'original', date: '2024-06-01T00:00:00Z' },
+      { id: 'spot-1', date: '2024-05-01T00:00:00Z' },
+    ];
+
+    expect(byDate(points).map((p) => p.id)).toEqual(['spot-1', 'original']);
+  });
 });
 
 describe('buildLegs', () => {
@@ -68,6 +102,21 @@ describe('buildLegs', () => {
 
     expect(legs).toHaveLength(1);
     expect(legs[0]).toMatchObject({ dateLabel: '10/01/2025', elapsed: null });
+  });
+
+  it('goes from the ringing to an undated sighting', () => {
+    const legs = buildLegs([
+      { ...RINGED, id: 'original' },
+      { ...SPRING, id: 'spot-1', date: '0001-01-01T00:00:00' },
+      { ...WINTER, id: 'spot-2' },
+    ]);
+
+    expect(legs).toHaveLength(2);
+    expect(legs[0].from.id).toBe('original');
+    expect(legs[0].to.id).toBe('spot-1');
+    expect(legs[0]).toMatchObject({ dateLabel: 'Date unknown', elapsed: null });
+    expect(legs[1].to.id).toBe('spot-2');
+    expect(legs[1]).toMatchObject({ dateLabel: '10/01/2025', elapsed: null });
   });
 });
 

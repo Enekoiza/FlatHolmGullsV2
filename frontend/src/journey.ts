@@ -20,9 +20,14 @@ const DAY_MS = 86_400_000;
 const isMissing = (iso: string) => !iso || iso.startsWith('0001-');
 const calendarDay = (iso: string) => Date.parse(iso.slice(0, 10));
 
-/** Sorts by calendar day; points on the same day keep the order they arrive in. */
-export function byDate<T extends { date: string }>(points: T[]): T[] {
-  return [...points].sort((a, b) => a.date.slice(0, 10).localeCompare(b.date.slice(0, 10)));
+/**
+ * Sorts by calendar day; points on the same day keep the order they arrive in.
+ * An undated point counts as the day of the ringing ('original'), so it cannot come before it.
+ */
+export function byDate<T extends { date: string; id?: string }>(points: T[]): T[] {
+  const ringed = points.find((p) => p.id === 'original')?.date;
+  const day = ({ date }: T) => (ringed && isMissing(date) ? ringed : date).slice(0, 10);
+  return [...points].sort((a, b) => day(a).localeCompare(day(b)));
 }
 
 export function formatElapsed(fromIso: string, toIso: string): string | null {

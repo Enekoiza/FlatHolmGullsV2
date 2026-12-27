@@ -225,6 +225,29 @@ describe('BirdRecordPage journey', () => {
 
     expect(screen.getByTestId('route')).toHaveTextContent('original spot-1 spot-2');
   });
+
+  it('starts at the ringing when a sighting has no date', () => {
+    const undated = { ...sighting(1, 'Cardiff'), sightedDateUtc: '0001-01-01T00:00:00', sightedDateDisplay: '—' };
+    const bird = {
+      ...record.bird,
+      latitude: 51.376,
+      longitude: -3.122,
+      ringedDateUtc: '2025-06-01T00:00:00Z',
+    };
+
+    render(
+      <MemoryRouter>
+        <BirdRecordPage record={{ ...record, bird, sightings: [undated, sighting(2, 'Barry')] }} newSpotId={null} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('route')).toHaveTextContent('original spot-1 spot-2');
+    expect(screen.getAllByText(/^(Original Capture|Resighting)$/).map((l) => l.textContent)).toEqual([
+      'Resighting',
+      'Resighting',
+      'Original Capture',
+    ]);
+  });
 });
 
 const smallScreen = () =>
