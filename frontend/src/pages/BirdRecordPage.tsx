@@ -75,11 +75,13 @@ export function BirdRecordPage({
     return [...resightings, original];
   }, [record.sightings, bird, newSpotId]);
 
+  // Oldest first, so the ringing stays ahead of a sighting with the same date and time.
   const points = useMemo<MapPoint[]>(
     () =>
       entries
         .filter((e): e is Entry & { lat: number; lon: number } => e.lat != null && e.lon != null)
-        .map((e) => ({ id: e.id, date: e.dateIso, lat: e.lat, lon: e.lon })),
+        .map((e) => ({ id: e.id, date: e.dateIso, lat: e.lat, lon: e.lon }))
+        .reverse(),
     [entries],
   );
 

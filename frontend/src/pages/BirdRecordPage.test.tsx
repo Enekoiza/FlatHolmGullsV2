@@ -4,21 +4,25 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { BirdRecordPage } from './BirdRecordPage';
 import { saveJourneyPreference } from '../services/journey-preference';
+import { byDate } from '../journey';
 import type { BirdRecordDto, SightingDto } from '../services/api';
 
 vi.mock('../maps', () => ({
   TrackerMap: ({
+    sightings,
     selectedId,
     journey,
     focusKey,
     resetKey,
   }: {
+    sightings: { id: string; date: string }[];
     selectedId: string | null;
     journey?: { playing: boolean; onFinish: () => void };
     focusKey?: number;
     resetKey?: number;
   }) => (
     <>
+      <div data-testid="route">{byDate(sightings).map((s) => s.id).join(' ')}</div>
       <div data-testid="selected">{selectedId ?? 'none'}</div>
       <div data-testid="map">{`${journey?.playing ? 'playing' : 'static'} focus:${focusKey} reset:${resetKey}`}</div>
       <button type="button" onClick={journey?.onFinish}>
@@ -179,6 +183,28 @@ describe('BirdRecordPage journey', () => {
 
     expect(map()).toContain('static');
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('starts at the ringing when a sighting has the same date and time', () => {
+    const sameTime = sighting(1, 'Cardiff');
+    const bird = {
+      ...record.bird,
+      latitude: 51.376,
+      longitude: -3.122,
+      ringedDateUtc: sameTime.sightedDateUtc,
+    };
+
+    render(
+      <MemoryRouter>
+        <BirdRecordPage record={{ ...record, bird, sightings: [sameTime] }} newSpotId={null} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('route')).toHaveTextContent('original spot-1');
+    expect(screen.getAllByText(/^(Original Capture|Resighting)$/).map((l) => l.textContent)).toEqual([
+      'Resighting',
+      'Original Capture',
+    ]);
   });
 });
 
