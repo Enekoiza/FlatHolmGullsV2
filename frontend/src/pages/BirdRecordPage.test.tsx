@@ -226,3 +226,54 @@ describe('BirdRecordPage on small screens', () => {
     expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
   });
 });
+
+describe('BirdRecordPage centring', () => {
+  const scroll = vi.fn();
+  const centred = (behavior: ScrollBehavior) => ({ behavior, block: 'center' });
+
+  beforeEach(() => {
+    saveJourneyPreference(true);
+    scroll.mockClear();
+    HTMLElement.prototype.scrollIntoView = scroll;
+  });
+
+  it('centres the map when the record opens', () => {
+    render(page(null));
+
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(centred('instant'));
+  });
+
+  it('centres the map when switched on', async () => {
+    saveJourneyPreference(false);
+    const user = userEvent.setup();
+    render(page(null));
+
+    await user.click(screen.getByRole('switch'));
+
+    expect(scroll).toHaveBeenCalledExactlyOnceWith(centred('smooth'));
+  });
+
+  it('does not scroll when the animation is off', async () => {
+    const user = userEvent.setup();
+    render(page(null));
+    scroll.mockClear();
+
+    await user.click(screen.getByRole('switch'));
+
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('does not scroll after a new sighting', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <BirdRecordPage record={record} newSpotId={2} />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch'));
+
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});

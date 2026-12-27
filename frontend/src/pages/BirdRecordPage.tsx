@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
@@ -127,16 +127,27 @@ export function BirdRecordPage({
   const playing = canAnimate && animate && playedFor !== bird.publicId;
   const finishJourney = useCallback(() => setPlayedFor(bird.publicId), [bird.publicId]);
 
+  const mapRef = useRef<HTMLDivElement>(null);
+  // Not right after a submission: the confirmation above the map has to stay on screen.
+  const centreMap = (behavior: ScrollBehavior) => {
+    if (newSpotId == null) mapRef.current?.scrollIntoView({ behavior, block: 'center' });
+  };
+
+  useEffect(() => {
+    if (canAnimate && animate) centreMap('instant');
+    // Once per record; the switch centres it again itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bird.publicId]);
+
   const toggleAnimation = () => {
     saveJourneyPreference(!animate);
     setAnimate(!animate);
     setPlayedFor(null);
     if (animate) setResetKey((key) => key + 1);
+    else centreMap('smooth');
   };
 
   const dot = '#2f7d8f';
-
-  const mapRef = useRef<HTMLDivElement>(null);
 
   // Memoized so it keeps a stable identity across renders — passed as TrackerMap's onSelect,
   // which each SightingMarker's memoized eventHandlers depends on (see maps.tsx); an unstable
