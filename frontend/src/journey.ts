@@ -88,7 +88,7 @@ export function frameAt({ legs, finalStart, total }: Timeline, ms: number): Fram
   if (ms >= total) return { leg: last, phase: 'done', progress: 1 };
   if (ms >= finalStart) return { leg: last, phase: 'final', progress: 1 };
 
-  const leg = legs.findLastIndex((timing) => ms >= timing.start);
+  const leg = legs.filter((timing) => ms >= timing.start).length - 1;
   const { start, frameMs, drawMs } = legs[leg];
   const drawing = ms - start - frameMs;
   if (drawing < 0) return { leg, phase: 'frame', progress: 0 };
