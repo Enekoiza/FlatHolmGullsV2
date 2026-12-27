@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLegs,
   buildTimeline,
@@ -33,9 +33,42 @@ describe('buildLegs', () => {
 
     expect(leg.moves).toBe(false);
   });
+
+  it('labels a leg that ends on a missing date', () => {
+    const legs = buildLegs([
+      { ...RINGED, date: '' },
+      { ...WINTER, date: '0001-01-01T00:00:00' },
+    ]);
+
+    expect(legs).toHaveLength(1);
+    expect(legs[0]).toMatchObject({ dateLabel: 'Date unknown', elapsed: null });
+  });
+
+  it('keeps the date when the leg starts on a missing one', () => {
+    const legs = buildLegs([{ ...RINGED, date: '0001-01-01T00:00:00' }, WINTER]);
+
+    expect(legs).toHaveLength(1);
+    expect(legs[0]).toMatchObject({ dateLabel: '10/01/2025', elapsed: null });
+  });
 });
 
 describe('formatElapsed', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('counts calendar days across a clock change', () => {
+    vi.stubEnv('TZ', 'Europe/London');
+
+    expect(formatElapsed('2025-03-30T00:00:00', '2025-03-31T00:00:00')).toBe('1 day later');
+  });
+
+  it('ignores the time of day', () => {
+    expect(formatElapsed('2025-06-01T14:30:00', '2025-06-11T00:00:00')).toBe('10 days later');
+  });
+
+  it('omits the elapsed time for a legacy zero date', () => {
+    expect(formatElapsed('0001-01-01T00:00:00', '2025-01-02T00:00:00')).toBeNull();
+  });
+
   it('formats the elapsed time', () => {
     expect(formatElapsed('2025-01-01T00:00:00Z', '2025-01-01T12:00:00Z')).toBe('Same day');
     expect(formatElapsed('2025-01-01T00:00:00Z', '2025-01-02T00:00:00Z')).toBe('1 day later');

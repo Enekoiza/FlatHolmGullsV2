@@ -16,12 +16,17 @@ export interface Leg<T extends JourneyPoint = JourneyPoint> {
 
 const DAY_MS = 86_400_000;
 
+/** The API sends a legacy MySQL "0000-00-00" date as year 0001. */
+const isMissing = (iso: string) => !iso || iso.startsWith('0001-');
+const calendarDay = (iso: string) => Date.parse(iso.slice(0, 10));
+
 export function byDate<T extends { date: string }>(points: T[]): T[] {
   return [...points].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function formatElapsed(fromIso: string, toIso: string): string | null {
-  const days = Math.floor((Date.parse(toIso) - Date.parse(fromIso)) / DAY_MS);
+  if (isMissing(fromIso) || isMissing(toIso)) return null;
+  const days = (calendarDay(toIso) - calendarDay(fromIso)) / DAY_MS;
   if (Number.isNaN(days)) return null;
   if (days === 0) return 'Same day';
   return days === 1 ? '1 day later' : `${days.toLocaleString('en-GB')} days later`;
@@ -34,7 +39,7 @@ export function buildLegs<T extends JourneyPoint>(points: T[]): Leg<T>[] {
     return {
       from,
       to,
-      dateLabel: fmtDate(to.date.slice(0, 10)),
+      dateLabel: isMissing(to.date) ? 'Date unknown' : fmtDate(to.date.slice(0, 10)),
       elapsed: formatElapsed(from.date, to.date),
       moves: from.lat !== to.lat || from.lon !== to.lon,
     };
