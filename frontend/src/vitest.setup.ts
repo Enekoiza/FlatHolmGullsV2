@@ -60,6 +60,11 @@ if (typeof window.matchMedia !== 'function') {
   });
 }
 
+// jsdom does not implement scrolling an element into view.
+if (!('scrollIntoView' in Element.prototype)) {
+  Object.assign(Element.prototype, { scrollIntoView: () => {} });
+}
+
 // Testing Library's own auto-cleanup only registers when vitest's `globals` option is enabled
 // (it gates on a global `afterEach` existing) — this project imports test functions explicitly
 // instead, so without this, jsdom's one-document-per-file behaviour would let renders from

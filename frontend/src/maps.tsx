@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   MapContainer,
@@ -11,6 +11,15 @@ import {
 } from 'react-leaflet';
 import type { LatLngExpression } from 'leaflet';
 import { FH } from './utils';
+import {
+  MAX_LEG_ZOOM,
+  buildLegs,
+  buildTimeline,
+  byDate,
+  frameAt,
+  pointBetween,
+  shouldReframe,
+} from './journey';
 
 export interface MapPoint {
   id: string;
@@ -43,8 +52,21 @@ const plainIcon = L.divIcon({
 
 const pinFor = (selected: boolean) => (selected ? selectedIcon : plainIcon);
 
+const ROUTE_STYLE = { color: '#2f7d8f', weight: 2, opacity: 0.55, dashArray: '3 7' };
+const FIT_PADDING: [number, number] = [55, 55];
+const OVERVIEW_ZOOM = 7;
+
 /** Fit the map to a set of points whenever they change. */
-function FitBounds({ points, maxZoom = 7 }: { points: LatLngExpression[]; maxZoom?: number }) {
+function FitBounds({
+  points,
+  maxZoom = OVERVIEW_ZOOM,
+  resetKey = 0,
+}: {
+  points: LatLngExpression[];
+  maxZoom?: number;
+  /** Changing it fits the same points again. */
+  resetKey?: number;
+}) {
   const map = useMap();
   // A cheap positional signature — points is already memoized by the caller, so this only
   // matters when it genuinely changes, but avoids a full JSON.stringify of a potentially
@@ -55,13 +77,15 @@ function FitBounds({ points, maxZoom = 7 }: { points: LatLngExpression[]; maxZoo
   );
   useEffect(() => {
     if (points.length === 0) return;
+    // Leaflet re-measures a frame after a resize, too late for a fit the same resize asked for.
+    map.invalidateSize({ pan: false });
     if (points.length === 1) {
       map.setView(points[0], maxZoom);
     } else {
-      map.fitBounds(points as [number, number][], { padding: [55, 55], maxZoom });
+      map.fitBounds(points as [number, number][], { padding: FIT_PADDING, maxZoom });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
+  }, [sig, resetKey]);
   return null;
 }
 
@@ -185,13 +209,166 @@ export function PinPreviewMap({ lat, lon }: { lat: number; lon: number }) {
 /* Tracker map — route + sighting markers                              */
 /* ------------------------------------------------------------------ */
 
-function FlyToSelected({ sighting }: { sighting: MapPoint | null }) {
+/** Flies to the selection when it changes. Nothing moves while the journey is playing; `focusKey`
+ * asks again for a selection made to interrupt it, which may not have changed. */
+function FlyToSelected({
+  sighting,
+  paused,
+  focusKey,
+}: {
+  sighting: MapPoint | null;
+  paused: boolean;
+  focusKey: number;
+}) {
   const map = useMap();
   useEffect(() => {
-    if (!sighting) return;
+    if (!sighting || paused) return;
     map.flyTo([sighting.lat, sighting.lon], Math.max(map.getZoom(), 6), { duration: 0.8 });
-  }, [sighting, map]);
+    // `paused` is read, not watched: finishing the journey must not move the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sighting, focusKey, map]);
   return null;
+}
+
+
+interface JourneyView {
+  path: [number, number][];
+  head: [number, number] | null;
+  caption: string;
+}
+
+/** Plays the route leg by leg. Only this component re-renders on every frame. */
+function JourneyAnimation({
+  points,
+  onReach,
+  onFinish,
+}: {
+  points: MapPoint[];
+  onReach: (count: number) => void;
+  onFinish: () => void;
+}) {
+  const map = useMap();
+  const [view, setView] = useState<JourneyView | null>(null);
+  const finish = useRef(onFinish);
+
+  useEffect(() => {
+    finish.current = onFinish;
+  }, [onFinish]);
+
+  useEffect(() => {
+    const legs = buildLegs(points);
+    const timeline = buildTimeline(legs);
+    const all = points.map((p): [number, number] => [p.lat, p.lon]);
+    let frame = 0;
+    let startedAt: number | null = null;
+    let currentLeg = -1;
+    let overviewShown = false;
+
+    const frameLeg = (index: number) => {
+      const { from, to, moves } = legs[index];
+      const bounds = L.latLngBounds([from.lat, from.lon], [to.lat, to.lon]);
+      const reframe =
+        (moves || index === 0) &&
+        shouldReframe({
+          isFirstLeg: index === 0,
+          bothVisible: map.getBounds().contains(bounds),
+          currentZoom: map.getZoom(),
+          fitZoom: map.getBoundsZoom(bounds, false, L.point(FIT_PADDING).multiplyBy(2)),
+        });
+      if (!reframe) return;
+      map.flyToBounds(bounds, {
+        padding: FIT_PADDING,
+        maxZoom: MAX_LEG_ZOOM,
+        duration: Math.max(timeline.legs[index].frameMs, 200) / 1000,
+      });
+    };
+
+    const tick = (now: number) => {
+      startedAt ??= now;
+      const { leg, phase, progress } = frameAt(timeline, now - startedAt);
+
+      if (phase === 'done') {
+        // A hidden tab pauses the frames but not the clock, so 'final' may have been skipped.
+        if (!overviewShown) map.fitBounds(all, { padding: FIT_PADDING, maxZoom: OVERVIEW_ZOOM });
+        onReach(points.length);
+        finish.current();
+        return;
+      }
+
+      const { from, to, dateLabel, elapsed } = legs[leg];
+      const caption = elapsed ? `${dateLabel} · ${elapsed}` : dateLabel;
+
+      if (phase === 'final') {
+        if (!overviewShown) {
+          overviewShown = true;
+          onReach(points.length);
+          setView({ path: all, head: null, caption });
+          map.flyToBounds(all, { padding: FIT_PADDING, maxZoom: OVERVIEW_ZOOM, duration: 1 });
+        }
+      } else {
+        if (leg !== currentLeg) {
+          currentLeg = leg;
+          onReach(leg + 1);
+          frameLeg(leg);
+        }
+        const head = pointBetween(from, to, progress);
+        setView({ path: [...all.slice(0, leg + 1), head], head: phase === 'draw' ? head : null, caption });
+      }
+
+      frame = requestAnimationFrame(tick);
+    };
+
+    // Not `movestart`: the animation's own camera moves fire it too.
+    const container = map.getContainer();
+    const inputs = ['pointerdown', 'wheel', 'keydown'] as const;
+    const stopListening = () => inputs.forEach((type) => container.removeEventListener(type, interrupt, true));
+    function interrupt() {
+      stopListening();
+      cancelAnimationFrame(frame);
+      map.stop();
+      onReach(points.length);
+      finish.current();
+    }
+
+    const begin = () => {
+      inputs.forEach((type) => container.addEventListener(type, interrupt, true));
+      frame = requestAnimationFrame(tick);
+    };
+
+    onReach(1);
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver === 'undefined') {
+      begin();
+    } else {
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.intersectionRatio < 0.5) return;
+          observer?.disconnect();
+          begin();
+        },
+        { threshold: 0.5 },
+      );
+      observer.observe(container);
+    }
+
+    return () => {
+      observer?.disconnect();
+      stopListening();
+      cancelAnimationFrame(frame);
+    };
+  }, [points, map, onReach]);
+
+  if (!view) return null;
+
+  return (
+    <>
+      <Polyline positions={view.path} pathOptions={ROUTE_STYLE} />
+      {view.head && <Marker position={view.head} icon={selectedIcon} interactive={false} keyboard={false} />}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[1000] rounded-lg bg-cream px-3 py-1.5 font-mono text-[13px] text-ink shadow-md">
+        {view.caption}
+      </div>
+    </>
+  );
 }
 
 /** A single sighting marker with its own memoized eventHandlers — an inline object literal on
@@ -224,21 +401,27 @@ export function TrackerMap({
   sightings,
   selectedId,
   onSelect,
+  journey,
+  focusKey = 0,
+  resetKey = 0,
 }: {
   ring: string;
   sightings: MapPoint[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  journey?: { playing: boolean; onFinish: () => void };
+  focusKey?: number;
+  resetKey?: number;
 }) {
-  const ordered = useMemo(
-    () => [...sightings].sort((a, b) => a.date.localeCompare(b.date)),
-    [sightings],
-  );
+  const ordered = useMemo(() => byDate(sightings), [sightings]);
   const points = useMemo<LatLngExpression[]>(
     () => ordered.map((s) => [s.lat, s.lon]),
     [ordered],
   );
   const selected = sightings.find((s) => s.id === selectedId) ?? null;
+  const playing = journey?.playing ?? false;
+  const [reached, setReached] = useState(1);
+  const unreached = new Set(playing ? ordered.slice(reached).map((s) => s.id) : []);
 
   return (
     <MapContainer
@@ -250,17 +433,17 @@ export function TrackerMap({
     >
       <InvalidateOnMount />
       <TileLayer url={OSM_URL} attribution={OSM_ATTR} maxZoom={18} />
-      {points.length > 1 && (
-        <Polyline
-          positions={points}
-          pathOptions={{ color: '#2f7d8f', weight: 2, opacity: 0.55, dashArray: '3 7' }}
-        />
+      {!playing && points.length > 1 && <Polyline positions={points} pathOptions={ROUTE_STYLE} />}
+      {sightings
+        .filter((s) => !unreached.has(s.id))
+        .map((s) => (
+          <SightingMarker key={s.id} sighting={s} selected={s.id === selectedId} onSelect={onSelect} />
+        ))}
+      <FitBounds points={points} resetKey={resetKey} />
+      {journey?.playing && (
+        <JourneyAnimation points={ordered} onReach={setReached} onFinish={journey.onFinish} />
       )}
-      {sightings.map((s) => (
-        <SightingMarker key={s.id} sighting={s} selected={s.id === selectedId} onSelect={onSelect} />
-      ))}
-      <FitBounds points={points} />
-      <FlyToSelected sighting={selected} />
+      <FlyToSelected sighting={selected} paused={playing} focusKey={focusKey} />
     </MapContainer>
   );
 }

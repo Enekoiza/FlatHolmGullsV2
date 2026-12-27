@@ -1,14 +1,21 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { BirdRecordDto, PhotoDto } from '../services/api';
 import * as api from '../services/api';
 import type { MapPoint } from '../maps';
 import { distFromHome, displayRing } from '../utils';
+import { useSmallScreen } from '../use-small-screen';
 import type { RepeatSighting } from '../types';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
+import { Switch } from '../components/Switch';
+import { NewBadge } from '../components/NewBadge';
+import { loadJourneyPreference, saveJourneyPreference } from '../services/journey-preference';
 import { DownloadButtons } from '../components/DownloadButtons';
 import { CheckIcon, ImageIcon } from '../components/icons';
+
+/** The journey animation is announced as new until this moment, in the visitor's own time. */
+const JOURNEY_NEW_UNTIL = new Date(2027, 1, 1);
 
 interface Entry {
   id: string;
@@ -68,11 +75,13 @@ export function BirdRecordPage({
     return [...resightings, original];
   }, [record.sightings, bird, newSpotId]);
 
+  // Oldest first, so the ringing stays ahead of a sighting on the same day.
   const points = useMemo<MapPoint[]>(
     () =>
       entries
         .filter((e): e is Entry & { lat: number; lon: number } => e.lat != null && e.lon != null)
-        .map((e) => ({ id: e.id, date: e.dateIso, lat: e.lat, lon: e.lon })),
+        .map((e) => ({ id: e.id, date: e.dateIso, lat: e.lat, lon: e.lon }))
+        .reverse(),
     [entries],
   );
 
@@ -114,19 +123,64 @@ export function BirdRecordPage({
 
   const [viewingPhotos, setViewingPhotos] = useState<PhotoDto[] | null>(null);
 
-  const dot = '#2f7d8f';
+  const [animate, setAnimate] = useState(loadJourneyPreference);
+  // The bird whose journey has already played, so it runs once per record.
+  const [playedFor, setPlayedFor] = useState<string | null>(null);
+  const [focusKey, setFocusKey] = useState(0);
+  const [isNewFeature] = useState(() => Date.now() < JOURNEY_NEW_UNTIL.getTime());
+  const [resetKey, setResetKey] = useState(0);
+  const smallScreen = useSmallScreen();
+  const hasRoute = points.length > 1;
+  const canAnimate = !smallScreen && hasRoute;
+  const journeyPending = hasRoute && animate && playedFor !== bird.publicId;
+  const playing = !smallScreen && journeyPending;
+  const finishJourney = useCallback(() => setPlayedFor(bird.publicId), [bird.publicId]);
+
+  // Small screens show the static map, so shrinking to one ends the journey on the whole route.
+  const [wasSmallScreen, setWasSmallScreen] = useState(smallScreen);
+  if (wasSmallScreen !== smallScreen) {
+    setWasSmallScreen(smallScreen);
+    if (smallScreen && journeyPending) {
+      setPlayedFor(bird.publicId);
+      setResetKey((key) => key + 1);
+    }
+  }
 
   const mapRef = useRef<HTMLDivElement>(null);
+  // Not right after a submission: the confirmation above the map has to stay on screen.
+  const centreMap = (behavior: ScrollBehavior) => {
+    if (newSpotId == null) mapRef.current?.scrollIntoView({ behavior, block: 'center' });
+  };
+
+  useEffect(() => {
+    if (canAnimate && animate) centreMap('instant');
+    // Once per record; the switch centres it again itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bird.publicId]);
+
+  const toggleAnimation = () => {
+    saveJourneyPreference(!animate);
+    setAnimate(!animate);
+    setPlayedFor(null);
+    if (animate) setResetKey((key) => key + 1);
+    else centreMap('smooth');
+  };
+
+  const dot = '#2f7d8f';
 
   // Memoized so it keeps a stable identity across renders — passed as TrackerMap's onSelect,
   // which each SightingMarker's memoized eventHandlers depends on (see maps.tsx); an unstable
   // callback here would silently defeat that memoization.
   const selectEntry = useCallback((id: string) => {
     setSelectedId(id);
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    if (playing) {
+      finishJourney();
+      setFocusKey((key) => key + 1);
+    }
+    if (smallScreen) {
       mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, []);
+  }, [playing, finishJourney, smallScreen]);
 
   return (
     <div>
@@ -198,8 +252,25 @@ export function BirdRecordPage({
           className="min-w-0 flex-[2_1_420px] scroll-mt-[80px] rounded-2xl border border-navy-edge bg-navy-2 p-3 shadow-[0_6px_22px_rgba(20,38,47,0.12)]"
         >
           <div className="h-[588px] w-full overflow-hidden rounded-[11px]">
-            <TrackerMap ring={ring} sightings={points} selectedId={selectedId} onSelect={setSelectedId} />
+            <TrackerMap
+              ring={ring}
+              sightings={points}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              journey={{ playing, onFinish: finishJourney }}
+              focusKey={focusKey}
+              resetKey={resetKey}
+            />
           </div>
+          {canAnimate && (
+            <div className="mt-3 flex px-1 text-[13px] text-cream">
+              <label className="flex items-center gap-2.5 font-semibold">
+                <Switch checked={animate} onChange={toggleAnimation} aria-label="Animate journey" />
+                Animate journey
+                {isNewFeature && <NewBadge />}
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-[1_1_320px] flex-col">
@@ -232,11 +303,7 @@ export function BirdRecordPage({
                   <div className="mb-[5px] flex items-center gap-2">
                     <span className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: dot }} />
                     <span className="font-mono text-[13.5px] font-medium text-ink">{e.dateDisplay}</span>
-                    {e.isNew && (
-                      <span className="rounded-[20px] bg-rust px-[7px] py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
-                        New
-                      </span>
-                    )}
+                    {e.isNew && <NewBadge />}
                     <span
                       className={`ml-auto rounded-[20px] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.04em] ${
                         e.kind === 'original'
