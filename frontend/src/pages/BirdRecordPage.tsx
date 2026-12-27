@@ -128,9 +128,21 @@ export function BirdRecordPage({
   const [isNewFeature] = useState(() => Date.now() < JOURNEY_NEW_UNTIL.getTime());
   const [resetKey, setResetKey] = useState(0);
   const smallScreen = useSmallScreen();
-  const canAnimate = !smallScreen && points.length > 1;
-  const playing = canAnimate && animate && playedFor !== bird.publicId;
+  const hasRoute = points.length > 1;
+  const canAnimate = !smallScreen && hasRoute;
+  const journeyPending = hasRoute && animate && playedFor !== bird.publicId;
+  const playing = !smallScreen && journeyPending;
   const finishJourney = useCallback(() => setPlayedFor(bird.publicId), [bird.publicId]);
+
+  // Small screens show the static map, so shrinking to one ends the journey on the whole route.
+  const [wasSmallScreen, setWasSmallScreen] = useState(smallScreen);
+  if (wasSmallScreen !== smallScreen) {
+    setWasSmallScreen(smallScreen);
+    if (smallScreen && journeyPending) {
+      setPlayedFor(bird.publicId);
+      setResetKey((key) => key + 1);
+    }
+  }
 
   const mapRef = useRef<HTMLDivElement>(null);
   // Not right after a submission: the confirmation above the map has to stay on screen.

@@ -77,6 +77,8 @@ function FitBounds({
   );
   useEffect(() => {
     if (points.length === 0) return;
+    // Leaflet re-measures a frame after a resize, too late for a fit the same resize asked for.
+    map.invalidateSize({ pan: false });
     if (points.length === 1) {
       map.setView(points[0], maxZoom);
     } else {
@@ -286,6 +288,8 @@ function JourneyAnimation({
       const { leg, phase, progress } = frameAt(timeline, now - startedAt);
 
       if (phase === 'done') {
+        // A hidden tab pauses the frames but not the clock, so 'final' may have been skipped.
+        if (!overviewShown) map.fitBounds(all, { padding: FIT_PADDING, maxZoom: OVERVIEW_ZOOM });
         onReach(points.length);
         finish.current();
         return;

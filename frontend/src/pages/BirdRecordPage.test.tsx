@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { BirdRecordPage } from './BirdRecordPage';
@@ -224,6 +224,57 @@ describe('BirdRecordPage on small screens', () => {
     await user.click(screen.getByText('Cardiff'));
 
     expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+describe('BirdRecordPage when the screen becomes small', () => {
+  const map = () => screen.getByTestId('map').textContent;
+  let resizeTo: (small: boolean) => void;
+
+  beforeEach(() => {
+    saveJourneyPreference(true);
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    let matches = false;
+    const listeners = new Set<() => void>();
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches,
+          media: query,
+          addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+          removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+        }) as unknown as MediaQueryList,
+    );
+    resizeTo = (small) =>
+      act(() => {
+        matches = small;
+        listeners.forEach((listener) => listener());
+      });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('ends the journey on the whole route', () => {
+    render(page(null));
+    expect(map()).toBe('playing focus:0 reset:0');
+
+    resizeTo(true);
+    expect(map()).toBe('static focus:0 reset:1');
+
+    resizeTo(false);
+    expect(map()).toBe('static focus:0 reset:1');
+  });
+
+  it('leaves the map alone when the journey has already finished', async () => {
+    const user = userEvent.setup();
+    render(page(null));
+    await user.click(screen.getByText('finish'));
+
+    resizeTo(true);
+
+    expect(map()).toBe('static focus:0 reset:0');
   });
 });
 

@@ -64,6 +64,25 @@ describe('TrackerMap static view', () => {
 
     expect(flyTo).toHaveBeenCalledWith([WINTER.lat, WINTER.lon], expect.any(Number), { duration: 0.8 });
   });
+
+  it('measures a resized container before fitting again', () => {
+    const element = (resetKey: number) => (
+      <TrackerMap
+        ring="J64"
+        sightings={[SPRING, RINGED, WINTER]}
+        selectedId={null}
+        onSelect={() => {}}
+        resetKey={resetKey}
+      />
+    );
+    const { rerender } = render(element(0));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+
+    rerender(element(1));
+
+    expect(fitBounds).toHaveBeenCalledTimes(2);
+    expect((fitBounds.mock.contexts[1] as L.Map).getSize().x).toBe(400);
+  });
 });
 
 const ALL = [RINGED, WINTER, SPRING].map((p) => [p.lat, p.lon]);
@@ -142,6 +161,22 @@ describe('TrackerMap journey', () => {
     expect(flyToBounds).toHaveBeenLastCalledWith(ALL, expect.objectContaining({ maxZoom: 7 }));
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('shows the whole journey when a hidden tab skips the ending', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    const { onFinish } = playMap();
+    const runFrame = (now: number) => act(() => frames.shift()!(now));
+    runFrame(0);
+    runFrame(100);
+    fitBounds.mockClear();
+
+    runFrame(60_000);
+
+    expect(fitBounds).toHaveBeenCalledExactlyOnceWith(ALL, { padding: [55, 55], maxZoom: 7 });
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveLength(0);
   });
 
   it('does not fly to the initial selection after playing', () => {
