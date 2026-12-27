@@ -120,7 +120,12 @@ describe('BirdRecordPage journey', () => {
 
     expect(map()).toContain('playing');
     expect(toggle()).toBeChecked();
-    expect(screen.getByText(/do not show the actual flight path/)).toBeInTheDocument();
+  });
+
+  it('does not show a note about the lines', () => {
+    render(page(null));
+
+    expect(screen.queryByText(/actual flight path/)).not.toBeInTheDocument();
   });
 
   it('turns the animation off and remembers it', async () => {
@@ -133,7 +138,6 @@ describe('BirdRecordPage journey', () => {
 
     expect(map()).toContain('static');
     expect(toggle()).not.toBeChecked();
-    expect(screen.queryByText(/actual flight path/)).not.toBeInTheDocument();
   });
 
   it('restores the static view when switched off', async () => {

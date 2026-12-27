@@ -231,16 +231,11 @@ export function BirdRecordPage({
             />
           </div>
           {canAnimate && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-[13px] text-cream">
+            <div className="mt-3 flex px-1 text-[13px] text-cream">
               <label className="flex items-center gap-2.5 font-semibold">
                 <Switch checked={animate} onChange={toggleAnimation} aria-label="Animate journey" />
                 Animate journey
               </label>
-              {animate && (
-                <span className="text-[12px] opacity-80">
-                  Lines join sightings in date order. They do not show the actual flight path.
-                </span>
-              )}
             </div>
           )}
         </div>
