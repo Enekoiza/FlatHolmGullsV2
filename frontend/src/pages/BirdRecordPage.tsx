@@ -7,6 +7,8 @@ import { distFromHome, displayRing } from '../utils';
 import type { RepeatSighting } from '../types';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
+import { Switch } from '../components/Switch';
+import { loadJourneyPreference, saveJourneyPreference } from '../services/journey-preference';
 import { DownloadButtons } from '../components/DownloadButtons';
 import { CheckIcon, ImageIcon } from '../components/icons';
 
@@ -114,6 +116,22 @@ export function BirdRecordPage({
 
   const [viewingPhotos, setViewingPhotos] = useState<PhotoDto[] | null>(null);
 
+  const [animate, setAnimate] = useState(loadJourneyPreference);
+  // The bird whose journey has already played, so it runs once per record.
+  const [playedFor, setPlayedFor] = useState<string | null>(null);
+  const [focusKey, setFocusKey] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
+  const canAnimate = points.length > 1;
+  const playing = canAnimate && animate && playedFor !== bird.publicId;
+  const finishJourney = useCallback(() => setPlayedFor(bird.publicId), [bird.publicId]);
+
+  const toggleAnimation = () => {
+    saveJourneyPreference(!animate);
+    setAnimate(!animate);
+    setPlayedFor(null);
+    if (animate) setResetKey((key) => key + 1);
+  };
+
   const dot = '#2f7d8f';
 
   const mapRef = useRef<HTMLDivElement>(null);
@@ -123,10 +141,14 @@ export function BirdRecordPage({
   // callback here would silently defeat that memoization.
   const selectEntry = useCallback((id: string) => {
     setSelectedId(id);
+    if (playing) {
+      finishJourney();
+      setFocusKey((key) => key + 1);
+    }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, []);
+  }, [playing, finishJourney]);
 
   return (
     <div>
@@ -198,8 +220,29 @@ export function BirdRecordPage({
           className="min-w-0 flex-[2_1_420px] scroll-mt-[80px] rounded-2xl border border-navy-edge bg-navy-2 p-3 shadow-[0_6px_22px_rgba(20,38,47,0.12)]"
         >
           <div className="h-[588px] w-full overflow-hidden rounded-[11px]">
-            <TrackerMap ring={ring} sightings={points} selectedId={selectedId} onSelect={setSelectedId} />
+            <TrackerMap
+              ring={ring}
+              sightings={points}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              journey={{ playing, onFinish: finishJourney }}
+              focusKey={focusKey}
+              resetKey={resetKey}
+            />
           </div>
+          {canAnimate && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-[13px] text-cream">
+              <label className="flex items-center gap-2.5 font-semibold">
+                <Switch checked={animate} onChange={toggleAnimation} aria-label="Animate journey" />
+                Animate journey
+              </label>
+              {animate && (
+                <span className="text-[12px] opacity-80">
+                  Lines join sightings in date order. They do not show the actual flight path.
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-[1_1_320px] flex-col">

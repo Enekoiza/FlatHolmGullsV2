@@ -84,7 +84,10 @@ function playMap(selectedId: string | null = null) {
   return { ...view, onFinish, element };
 }
 
-const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const advance = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 const sightingPins = (container: HTMLElement) =>
   container.querySelectorAll('.leaflet-marker-icon.leaflet-interactive').length;
 const flownToSelection = () => flyTo.mock.calls.filter(([, , options]) => options?.duration === 0.8);

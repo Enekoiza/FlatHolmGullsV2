@@ -1,12 +1,31 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { BirdRecordPage } from './BirdRecordPage';
+import { saveJourneyPreference } from '../services/journey-preference';
 import type { BirdRecordDto, SightingDto } from '../services/api';
 
 vi.mock('../maps', () => ({
-  TrackerMap: ({ selectedId }: { selectedId: string | null }) => <div data-testid="selected">{selectedId ?? 'none'}</div>,
+  TrackerMap: ({
+    selectedId,
+    journey,
+    focusKey,
+    resetKey,
+  }: {
+    selectedId: string | null;
+    journey?: { playing: boolean; onFinish: () => void };
+    focusKey?: number;
+    resetKey?: number;
+  }) => (
+    <>
+      <div data-testid="selected">{selectedId ?? 'none'}</div>
+      <div data-testid="map">{`${journey?.playing ? 'playing' : 'static'} focus:${focusKey} reset:${resetKey}`}</div>
+      <button type="button" onClick={journey?.onFinish}>
+        finish
+      </button>
+    </>
+  ),
 }));
 
 function sighting(spotId: number, placeName: string): SightingDto {
@@ -84,5 +103,77 @@ describe('BirdRecordPage selection', () => {
     rerender(page(null));
 
     expect(selected()).toBe('spot-2');
+  });
+});
+
+describe('BirdRecordPage journey', () => {
+  // The preference outlives a test, in storage and in the module's fallback.
+  beforeEach(() => {
+    saveJourneyPreference(true);
+  });
+
+  const map = () => screen.getByTestId('map').textContent;
+  const toggle = () => screen.getByRole('switch', { name: 'Animate journey' });
+
+  it('plays when the record opens', () => {
+    render(page(null));
+
+    expect(map()).toContain('playing');
+    expect(toggle()).toBeChecked();
+    expect(screen.getByText(/do not show the actual flight path/)).toBeInTheDocument();
+  });
+
+  it('turns the animation off and remembers it', async () => {
+    const user = userEvent.setup();
+    const first = render(page(null));
+
+    await user.click(toggle());
+    first.unmount();
+    render(page(null));
+
+    expect(map()).toContain('static');
+    expect(toggle()).not.toBeChecked();
+    expect(screen.queryByText(/actual flight path/)).not.toBeInTheDocument();
+  });
+
+  it('restores the static view when switched off', async () => {
+    const user = userEvent.setup();
+    render(page(null));
+
+    await user.click(toggle());
+
+    expect(map()).toBe('static focus:0 reset:1');
+  });
+
+  it('plays again when switched on', async () => {
+    const user = userEvent.setup();
+    render(page(null));
+    await user.click(screen.getByText('finish'));
+    expect(map()).toContain('static');
+
+    await user.click(toggle());
+    await user.click(toggle());
+
+    expect(map()).toContain('playing');
+  });
+
+  it('stops when a history entry is chosen', async () => {
+    const user = userEvent.setup();
+    render(page(1));
+
+    await user.click(screen.getByText('Cardiff'));
+
+    expect(map()).toBe('static focus:1 reset:0');
+  });
+
+  it('hides the switch with fewer than two located sightings', () => {
+    render(
+      <MemoryRouter>
+        <BirdRecordPage record={{ ...record, sightings: [sighting(1, 'Cardiff')] }} newSpotId={null} />
+      </MemoryRouter>,
+    );
+
+    expect(map()).toContain('static');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 });

@@ -52,8 +52,21 @@ const plainIcon = L.divIcon({
 
 const pinFor = (selected: boolean) => (selected ? selectedIcon : plainIcon);
 
+const ROUTE_STYLE = { color: '#2f7d8f', weight: 2, opacity: 0.55, dashArray: '3 7' };
+const FIT_PADDING: [number, number] = [55, 55];
+const OVERVIEW_ZOOM = 7;
+
 /** Fit the map to a set of points whenever they change. */
-function FitBounds({ points, maxZoom = 7 }: { points: LatLngExpression[]; maxZoom?: number }) {
+function FitBounds({
+  points,
+  maxZoom = OVERVIEW_ZOOM,
+  resetKey = 0,
+}: {
+  points: LatLngExpression[];
+  maxZoom?: number;
+  /** Changing it fits the same points again. */
+  resetKey?: number;
+}) {
   const map = useMap();
   // A cheap positional signature — points is already memoized by the caller, so this only
   // matters when it genuinely changes, but avoids a full JSON.stringify of a potentially
@@ -67,10 +80,10 @@ function FitBounds({ points, maxZoom = 7 }: { points: LatLngExpression[]; maxZoo
     if (points.length === 1) {
       map.setView(points[0], maxZoom);
     } else {
-      map.fitBounds(points as [number, number][], { padding: [55, 55], maxZoom });
+      map.fitBounds(points as [number, number][], { padding: FIT_PADDING, maxZoom });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
+  }, [sig, resetKey]);
   return null;
 }
 
@@ -215,9 +228,6 @@ function FlyToSelected({
   return null;
 }
 
-const ROUTE_STYLE = { color: '#2f7d8f', weight: 2, opacity: 0.55, dashArray: '3 7' };
-const FIT_PADDING: [number, number] = [55, 55];
-const OVERVIEW_ZOOM = 7;
 
 interface JourneyView {
   path: [number, number][];
@@ -389,6 +399,7 @@ export function TrackerMap({
   onSelect,
   journey,
   focusKey = 0,
+  resetKey = 0,
 }: {
   ring: string;
   sightings: MapPoint[];
@@ -396,6 +407,7 @@ export function TrackerMap({
   onSelect: (id: string) => void;
   journey?: { playing: boolean; onFinish: () => void };
   focusKey?: number;
+  resetKey?: number;
 }) {
   const ordered = useMemo(() => byDate(sightings), [sightings]);
   const points = useMemo<LatLngExpression[]>(
@@ -423,7 +435,7 @@ export function TrackerMap({
         .map((s) => (
           <SightingMarker key={s.id} sighting={s} selected={s.id === selectedId} onSelect={onSelect} />
         ))}
-      <FitBounds points={points} />
+      <FitBounds points={points} resetKey={resetKey} />
       {journey?.playing && (
         <JourneyAnimation points={ordered} onReach={setReached} onFinish={journey.onFinish} />
       )}
