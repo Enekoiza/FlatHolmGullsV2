@@ -277,3 +277,29 @@ describe('BirdRecordPage centring', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 });
+
+describe('BirdRecordPage New badge', () => {
+  // `page` selects no new sighting, so the history shows no "New" of its own.
+  const renderOn = (now: Date) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    saveJourneyPreference(true);
+    render(page(null));
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the New badge until the end of January 2027', () => {
+    renderOn(new Date(2027, 0, 31, 23, 59));
+
+    expect(screen.getByText('New')).toBeInTheDocument();
+  });
+
+  it('hides the New badge from 1 February 2027', () => {
+    renderOn(new Date(2027, 1, 1, 0, 0));
+
+    expect(screen.queryByText('New')).not.toBeInTheDocument();
+  });
+});

@@ -9,9 +9,13 @@ import type { RepeatSighting } from '../types';
 import { TrackerMap } from '../maps';
 import { PhotoModal } from '../components/PhotoModal';
 import { Switch } from '../components/Switch';
+import { NewBadge } from '../components/NewBadge';
 import { loadJourneyPreference, saveJourneyPreference } from '../services/journey-preference';
 import { DownloadButtons } from '../components/DownloadButtons';
 import { CheckIcon, ImageIcon } from '../components/icons';
+
+/** The journey animation is announced as new until this moment, in the visitor's own time. */
+const JOURNEY_NEW_UNTIL = new Date(2027, 1, 1);
 
 interface Entry {
   id: string;
@@ -121,6 +125,7 @@ export function BirdRecordPage({
   // The bird whose journey has already played, so it runs once per record.
   const [playedFor, setPlayedFor] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(0);
+  const [isNewFeature] = useState(() => Date.now() < JOURNEY_NEW_UNTIL.getTime());
   const [resetKey, setResetKey] = useState(0);
   const smallScreen = useSmallScreen();
   const canAnimate = !smallScreen && points.length > 1;
@@ -248,6 +253,7 @@ export function BirdRecordPage({
               <label className="flex items-center gap-2.5 font-semibold">
                 <Switch checked={animate} onChange={toggleAnimation} aria-label="Animate journey" />
                 Animate journey
+                {isNewFeature && <NewBadge />}
               </label>
             </div>
           )}
@@ -283,11 +289,7 @@ export function BirdRecordPage({
                   <div className="mb-[5px] flex items-center gap-2">
                     <span className="h-[9px] w-[9px] flex-none rounded-full" style={{ background: dot }} />
                     <span className="font-mono text-[13.5px] font-medium text-ink">{e.dateDisplay}</span>
-                    {e.isNew && (
-                      <span className="rounded-[20px] bg-rust px-[7px] py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
-                        New
-                      </span>
-                    )}
+                    {e.isNew && <NewBadge />}
                     <span
                       className={`ml-auto rounded-[20px] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.04em] ${
                         e.kind === 'original'
