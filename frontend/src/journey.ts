@@ -40,3 +40,80 @@ export function buildLegs<T extends JourneyPoint>(points: T[]): Leg<T>[] {
     };
   });
 }
+
+export const MAX_LEG_ZOOM = 10;
+
+const FRAME_MS = 600;
+const DRAW_MS = 900;
+const STILL_MS = 700;
+const FINAL_MS = 1200;
+const MAX_TOTAL_MS = 15_000;
+
+export interface LegTiming {
+  start: number;
+  frameMs: number;
+  drawMs: number;
+}
+
+export interface Timeline {
+  legs: LegTiming[];
+  finalStart: number;
+  total: number;
+}
+
+export interface Frame {
+  leg: number;
+  phase: 'frame' | 'draw' | 'final' | 'done';
+  progress: number;
+}
+
+export function buildTimeline(legs: Leg[]): Timeline {
+  const wanted = legs.reduce((sum, leg) => sum + (leg.moves ? FRAME_MS + DRAW_MS : STILL_MS), 0);
+  const scale = Math.min(1, (MAX_TOTAL_MS - FINAL_MS) / wanted);
+  let start = 0;
+  const timings = legs.map((leg) => {
+    const timing = {
+      start,
+      frameMs: leg.moves ? FRAME_MS * scale : 0,
+      drawMs: (leg.moves ? DRAW_MS : STILL_MS) * scale,
+    };
+    start += timing.frameMs + timing.drawMs;
+    return timing;
+  });
+  return { legs: timings, finalStart: start, total: start + FINAL_MS };
+}
+
+export function frameAt({ legs, finalStart, total }: Timeline, ms: number): Frame {
+  const last = legs.length - 1;
+  if (ms >= total) return { leg: last, phase: 'done', progress: 1 };
+  if (ms >= finalStart) return { leg: last, phase: 'final', progress: 1 };
+
+  const leg = legs.findLastIndex((timing) => ms >= timing.start);
+  const { start, frameMs, drawMs } = legs[leg];
+  const drawing = ms - start - frameMs;
+  if (drawing < 0) return { leg, phase: 'frame', progress: 0 };
+  return { leg, phase: 'draw', progress: drawing / drawMs };
+}
+
+const toMercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+const fromMercator = (y: number) => ((Math.atan(Math.exp(y)) - Math.PI / 4) * 360) / Math.PI;
+
+/** Interpolates in the map's projection, so the growing line lies on top of the finished one. */
+export function pointBetween(from: JourneyPoint, to: JourneyPoint, progress: number): [number, number] {
+  const y = toMercator(from.lat) + (toMercator(to.lat) - toMercator(from.lat)) * progress;
+  return [fromMercator(y), from.lon + (to.lon - from.lon) * progress];
+}
+
+export function shouldReframe({
+  isFirstLeg,
+  bothVisible,
+  currentZoom,
+  fitZoom,
+}: {
+  isFirstLeg: boolean;
+  bothVisible: boolean;
+  currentZoom: number;
+  fitZoom: number;
+}): boolean {
+  return isFirstLeg || !bothVisible || Math.min(fitZoom, MAX_LEG_ZOOM) - currentZoom >= 2;
+}

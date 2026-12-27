@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildLegs, formatElapsed } from './journey';
+import {
+  buildLegs,
+  buildTimeline,
+  formatElapsed,
+  frameAt,
+  pointBetween,
+  shouldReframe,
+} from './journey';
 
 const RINGED = { date: '2024-06-01T00:00:00Z', lat: 51.376, lon: -3.122 };
 const WINTER = { date: '2025-01-10T00:00:00Z', lat: 36.72, lon: -4.42 };
@@ -37,5 +44,69 @@ describe('formatElapsed', () => {
 
   it('omits the elapsed time when a date is missing', () => {
     expect(formatElapsed('', '2025-01-02T00:00:00Z')).toBeNull();
+  });
+});
+
+const manyLegs = (count: number) =>
+  buildLegs(
+    Array.from({ length: count + 1 }, (_, i) => ({
+      date: `2025-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
+      lat: 40 + i / 10,
+      lon: -4,
+    })),
+  );
+
+describe('buildTimeline', () => {
+  it('caps a long journey at 15 seconds', () => {
+    expect(buildTimeline(manyLegs(25)).total).toBeLessThanOrEqual(15_000);
+  });
+
+  it('frames before drawing', () => {
+    const timeline = buildTimeline(manyLegs(2));
+
+    expect(frameAt(timeline, 0)).toEqual({ leg: 0, phase: 'frame', progress: 0 });
+    expect(frameAt(timeline, timeline.legs[0].frameMs)).toEqual({ leg: 0, phase: 'draw', progress: 0 });
+  });
+
+  it('interpolates the line within a leg', () => {
+    const timeline = buildTimeline(manyLegs(2));
+    const { frameMs, drawMs } = timeline.legs[0];
+
+    expect(frameAt(timeline, frameMs + drawMs / 2)).toEqual({ leg: 0, phase: 'draw', progress: 0.5 });
+    const head = pointBetween(RINGED, WINTER, 0.5);
+    expect(head[1]).toBeCloseTo((RINGED.lon + WINTER.lon) / 2);
+    expect(head[0]).toBeGreaterThan(WINTER.lat);
+    expect(head[0]).toBeLessThan(RINGED.lat);
+  });
+
+  it('finishes on the whole journey', () => {
+    const timeline = buildTimeline(manyLegs(2));
+
+    expect(frameAt(timeline, timeline.finalStart)).toMatchObject({ leg: 1, phase: 'final' });
+    expect(frameAt(timeline, timeline.total)).toMatchObject({ leg: 1, phase: 'done' });
+  });
+});
+
+describe('shouldReframe', () => {
+  const view = { isFirstLeg: false, bothVisible: true, currentZoom: 6, fitZoom: 7 };
+
+  it('always frames the first leg', () => {
+    expect(shouldReframe({ ...view, isFirstLeg: true })).toBe(true);
+  });
+
+  it('keeps the camera when both points are clearly visible', () => {
+    expect(shouldReframe(view)).toBe(false);
+  });
+
+  it('reframes when a point is out of view', () => {
+    expect(shouldReframe({ ...view, bothVisible: false })).toBe(true);
+  });
+
+  it('reframes when the leg would look tiny', () => {
+    expect(shouldReframe({ ...view, fitZoom: 8 })).toBe(true);
+  });
+
+  it('limits the zoom for nearby points', () => {
+    expect(shouldReframe({ ...view, currentZoom: 9, fitZoom: 18 })).toBe(false);
   });
 });
