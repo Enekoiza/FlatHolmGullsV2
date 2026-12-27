@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import L from 'leaflet';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { TrackerMap, type MapPoint } from './maps';
@@ -10,6 +10,7 @@ const SPRING: MapPoint = { id: 'spot-2', date: '2025-04-02T00:00:00Z', lat: 43.5
 let addLayer: MockInstance<L.Map['addLayer']>;
 let fitBounds: MockInstance<L.Map['fitBounds']>;
 let flyTo: MockInstance<L.Map['flyTo']>;
+let flyToBounds: MockInstance<L.Map['flyToBounds']>;
 
 // Leaflet sizes the map from its container, which jsdom always reports as zero by zero.
 beforeEach(() => {
@@ -18,6 +19,7 @@ beforeEach(() => {
   addLayer = vi.spyOn(L.Map.prototype, 'addLayer');
   fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
   flyTo = vi.spyOn(L.Map.prototype, 'flyTo');
+  flyToBounds = vi.spyOn(L.Map.prototype, 'flyToBounds');
 });
 
 afterEach(() => {
@@ -63,3 +65,128 @@ describe('TrackerMap static view', () => {
     expect(flyTo).toHaveBeenCalledWith([WINTER.lat, WINTER.lon], expect.any(Number), { duration: 0.8 });
   });
 });
+
+const ALL = [RINGED, WINTER, SPRING].map((p) => [p.lat, p.lon]);
+
+function playMap(selectedId: string | null = null) {
+  const onFinish = vi.fn();
+  const element = (playing: boolean, selected = selectedId, focusKey = 0) => (
+    <TrackerMap
+      ring="J64"
+      sightings={[SPRING, RINGED, WINTER]}
+      selectedId={selected}
+      onSelect={() => {}}
+      journey={{ playing, onFinish }}
+      focusKey={focusKey}
+    />
+  );
+  const view = render(element(true));
+  return { ...view, onFinish, element };
+}
+
+const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const sightingPins = (container: HTMLElement) =>
+  container.querySelectorAll('.leaflet-marker-icon.leaflet-interactive').length;
+const flownToSelection = () => flyTo.mock.calls.filter(([, , options]) => options?.duration === 0.8);
+
+describe('TrackerMap journey', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws the legs one by one', () => {
+    const { container } = playMap();
+
+    advance(100);
+    expect(drawnLine()).toHaveLength(2);
+    expect(sightingPins(container)).toBe(1);
+
+    advance(1600);
+    expect(drawnLine()).toHaveLength(3);
+    expect(sightingPins(container)).toBe(2);
+  });
+
+  it('frames both points of the leg before drawing it', () => {
+    playMap();
+
+    advance(50);
+
+    const [bounds, options] = flyToBounds.mock.calls[0];
+    expect(L.latLngBounds(bounds as L.LatLngBoundsLiteral).contains([WINTER.lat, WINTER.lon])).toBe(true);
+    expect(options).toMatchObject({ maxZoom: 10 });
+  });
+
+  it('shows the date and elapsed time of each leg', () => {
+    const { container } = playMap();
+
+    advance(100);
+    expect(container).toHaveTextContent('10/01/2025 · 223 days later');
+
+    advance(1600);
+    expect(container).toHaveTextContent('02/04/2025 · 82 days later');
+  });
+
+  it('ends on the whole journey and stops', () => {
+    const { onFinish } = playMap();
+
+    advance(20_000);
+
+    expect(flyToBounds).toHaveBeenLastCalledWith(ALL, expect.objectContaining({ maxZoom: 7 }));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not fly to the initial selection after playing', () => {
+    const { rerender, element } = playMap('spot-1');
+
+    advance(20_000);
+    rerender(element(false));
+
+    expect(flownToSelection()).toHaveLength(0);
+  });
+
+  it('waits until the map is visible', () => {
+    stubVisibility();
+    const { container } = playMap();
+
+    advance(5000);
+
+    expect(flyToBounds).not.toHaveBeenCalled();
+    expect(sightingPins(container)).toBe(1);
+  });
+
+  it('starts once half the map is on screen', () => {
+    const show = stubVisibility();
+    playMap();
+
+    act(() => show(0.4));
+    advance(100);
+    expect(flyToBounds).not.toHaveBeenCalled();
+
+    act(() => show(0.5));
+    advance(100);
+    expect(flyToBounds).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Stands in for IntersectionObserver, which jsdom does not implement. */
+function stubVisibility() {
+  let report: IntersectionObserverCallback;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        report = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return (intersectionRatio: number) =>
+    report([{ intersectionRatio } as IntersectionObserverEntry], {} as IntersectionObserver);
+}
