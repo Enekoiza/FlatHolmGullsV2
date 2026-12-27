@@ -206,6 +206,25 @@ describe('BirdRecordPage journey', () => {
       'Original Capture',
     ]);
   });
+
+  it('starts at the ringing when it is later in the day than the sightings', () => {
+    const midnight = sighting(1, 'Cardiff');
+    const morning = { ...sighting(2, 'Barry'), sightedDateUtc: '2026-01-01T09:00:00Z' };
+    const bird = {
+      ...record.bird,
+      latitude: 51.376,
+      longitude: -3.122,
+      ringedDateUtc: '2026-01-01T14:30:00Z',
+    };
+
+    render(
+      <MemoryRouter>
+        <BirdRecordPage record={{ ...record, bird, sightings: [midnight, morning] }} newSpotId={null} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('route')).toHaveTextContent('original spot-1 spot-2');
+  });
 });
 
 const smallScreen = () =>

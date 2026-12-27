@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLegs,
   buildTimeline,
+  byDate,
   formatElapsed,
   frameAt,
   pointBetween,
@@ -11,6 +12,24 @@ import {
 const RINGED = { date: '2024-06-01T00:00:00Z', lat: 51.376, lon: -3.122 };
 const WINTER = { date: '2025-01-10T00:00:00Z', lat: 36.72, lon: -4.42 };
 const SPRING = { date: '2025-04-02T00:00:00Z', lat: 43.54, lon: -5.65 };
+
+describe('byDate', () => {
+  it('orders by calendar day and keeps the given order within a day', () => {
+    const afternoon = { date: '2025-06-01T14:30:00Z' };
+    const midnight = { date: '2025-06-01T00:00:00Z' };
+    const earlier = { date: '2025-05-31T23:00:00Z' };
+    const zero = { date: '0001-01-01T00:00:00' };
+    const empty = { date: '' };
+
+    expect(byDate([afternoon, midnight, earlier, zero, empty])).toEqual([
+      empty,
+      zero,
+      earlier,
+      afternoon,
+      midnight,
+    ]);
+  });
+});
 
 describe('buildLegs', () => {
   it('builds legs in date order', () => {
