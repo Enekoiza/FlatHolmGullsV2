@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { CONTACT_EMAIL } from '../data/contact';
 
-const LAST_UPDATED = '14 December 2026';
+const LAST_UPDATED = '27 December 2026';
 const RESEND_DPA_URL = 'https://resend.com/legal/dpa';
 const GOOGLE_PRIVACY_URL = 'https://policies.google.com/privacy';
 const GOOGLE_FONTS_PRIVACY_URL = 'https://fonts.google.com/faq#privacy';
@@ -226,7 +226,8 @@ export function PrivacyPage() {
             device&quot;. If you do, your name and email are saved in your browser&apos;s local storage so the form is
             filled in next time. Remembering them doesn&apos;t send them anywhere, and switching it off deletes them.
             Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown
-            again. Administrators&apos; browsers also store a login token.
+            again. On a bird&apos;s record it notes whether you have switched off the journey animation, or switched it
+            back on. Administrators&apos; browsers also store a login token.
           </p>
         </Section>
 

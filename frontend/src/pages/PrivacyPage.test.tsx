@@ -24,6 +24,11 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/whether you have seen the guide to recording several gulls/i)).toBeInTheDocument();
   });
 
+  it('mentions that the journey animation choice is remembered', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/whether you have switched off the journey animation/i)).toBeInTheDocument();
+  });
+
   it('warns that original photos keep their location data', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/original file can be opened by anyone/i)).toBeInTheDocument();
