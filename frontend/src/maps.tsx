@@ -11,6 +11,7 @@ import {
 } from 'react-leaflet';
 import type { LatLngExpression } from 'leaflet';
 import { FH } from './utils';
+import { byDate } from './journey';
 
 export interface MapPoint {
   id: string;
@@ -230,10 +231,7 @@ export function TrackerMap({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const ordered = useMemo(
-    () => [...sightings].sort((a, b) => a.date.localeCompare(b.date)),
-    [sightings],
-  );
+  const ordered = useMemo(() => byDate(sightings), [sightings]);
   const points = useMemo<LatLngExpression[]>(
     () => ordered.map((s) => [s.lat, s.lon]),
     [ordered],
