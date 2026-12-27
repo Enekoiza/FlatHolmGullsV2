@@ -304,7 +304,20 @@ function JourneyAnimation({
       frame = requestAnimationFrame(tick);
     };
 
+    // Not `movestart`: the animation's own camera moves fire it too.
+    const container = map.getContainer();
+    const inputs = ['pointerdown', 'wheel', 'keydown'] as const;
+    const stopListening = () => inputs.forEach((type) => container.removeEventListener(type, interrupt, true));
+    function interrupt() {
+      stopListening();
+      cancelAnimationFrame(frame);
+      map.stop();
+      onReach(points.length);
+      finish.current();
+    }
+
     const begin = () => {
+      inputs.forEach((type) => container.addEventListener(type, interrupt, true));
       frame = requestAnimationFrame(tick);
     };
 
@@ -321,11 +334,12 @@ function JourneyAnimation({
         },
         { threshold: 0.5 },
       );
-      observer.observe(map.getContainer());
+      observer.observe(container);
     }
 
     return () => {
       observer?.disconnect();
+      stopListening();
       cancelAnimationFrame(frame);
     };
   }, [points, map, onReach]);

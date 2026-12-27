@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import L from 'leaflet';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { TrackerMap, type MapPoint } from './maps';
@@ -148,6 +148,51 @@ describe('TrackerMap journey', () => {
     rerender(element(false));
 
     expect(flownToSelection()).toHaveLength(0);
+  });
+
+  it('completes the route when the map is touched', () => {
+    const { container, onFinish } = playMap();
+    advance(100);
+
+    fireEvent.pointerDown(container.querySelector('.leaflet-container')!);
+
+    advance(20_000);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(flyToBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the camera where the visitor put it', () => {
+    const stop = vi.spyOn(L.Map.prototype, 'stop');
+    const { container, rerender, element } = playMap('spot-1');
+    advance(100);
+    const moves = flyToBounds.mock.calls.length;
+
+    fireEvent.wheel(container.querySelector('.leaflet-container')!);
+    rerender(element(false));
+    advance(5000);
+
+    expect(stop).toHaveBeenCalled();
+    expect(flyToBounds).toHaveBeenCalledTimes(moves);
+    expect(flownToSelection()).toHaveLength(0);
+  });
+
+  it('flies to an entry chosen while playing', () => {
+    const { rerender, element } = playMap('spot-1');
+    advance(100);
+
+    rerender(element(false, 'spot-1', 1));
+
+    expect(flownToSelection()).toHaveLength(1);
+  });
+
+  it('cancels pending frames on unmount', () => {
+    const { unmount } = playMap();
+    advance(100);
+
+    unmount();
+    advance(20_000);
+
+    expect(flyToBounds).toHaveBeenCalledTimes(1);
   });
 
   it('waits until the map is visible', () => {
