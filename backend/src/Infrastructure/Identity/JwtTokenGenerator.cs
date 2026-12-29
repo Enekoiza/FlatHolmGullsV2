@@ -18,16 +18,17 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         this.clock = clock;
     }
 
-    public JwtToken Generate(AuthenticatedUser user)
+    public JwtToken Generate(AuthenticatedUser user, TimeSpan? lifetime = null)
     {
         var now = this.clock.UtcNow;
-        var expires = now.AddMinutes(this.options.ExpiryMinutes);
+        var expires = now + (lifetime ?? TimeSpan.FromMinutes(this.options.ExpiryMinutes));
 
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.UserId),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.UniqueName, user.UserName),
+            new(AuthenticatedUser.SessionClaim, AuthenticatedUser.SessionKey(user.SecurityStamp)),
         };
 
         if (!string.IsNullOrWhiteSpace(user.Email))

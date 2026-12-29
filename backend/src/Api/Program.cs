@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using Api.Common;
 using Api.Endpoints;
 using Application;
+using Application.Abstractions;
 using Infrastructure;
 using Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -74,6 +76,24 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1),
+        };
+
+        // A signature alone would keep a banned, deleted or re-passworded account signed in until
+        // its token expired, so every authenticated request is checked against the account.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var sessionKey = context.Principal?.FindFirstValue(AuthenticatedUser.SessionClaim);
+                var accounts = context.HttpContext.RequestServices.GetRequiredService<IUserAccounts>();
+
+                if (userId is null || sessionKey is null
+                    || !await accounts.IsSessionValidAsync(userId, sessionKey, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("The session is no longer valid.");
+                }
+            },
         };
     });
 builder.Services.AddAuthorization(options =>

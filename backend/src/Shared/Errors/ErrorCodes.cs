@@ -49,4 +49,6 @@ public static class ErrorCodes
     public const string Unexpected = "unexpected_error";
 
     public const string InvalidToken = "invalid_token";
+
+    public const string AccountBanned = "account_banned";
 }

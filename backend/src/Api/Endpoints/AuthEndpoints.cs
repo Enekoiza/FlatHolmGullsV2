@@ -15,7 +15,7 @@ public static class AuthEndpoints
 
         group.MapPost("/login", async (LoginRequest request, ISender sender, CancellationToken ct) =>
             {
-                var response = await sender.Send(new LoginCommand(request.EmailOrUsername, request.Password), ct);
+                var response = await sender.Send(new LoginCommand(request.EmailOrUsername, request.Password, request.KeepSignedIn), ct);
                 return Results.Ok(response);
             })
             .AllowAnonymous()

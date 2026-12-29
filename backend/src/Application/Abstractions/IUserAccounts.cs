@@ -13,6 +13,9 @@ public interface IUserAccounts
 
     Task DeleteAsync(string userId, CancellationToken cancellationToken);
 
+    /// <summary>Whether a token issued with this session key still stands for a usable account.</summary>
+    Task<bool> IsSessionValidAsync(string userId, string sessionKey, CancellationToken cancellationToken);
+
     /// <summary>
     /// Sets the password, confirms the email and lifts any lockout. Sessions issued before stop
     /// being valid. Null when the account no longer exists.

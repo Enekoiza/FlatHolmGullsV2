@@ -72,6 +72,7 @@ public sealed class IdentityService : IIdentityService
             user.Id,
             user.UserName ?? emailOrUsername,
             user.Email,
-            roles.ToList());
+            roles.ToList(),
+            user.SecurityStamp ?? "");
     }
 }

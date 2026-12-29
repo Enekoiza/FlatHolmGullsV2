@@ -1,6 +1,8 @@
 namespace Infrastructure.Identity;
 
 using Application.Abstractions;
+using Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
@@ -8,10 +10,15 @@ public sealed class UserAccounts : IUserAccounts
 {
     private readonly UserManager<IdentityUser> userManager;
     private readonly AdminSeedOptions adminOptions;
+    private readonly FlatHolmGullsDbContext dbContext;
 
-    public UserAccounts(UserManager<IdentityUser> userManager, IOptions<AdminSeedOptions> adminOptions)
+    public UserAccounts(
+        UserManager<IdentityUser> userManager,
+        IOptions<AdminSeedOptions> adminOptions,
+        FlatHolmGullsDbContext dbContext)
     {
         this.userManager = userManager;
+        this.dbContext = dbContext;
         this.adminOptions = adminOptions.Value;
     }
 
@@ -84,7 +91,21 @@ public sealed class UserAccounts : IUserAccounts
         }
 
         var roles = await this.userManager.GetRolesAsync(user);
-        return new(user.Id, user.UserName!, user.Email, roles.ToList());
+        return new(user.Id, user.UserName!, user.Email, roles.ToList(), user.SecurityStamp ?? "");
+    }
+
+    public async Task<bool> IsSessionValidAsync(string userId, string sessionKey, CancellationToken cancellationToken)
+    {
+        var account = await this.dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.SecurityStamp,
+                Banned = this.dbContext.UserProfiles.Any(p => p.UserId == u.Id && p.BannedTs != null),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return account is { Banned: false } && AuthenticatedUser.SessionKey(account.SecurityStamp) == sessionKey;
     }
 
     private async Task<UserAccount> ToAccountAsync(IdentityUser user) =>

@@ -28,6 +28,6 @@ public sealed class LoginCommandHandler
             throw new InvalidCredentialsException("The username or password is incorrect.");
         }
 
-        return await this.sessionIssuer.IssueAsync(user, cancellationToken);
+        return await this.sessionIssuer.IssueAsync(user, cancellationToken, request.KeepSignedIn);
     }
 }

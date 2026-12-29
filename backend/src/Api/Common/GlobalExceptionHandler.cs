@@ -103,6 +103,13 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 badRequestEx.Message,
                 null),
 
+            AccountBannedException banned => (
+                StatusCodes.Status403Forbidden,
+                ErrorCodes.AccountBanned,
+                "Account suspended.",
+                banned.Message,
+                null),
+
             InvalidCredentialsException invalid => (
                 StatusCodes.Status401Unauthorized,
                 ErrorCodes.InvalidCredentials,
