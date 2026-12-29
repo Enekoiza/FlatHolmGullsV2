@@ -168,6 +168,12 @@ export function Header({ role, onLogout }: HeaderProps) {
               <Link to="/statistics" className={NAV_OUTLINE}>
                 Statistics
               </Link>
+
+              {role === 'user' && (
+                <Link to="/history" className={NAV_OUTLINE}>
+                  History
+                </Link>
+              )}
             </nav>
 
             {signedIn ? (
@@ -175,6 +181,11 @@ export function Header({ role, onLogout }: HeaderProps) {
                 {isAdmin && (
                   <Link to="/admin/overview" className={NAV_OUTLINE}>
                     Admin
+                  </Link>
+                )}
+                {role === 'user' && (
+                  <Link to="/account" className={NAV_OUTLINE}>
+                    My account
                   </Link>
                 )}
                 {logoutButton}

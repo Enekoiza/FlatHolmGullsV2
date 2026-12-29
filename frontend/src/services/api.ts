@@ -428,8 +428,9 @@ export interface SightingsPage {
   pageSize: number;
 }
 
-export async function getAdminSightings(page = 1, pageSize = 200): Promise<SightingsPage> {
-  const res = await fetch(`${API_BASE}/admin/sightings?page=${page}&pageSize=${pageSize}`, {
+export async function getAdminSightings(page = 1, pageSize = 200, userId?: string): Promise<SightingsPage> {
+  const filter = userId ? `&userId=${encodeURIComponent(userId)}` : '';
+  const res = await fetch(`${API_BASE}/admin/sightings?page=${page}&pageSize=${pageSize}${filter}`, {
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
@@ -1154,4 +1155,91 @@ export async function forgotPassword(email: string): Promise<void> {
 export async function setPassword(linkToken: string, password: string): Promise<void> {
   const res = await postAnonymous('/auth/set-password', { token: linkToken, password });
   startSession(await readJson<LoginResult>(res));
+}
+
+async function authed(path: string, method = 'GET', body?: unknown): Promise<Response> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { ...authHeaders(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw await authedError(res);
+  return res;
+}
+
+export interface Account {
+  firstName: string;
+  surname: string;
+  email: string;
+}
+
+export async function getAccount(): Promise<Account> {
+  return await readJson(await authed('/account'));
+}
+
+export async function updateAccountName(firstName: string, surname: string): Promise<void> {
+  await authed('/account', 'PUT', { firstName, surname });
+  if (token && session) setToken(token, expiryUtc, { ...session, firstName, surname });
+}
+
+// Changing the password ends every other session; the answer carries the one that replaces this.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  // A session with more than a day left was started with "keep me signed in": it stays that way.
+  const keepSignedIn = expiryUtc !== null && Date.parse(expiryUtc) - Date.now() > 24 * 60 * 60 * 1000;
+  const res = await authed('/account/password', 'PUT', { currentPassword, newPassword, keepSignedIn });
+  startSession(await readJson<LoginResult>(res));
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  await authed('/account/delete', 'POST', { password });
+  clearToken();
+}
+
+export interface HistoryItem {
+  spotId: number;
+  ring: string;
+  birdPublicId: string | null;
+  species: string | null;
+  date: string;
+  ts: string;
+  placeName: string | null;
+  isAlive: boolean;
+  sentWithAccount: boolean;
+}
+
+export async function getHistory(): Promise<HistoryItem[]> {
+  return await readJson(await authed('/account/history'));
+}
+
+export async function disownSighting(spotId: number): Promise<void> {
+  await authed(`/account/history/${spotId}/email`, 'DELETE');
+}
+
+export interface AdminUser {
+  id: string;
+  firstName: string;
+  surname: string;
+  email: string;
+  registeredAtUtc: string;
+  lastLoginAtUtc: string | null;
+  status: 'unconfirmed' | 'active' | 'banned';
+  banReason: string | null;
+  sightingCount: number;
+  followedBirds: { ring: string; birdPublicId: string | null }[];
+}
+
+export async function getAdminUsers(): Promise<AdminUser[]> {
+  return await readJson(await authed('/admin/users'));
+}
+
+export async function banUser(id: string, reason: string): Promise<void> {
+  await authed(`/admin/users/${encodeURIComponent(id)}/ban`, 'POST', { reason: reason || null });
+}
+
+export async function unbanUser(id: string): Promise<void> {
+  await authed(`/admin/users/${encodeURIComponent(id)}/unban`, 'POST');
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  await authed(`/admin/users/${encodeURIComponent(id)}`, 'DELETE');
 }

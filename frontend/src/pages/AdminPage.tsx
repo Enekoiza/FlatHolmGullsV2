@@ -22,7 +22,9 @@ import { CloseIcon, EyeIcon, FileDownIcon, MailIcon, TrashIcon } from '../compon
 import { NotificationRecipients } from '../components/NotificationRecipients';
 import { Skeleton } from '../components/Skeleton';
 import { AdminGallery } from '../components/AdminGallery';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { AdminUsers } from '../components/AdminUsers';
 import { SightingCard } from '../components/SightingCard';
 import { SightingEditModal } from '../components/SightingEditModal';
 import { DM_INPUT, DM_LABEL } from '../components/form-styles';
@@ -33,6 +35,8 @@ interface AdminPageProps {
   onOpenSighting: (row: SightingRef) => void | Promise<void>;
   ringColours: RingColourOption[];
   onToggleColour: (name: string) => void;
+  /** Narrows the sightings tab to one account. */
+  sightingsUserId?: string;
 }
 
 const TH = 'px-4 py-3 text-left text-[11.5px] font-semibold uppercase tracking-[0.06em]';
@@ -42,13 +46,17 @@ export function AdminPage({
   onOpenSighting,
   ringColours,
   onToggleColour,
+  sightingsUserId,
 }: AdminPageProps) {
   return (
     <div className="mx-auto max-w-[1320px] px-[22px] pb-12 pt-[26px]">
       {tab === 'overview' && <Overview onOpenSighting={onOpenSighting} />}
-      {tab === 'sightings' && <Sightings onOpenSighting={onOpenSighting} />}
+      {tab === 'sightings' && (
+        <Sightings key={sightingsUserId ?? 'all'} userId={sightingsUserId} onOpenSighting={onOpenSighting} />
+      )}
       {tab === 'gallery' && <AdminGallery />}
       {tab === 'observers' && <Observers />}
+      {tab === 'users' && <AdminUsers />}
       {tab === 'subscribers' && <Subscribers />}
       {tab === 'visitors' && <Visitors />}
       {tab === 'import' && <Import />}
@@ -247,7 +255,13 @@ function ActionErrorBanner({ message, onDismiss }: { message: string; onDismiss:
 
 const SIGHTINGS_PAGE_SIZE = 200;
 
-function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => void | Promise<void> }) {
+function Sightings({
+  onOpenSighting,
+  userId,
+}: {
+  onOpenSighting: (row: SightingRow) => void | Promise<void>;
+  userId?: string;
+}) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<SightingRow[] | null>(null);
   const [totalCount, setTotalCount] = useState(0);
@@ -258,7 +272,7 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
   useEffect(() => {
     let active = true;
     api
-      .getAdminSightings(page, SIGHTINGS_PAGE_SIZE)
+      .getAdminSightings(page, SIGHTINGS_PAGE_SIZE, userId)
       .then((r) => {
         if (active) {
           setData(r.items);
@@ -275,7 +289,7 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
     return () => {
       active = false;
     };
-  }, [page]);
+  }, [page, userId]);
 
   // The server already returns this page most-recent-first — search only narrows the current
   // page rather than the whole dataset, which is the tradeoff for not loading every sighting
@@ -318,6 +332,14 @@ function Sightings({ onOpenSighting }: { onOpenSighting: (row: SightingRow) => v
               placeholder="Search this page: ring, place, observer…"
               className="w-[250px] rounded-[10px] border border-line-2 bg-white px-[13px] py-2.5 text-[14px] text-ink outline-none focus:border-teal"
             />
+      {userId && (
+        <p className="mb-3 text-[13.5px] text-slate">
+          Showing one account&apos;s sightings.{' '}
+          <Link to="/admin/sightings" className="font-semibold text-teal underline">
+            Show all sightings
+          </Link>
+        </p>
+      )}
             <button
               onClick={() => goToPage(page - 1)}
               disabled={page <= 1 || loading}
@@ -472,7 +494,11 @@ function Observers() {
       await api.deleteObserver(email);
       setRows((current) => (current ?? []).filter((o) => o.email !== email));
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Could not delete the observer.');
+      if (e instanceof api.ApiError && e.code === 'observer_has_account') {
+        setActionError(`${email} has an account. Manage it under Users.`);
+      } else {
+        setActionError(e instanceof Error ? e.message : 'Could not delete the observer.');
+      }
     } finally {
       setDeleting(null);
     }

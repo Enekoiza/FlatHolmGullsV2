@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ADMIN_TABS } from '../data/adminTabs';
 import { AdminPage } from '../pages/AdminPage';
 import { PageMeta } from '../components/PageMeta';
@@ -14,6 +14,7 @@ interface AdminRouteProps {
 export function AdminRoute({ signedIn, ringColours, onToggleColour }: AdminRouteProps) {
   const { tab } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   if (!signedIn) {
     return <Navigate to="/login" replace />;
@@ -40,6 +41,7 @@ export function AdminRoute({ signedIn, ringColours, onToggleColour }: AdminRoute
         onOpenSighting={onOpenSighting}
         ringColours={ringColours}
         onToggleColour={onToggleColour}
+        sightingsUserId={searchParams.get('userId') ?? undefined}
       />
     </>
   );

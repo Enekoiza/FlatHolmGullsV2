@@ -372,3 +372,18 @@ describe('Header for a normal user', () => {
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
   });
 });
+
+describe('Header account links', () => {
+  it('offers History and My account to a signed-in user only', () => {
+    renderHeader({ role: 'user' });
+
+    expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
+    expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/account');
+  });
+
+  it.each([null, 'admin' as const])('shows no History link for role %s', (role) => {
+    renderHeader({ role });
+
+    expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
+  });
+});

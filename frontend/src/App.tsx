@@ -35,6 +35,8 @@ const ForgotPasswordPage = lazy(() =>
 const SetPasswordPage = lazy(() =>
   import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })),
 );
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })));
+const MyAccountPage = lazy(() => import('./pages/MyAccountPage').then((m) => ({ default: m.MyAccountPage })));
 const PrivacyRoute = lazy(() => import('./routes/PrivacyRoute').then((m) => ({ default: m.PrivacyRoute })));
 const SupportRoute = lazy(() => import('./routes/SupportRoute').then((m) => ({ default: m.SupportRoute })));
 const UnsubscribeRoute = lazy(() =>
@@ -59,6 +61,8 @@ function backgroundFor(pathname: string): string {
     pathname.startsWith('/register') ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/set-password') ||
+    pathname.startsWith('/history') ||
+    pathname.startsWith('/account') ||
     pathname.startsWith('/statistics') ||
     pathname.startsWith('/news')
   )
@@ -168,6 +172,12 @@ export function App() {
     startSession();
   };
 
+  // Leaving /account for /login as the role goes would hide that the account is gone.
+  const accountDeleted = () => {
+    void navigate('/');
+    setRole(null);
+  };
+
   // Logging out empties the record form, so the account's details are not left in its fields.
   const [logouts, setLogouts] = useState(0);
   const logout = () => {
@@ -203,6 +213,13 @@ export function App() {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/set-password" element={<SetPasswordPage onSignedIn={startSession} />} />
+              <Route path="/history" element={role === 'user' ? <HistoryPage /> : <Navigate to="/login" replace />} />
+              <Route
+                path="/account"
+                element={
+                  role === 'user' ? <MyAccountPage onDeleted={accountDeleted} /> : <Navigate to="/login" replace />
+                }
+              />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/privacy" element={<PrivacyRoute />} />
               <Route path="/support" element={<SupportRoute />} />

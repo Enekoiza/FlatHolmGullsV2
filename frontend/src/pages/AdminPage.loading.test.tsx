@@ -76,7 +76,7 @@ describe('AdminPage loading states', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
-    expect(api.getAdminSightings).toHaveBeenLastCalledWith(2, 200);
+    expect(api.getAdminSightings).toHaveBeenLastCalledWith(2, 200, undefined);
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 });
