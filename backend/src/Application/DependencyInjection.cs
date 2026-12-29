@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehaviour<,>));
         services.AddScoped<SightingRecorder>();
         services.AddScoped<PasswordLinkSender>();
+        services.AddScoped<SessionIssuer>();
 
         return services;
     }

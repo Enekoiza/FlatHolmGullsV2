@@ -40,7 +40,9 @@ public sealed class IdentityService : IIdentityService
         var user = await this.userManager.FindByEmailAsync(emailOrUsername)
                    ?? await this.userManager.FindByNameAsync(emailOrUsername);
 
-        if (user is null)
+        // An account that never set a password costs the same as a wrong password, for the same
+        // reason as above.
+        if (user?.PasswordHash is null)
         {
             this.userManager.PasswordHasher.VerifyHashedPassword(new IdentityUser(), DummyPasswordHash, password);
             return null;

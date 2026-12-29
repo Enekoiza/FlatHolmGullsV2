@@ -2,6 +2,7 @@ namespace Api.Endpoints;
 
 using Application.Features.Auth.Login;
 using Application.Features.Auth.Register;
+using Application.Features.Auth.SetPassword;
 using MediatR;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -35,6 +36,16 @@ public static class AuthEndpoints
             .WithName("Register")
             .WithSummary("Create an account; a link to set its password is emailed.")
             .Produces(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        group.MapPost("/set-password", async (SetPasswordRequest request, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new SetPasswordCommand(request.Token ?? "", request.Password ?? ""), ct)))
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.AccountPolicy)
+            .WithName("SetPassword")
+            .WithSummary("Set an account's password with the emailed link, and sign in.")
+            .Produces<LoginResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 

@@ -59,6 +59,34 @@ public sealed class UserAccounts : IUserAccounts
         }
     }
 
+    public async Task<AuthenticatedUser?> SetPasswordAsync(
+        string userId, string password, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await this.userManager.FindByIdAsync(userId);
+        if (user is null)
+        {
+            return null;
+        }
+
+        user.PasswordHash = this.userManager.PasswordHasher.HashPassword(user, password);
+        user.EmailConfirmed = true;
+        user.AccessFailedCount = 0;
+        user.LockoutEnd = null;
+
+        // Saves the changes above along with the new stamp.
+        var result = await this.userManager.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Could not set the password: {string.Join("; ", result.Errors.Select(e => e.Description))}");
+        }
+
+        var roles = await this.userManager.GetRolesAsync(user);
+        return new(user.Id, user.UserName!, user.Email, roles.ToList());
+    }
+
     private async Task<UserAccount> ToAccountAsync(IdentityUser user) =>
         new(
             user.Id,

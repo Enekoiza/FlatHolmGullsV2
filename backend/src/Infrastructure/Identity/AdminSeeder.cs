@@ -1,5 +1,7 @@
 namespace Infrastructure.Identity;
 
+using Application.Abstractions;
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -7,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 public static class AdminSeeder
 {
-    public const string AdminRole = "Admin";
+    public const string AdminRole = AuthenticatedUser.AdminRoleName;
 
     /// <summary>
     /// Ensures the <c>Admin</c> role and the configured admin user exist.

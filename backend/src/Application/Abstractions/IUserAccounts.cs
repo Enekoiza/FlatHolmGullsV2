@@ -13,6 +13,12 @@ public interface IUserAccounts
 
     Task DeleteAsync(string userId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Sets the password, confirms the email and lifts any lockout. Sessions issued before stop
+    /// being valid. Null when the account no longer exists.
+    /// </summary>
+    Task<AuthenticatedUser?> SetPasswordAsync(string userId, string password, CancellationToken cancellationToken);
+
     /// <summary>Deletes the account only if its email was never confirmed.</summary>
     Task DeleteUnconfirmedAsync(string userId, CancellationToken cancellationToken);
 }
