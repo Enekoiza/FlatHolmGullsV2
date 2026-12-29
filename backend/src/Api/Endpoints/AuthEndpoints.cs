@@ -1,6 +1,7 @@
 namespace Api.Endpoints;
 
 using Application.Features.Auth.Login;
+using Application.Features.Auth.Register;
 using MediatR;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -22,6 +23,20 @@ public static class AuthEndpoints
             .Produces<LoginResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
+
+        group.MapPost("/register", async (RegisterRequest request, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(
+                    new RegisterCommand(request.FirstName ?? "", request.Surname ?? "", request.Email ?? ""), ct);
+                return Results.Accepted();
+            })
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.AccountPolicy)
+            .WithName("Register")
+            .WithSummary("Create an account; a link to set its password is emailed.")
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
     }

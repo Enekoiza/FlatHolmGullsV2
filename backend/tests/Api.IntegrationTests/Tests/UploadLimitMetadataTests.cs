@@ -99,6 +99,7 @@ public sealed class UploadLimitMetadataTests
         "GetRingColours",
         "UpdateRingColour",
         "Login",
+        "Register",
         "LookupBird",
         "BirdDocument",
         "BirdDocuments",

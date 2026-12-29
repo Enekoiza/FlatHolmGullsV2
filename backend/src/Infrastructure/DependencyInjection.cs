@@ -87,6 +87,14 @@ public static class DependencyInjection
         services.AddIdentityCore<IdentityUser>(options =>
             {
                 options.User.RequireUniqueEmail = false;
+
+                // Length over composition rules, following NIST SP 800-63B.
+                options.Password.RequiredLength = 12;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequiredUniqueChars = 1;
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<FlatHolmGullsDbContext>();
@@ -117,6 +125,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
         services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IUserAccounts, UserAccounts>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IPhotoStorage, FileSystemPhotoStorage>();
         services.AddScoped<IEmbedStorage, FileSystemEmbedStorage>();

@@ -1,0 +1,20 @@
+namespace Application.Abstractions;
+
+/// <summary>The Identity side of public accounts. Profile data lives in the application's own tables.</summary>
+public interface IUserAccounts
+{
+    Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>Whether the address belongs to the administrator, which nobody may register.</summary>
+    bool IsReservedEmail(string email);
+
+    /// <summary>Creates an account with no password yet; null when the address was taken meanwhile.</summary>
+    Task<UserAccount?> CreateUnconfirmedAsync(string email, CancellationToken cancellationToken);
+
+    Task DeleteAsync(string userId, CancellationToken cancellationToken);
+
+    /// <summary>Deletes the account only if its email was never confirmed.</summary>
+    Task DeleteUnconfirmedAsync(string userId, CancellationToken cancellationToken);
+}
+
+public sealed record UserAccount(string UserId, string Email, bool IsAdmin, bool IsConfirmed);
