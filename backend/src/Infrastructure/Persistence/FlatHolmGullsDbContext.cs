@@ -35,6 +35,10 @@ public sealed class FlatHolmGullsDbContext(DbContextOptions<FlatHolmGullsDbConte
 
     public DbSet<NewsItem> News => Set<NewsItem>();
 
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
+
+    public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public async Task LockBirdForUpdateAsync(string metalRing, CancellationToken cancellationToken)

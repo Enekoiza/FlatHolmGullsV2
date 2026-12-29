@@ -68,6 +68,13 @@ public sealed class DatabaseFixture : IAsyncLifetime
         await using var connection = new MySqlConnection(this.ConnectionString);
         await connection.OpenAsync();
         await this.respawner.ResetAsync(connection);
+
+        // Identity tables survive the reset so the seeded administrator does; accounts a test
+        // registered must not.
+        await using var deleteAccounts = connection.CreateCommand();
+        deleteAccounts.CommandText =
+            "DELETE FROM `aspnetusers` WHERE `Id` NOT IN (SELECT `UserId` FROM `aspnetuserroles`)";
+        await deleteAccounts.ExecuteNonQueryAsync();
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

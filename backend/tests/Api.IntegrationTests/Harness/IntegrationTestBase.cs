@@ -1,5 +1,7 @@
 namespace Api.IntegrationTests.Harness;
 
+using Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Api.Endpoints;
@@ -73,6 +75,48 @@ public abstract class IntegrationTestBase : IAsyncLifetime
         var response = await login.Content.ReadFromJsonAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", response!.AccessToken);
         return client;
+    }
+
+    public const string UserPassword = "a long user passphrase";
+
+    /// <summary>Creates a confirmed, ordinary account without going through the email flow.</summary>
+    protected async Task<string> CreateUserAsync(
+        string email = "ann@example.test", string firstName = "Ann", string surname = "Observer")
+    {
+        using var scope = this.Factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
+        var created = await userManager.CreateAsync(user, UserPassword);
+        Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(e => e.Description)));
+
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        dbContext.UserProfiles.Add(new UserProfile
+        {
+            UserId = user.Id,
+            FirstName = firstName,
+            Surname = surname,
+            RegisteredTs = this.Factory.Clock.UtcNow,
+        });
+        await dbContext.SaveChangesAsync();
+        return user.Id;
+    }
+
+    /// <summary>A client signed in as an existing account.</summary>
+    protected async Task<HttpClient> SignInAsync(string email, string password = UserPassword)
+    {
+        var client = this.CreateClient();
+        var login = await client.PostAsJsonAsync("/auth/login", new LoginRequest(email, password));
+        login.EnsureSuccessStatusCode();
+        var response = await login.Content.ReadFromJsonAsync<LoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", response!.AccessToken);
+        return client;
+    }
+
+    protected async Task<HttpClient> CreateUserClientAsync(
+        string email = "ann@example.test", string firstName = "Ann", string surname = "Observer")
+    {
+        await this.CreateUserAsync(email, firstName, surname);
+        return await this.SignInAsync(email);
     }
 
     /// <summary>Runs <paramref name="action"/> against a fresh scoped <see cref="FlatHolmGullsDbContext"/> and saves.</summary>

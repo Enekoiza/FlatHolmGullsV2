@@ -35,6 +35,10 @@ public interface IApplicationDbContext : IAsyncDisposable
 
     DbSet<NewsItem> News { get; }
 
+    DbSet<UserProfile> UserProfiles { get; }
+
+    DbSet<AccountToken> AccountTokens { get; }
+
     ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
