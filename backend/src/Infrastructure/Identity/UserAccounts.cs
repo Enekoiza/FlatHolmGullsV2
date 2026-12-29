@@ -60,6 +60,27 @@ public sealed class UserAccounts : IUserAccounts
         return user is not null && await this.userManager.CheckPasswordAsync(user, password);
     }
 
+    public async Task<IReadOnlyList<UserAccount>> ListAsync(
+        IReadOnlyCollection<string> userIds, CancellationToken cancellationToken)
+    {
+        // Only public accounts are listed, so none of these is the administrator.
+        return await this.dbContext.Users.AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .Select(u => new UserAccount(u.Id, u.Email ?? u.UserName!, false, u.EmailConfirmed))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task EndSessionsAsync(string userId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await this.userManager.FindByIdAsync(userId);
+        if (user is not null)
+        {
+            await this.userManager.UpdateSecurityStampAsync(user);
+        }
+    }
+
     public async Task DeleteAsync(string userId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

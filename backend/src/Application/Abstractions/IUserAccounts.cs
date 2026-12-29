@@ -15,6 +15,11 @@ public interface IUserAccounts
 
     Task DeleteAsync(string userId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<UserAccount>> ListAsync(IReadOnlyCollection<string> userIds, CancellationToken cancellationToken);
+
+    /// <summary>Stops every session issued so far from being accepted.</summary>
+    Task EndSessionsAsync(string userId, CancellationToken cancellationToken);
+
     Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken);
 
     /// <summary>Whether a token issued with this session key still stands for a usable account.</summary>

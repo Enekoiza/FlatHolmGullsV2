@@ -10,9 +10,12 @@ public sealed class DeleteObserverCommandHandler : IRequestHandler<DeleteObserve
 {
     private readonly IApplicationDbContext dbContext;
 
-    public DeleteObserverCommandHandler(IApplicationDbContext dbContext)
+    private readonly IUserAccounts accounts;
+
+    public DeleteObserverCommandHandler(IApplicationDbContext dbContext, IUserAccounts accounts)
     {
         this.dbContext = dbContext;
+        this.accounts = accounts;
     }
 
     public async Task Handle(DeleteObserverCommand request, CancellationToken cancellationToken)
@@ -24,6 +27,13 @@ public sealed class DeleteObserverCommandHandler : IRequestHandler<DeleteObserve
         if (contacts.Count == 0)
         {
             throw new NotFoundException(ErrorCodes.ObserverNotFound, "We couldn't find an observer with that email.");
+        }
+
+        // Removing them here would leave the account in place, still receiving and recording.
+        if (await this.accounts.FindByEmailAsync(request.Email, cancellationToken) is { IsAdmin: false })
+        {
+            throw new ConflictException(
+                ErrorCodes.ObserverHasAccount, "This observer has an account. Delete it from the Users page instead.");
         }
 
         this.dbContext.EmailContacts.RemoveRange(contacts);

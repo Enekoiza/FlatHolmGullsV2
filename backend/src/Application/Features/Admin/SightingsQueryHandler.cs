@@ -21,7 +21,13 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
     {
         var (page, pageSize, boundedSkip) = Pagination.Clamp(request.Page, request.PageSize, MaxPageSize);
 
-        var totalCount = await this.dbContext.Spotlogs.CountAsync(cancellationToken);
+        var sightings = this.dbContext.Spotlogs.AsNoTracking();
+        if (request.UserId is not null)
+        {
+            sightings = sightings.Where(s => s.UserId == request.UserId);
+        }
+
+        var totalCount = await sightings.CountAsync(cancellationToken);
 
         // An out-of-range page (boundedSkip at or past the last row) always yields an empty
         // page — skip straight to that rather than paying for the join/order/skip/take below,
@@ -45,7 +51,7 @@ public sealed class SightingsQueryHandler : IRequestHandler<SightingsQuery, Sigh
         // undercount the joined result and the short-circuit could skip a page the query itself
         // would have filled.
         var rows = await (
-            from s in this.dbContext.Spotlogs.AsNoTracking()
+            from s in sightings
             join b in this.dbContext.Birds.AsNoTracking() on s.MetalRing equals b.MetalRing into birds
             from b in birds.DefaultIfEmpty()
             join e in this.dbContext.EmailContacts.AsNoTracking() on s.Email equals e.Address into contacts

@@ -57,4 +57,6 @@ public static class ErrorCodes
     public const string AccountNotFound = "account_not_found";
 
     public const string WrongPassword = "wrong_password";
+
+    public const string ObserverHasAccount = "observer_has_account";
 }

@@ -8,6 +8,7 @@ using Api.Common;
 using Application.Abstractions;
 using Application.Common.Exceptions;
 using Application.Features.Admin;
+using Application.Features.Admin.Users;
 using Application.Features.Admin.Birds;
 using Application.Features.Admin.Export;
 using Application.Features.Admin.Import;
@@ -42,8 +43,44 @@ public static class AdminEndpoints
             .WithSummary("Observers (name + email) with their sighting counts.")
             .Produces<IReadOnlyList<ObserverDto>>();
 
-        group.MapGet("/sightings", async (int? page, int? pageSize, ISender sender, CancellationToken ct) =>
-                Results.Ok(await sender.Send(new SightingsQuery(page ?? 1, pageSize ?? 200), ct)))
+        group.MapGet("/users", async (ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new UsersQuery(), ct)))
+            .WithName("AdminUsers")
+            .WithSummary("Public accounts with their status, sighting count and followed birds.")
+            .Produces<IReadOnlyList<UserDto>>();
+
+        group.MapPost("/users/{userId}/ban", async (string userId, BanUserRequest? request, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new BanUserCommand(userId, request?.Reason), ct);
+                return Results.NoContent();
+            })
+            .WithName("BanUser")
+            .WithSummary("Stop an account from signing in. Nothing else about it changes.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapPost("/users/{userId}/unban", async (string userId, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new UnbanUserCommand(userId), ct);
+                return Results.NoContent();
+            })
+            .WithName("UnbanUser")
+            .WithSummary("Let a banned account sign in again.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapDelete("/users/{userId}", async (string userId, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new DeleteUserCommand(userId), ct);
+                return Results.NoContent();
+            })
+            .WithName("DeleteUser")
+            .WithSummary("Delete an account and its subscriptions. Its sightings are kept.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapGet("/sightings", async (int? page, int? pageSize, string? userId, ISender sender, CancellationToken ct) =>
+                Results.Ok(await sender.Send(new SightingsQuery(page ?? 1, pageSize ?? 200, userId), ct)))
             .WithName("AdminSightings")
             .WithSummary("A page of spotlog sightings, most recent first.")
             .Produces<SightingsPageDto>();
