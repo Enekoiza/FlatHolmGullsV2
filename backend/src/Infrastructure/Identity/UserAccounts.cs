@@ -52,6 +52,14 @@ public sealed class UserAccounts : IUserAccounts
         return result.Succeeded ? await this.ToAccountAsync(user) : null;
     }
 
+    public async Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await this.userManager.FindByIdAsync(userId);
+        return user is not null && await this.userManager.CheckPasswordAsync(user, password);
+    }
+
     public async Task DeleteAsync(string userId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

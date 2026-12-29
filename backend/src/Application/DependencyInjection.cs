@@ -2,6 +2,7 @@ namespace Application;
 
 using System.Reflection;
 using Application.Common.Behaviours;
+using Application.Features.Account;
 using Application.Features.Auth;
 using Application.Features.Sightings;
 using FluentValidation;
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<SightingRecorder>();
         services.AddScoped<PasswordLinkSender>();
         services.AddScoped<SessionIssuer>();
+        services.AddScoped<AccountDeleter>();
 
         return services;
     }

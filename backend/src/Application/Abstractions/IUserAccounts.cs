@@ -15,6 +15,8 @@ public interface IUserAccounts
 
     Task DeleteAsync(string userId, CancellationToken cancellationToken);
 
+    Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken);
+
     /// <summary>Whether a token issued with this session key still stands for a usable account.</summary>
     Task<bool> IsSessionValidAsync(string userId, string sessionKey, CancellationToken cancellationToken);
 

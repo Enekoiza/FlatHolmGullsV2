@@ -55,4 +55,6 @@ public static class ErrorCodes
     public const string SessionExpired = "session_expired";
 
     public const string AccountNotFound = "account_not_found";
+
+    public const string WrongPassword = "wrong_password";
 }
