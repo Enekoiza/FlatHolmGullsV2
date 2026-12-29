@@ -11,6 +11,7 @@ import { BirdList } from '../components/record/BirdList';
 import { PhotoPicker } from '../components/record/PhotoPicker';
 import { RecordModeTabs } from '../components/record/RecordModeTabs';
 import { DateField, ObserverFields } from '../components/record/SharedFields';
+import type { ReporterAccount } from '../components/record/SharedFields';
 import { LOCKED } from '../components/record/styles';
 import {
   MAX_BATCH_BYTES,
@@ -69,12 +70,14 @@ const batchErrorMessage = (err: unknown): string => {
 const isOutcomeUnknown = (err: unknown): boolean => !(err instanceof ApiError) || err.status >= 500;
 
 export function RecordPage({
+  account = null,
   onSubmit,
   onSubmitBatch,
   onBatchSaved,
   colours,
   initialValues,
 }: {
+  account?: ReporterAccount | null;
   onSubmit: (payload: SubmitPayload) => Promise<void>;
   onSubmitBatch: (batch: SubmitSightingBatchInput) => Promise<BatchSightingResult[]>;
   /** Called once no gull of a group is left to save. */
@@ -87,6 +90,19 @@ export function RecordPage({
   const [rememberDetails, setRememberDetails] = useState(storedDetails !== null);
   // Values carried over from the previous sighting win over the stored ones.
   const [details, setDetails] = useState<SightingDetails>(() => blankDetails({ ...storedDetails, ...initialValues }));
+  // A session can end while the form is open. The account's name and email then go into the
+  // fields, so that nothing has to be typed again. Adjusted during render, like the menu in Header.
+  const [formerAccount, setFormerAccount] = useState(account);
+  if (account && account.email !== formerAccount?.email) {
+    setFormerAccount(account);
+  } else if (!account && formerAccount) {
+    setFormerAccount(null);
+    setDetails((prev) => ({
+      ...prev,
+      observer: `${formerAccount.firstName} ${formerAccount.surname}`,
+      email: formerAccount.email,
+    }));
+  }
   // The "One gull" form edits the first of these.
   const [birds, setBirds] = useState<BirdDraft[]>(() => [blankBird(defaultColour, initialValues)]);
   const [mode, setMode] = useState<RecordMode>('single');
@@ -261,12 +277,12 @@ export function RecordPage({
   };
 
   // The details as they are sent to the API, shared by one gull and several.
-  const observer = details.observer.trim();
-  const email = details.email.trim();
+  const observer = account ? `${account.firstName} ${account.surname}` : details.observer.trim();
+  const email = (account?.email ?? details.email).trim();
   const notifyOnFutureSightings = email !== '' && details.notifyOnFutureSightings;
 
   const rememberObserver = () => {
-    if (rememberDetails) saveObserverDetails({ observer, email });
+    if (rememberDetails && !account) saveObserverDetails({ observer, email });
   };
 
   // Everything but the observer's name and email is blank for the next sighting.
@@ -303,7 +319,7 @@ export function RecordPage({
       lat: +parsedLat.toFixed(4),
       lon: +parsedLon.toFixed(4),
       observer: observer || 'Anonymous',
-      email: details.email,
+      email,
       note: bird.notes,
       status: 'Pending',
     };
@@ -447,6 +463,7 @@ export function RecordPage({
   );
   const observerFields = (
     <ObserverFields
+      account={account}
       details={details}
       onChange={changeDetails}
       rememberDetails={rememberDetails}

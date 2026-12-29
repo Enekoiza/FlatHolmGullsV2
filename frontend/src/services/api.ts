@@ -1077,9 +1077,31 @@ export async function submitSightingBatch(
     }
   });
 
-  const res = await fetch(`${API_BASE}/sightings/batch`, { method: 'POST', body: form });
-  if (!res.ok) throw await toApiError(res);
+  const res = await fetch(`${API_BASE}/sightings/batch`, { method: 'POST', headers: submissionHeaders(), body: form });
+  if (!res.ok) throw await submissionError(res);
   return await readJson(res);
+}
+
+const SESSION_ENDED =
+  'Your session has ended, so nothing was saved. Check your name and email below, or sign in again in a new tab, then save.';
+
+function sessionEnded(): ApiError {
+  clearToken();
+  onSessionChange?.();
+  return new ApiError(SESSION_ENDED, 401, {}, 'session_expired');
+}
+
+// Sends the token when there is one. A session that has run out stops the submission here, so
+// that nothing is saved anonymously by surprise.
+function submissionHeaders(): Record<string, string> {
+  const hadSession = session !== null;
+  if (hadSession && !isAuthenticated()) throw sessionEnded();
+  return authHeaders();
+}
+
+// Unlike other requests, a rejected token must not leave the page: the form is still filled in.
+async function submissionError(res: Response): Promise<ApiError> {
+  return res.status === 401 ? sessionEnded() : await toApiError(res);
 }
 
 export async function submitSighting(input: SubmitSightingInput): Promise<SubmitSightingResult> {
@@ -1101,10 +1123,13 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
 
   const res = await fetch(`${API_BASE}/sightings`, {
     method: 'POST',
-    headers: input.submissionId ? { 'Idempotency-Key': input.submissionId } : undefined,
+    headers: {
+      ...submissionHeaders(),
+      ...(input.submissionId ? { 'Idempotency-Key': input.submissionId } : {}),
+    },
     body: form,
   });
-  if (!res.ok) throw await toApiError(res);
+  if (!res.ok) throw await submissionError(res);
   return await readJson(res);
 }
 
@@ -1114,7 +1139,7 @@ async function postAnonymous(path: string, body: unknown): Promise<Response> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw await toApiError(res);
+  if (!res.ok) throw await submissionError(res);
   return res;
 }
 

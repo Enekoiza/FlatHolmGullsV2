@@ -125,6 +125,12 @@ export function App() {
     return () => api.setSessionChangeHandler(null);
   }, []);
 
+  // Only an ordinary account is known to the form; the administrator records as anyone else does.
+  const session = role === 'user' ? api.getSession() : null;
+  const reporter = session?.email
+    ? { firstName: session.firstName ?? '', surname: session.surname ?? '', email: session.email }
+    : null;
+
   const pendingColoursRef = useRef<Set<string>>(new Set());
 
   const toggleColour = async (name: string) => {
@@ -162,7 +168,10 @@ export function App() {
     startSession();
   };
 
+  // Logging out empties the record form, so the account's details are not left in its fields.
+  const [logouts, setLogouts] = useState(0);
   const logout = () => {
+    setLogouts((count) => count + 1);
     api.clearToken();
     setRole(null);
     void navigate('/');
@@ -184,7 +193,7 @@ export function App() {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<PublicLayout />}>
-              <Route path="/" element={<RecordRoute colours={enabledColours} />} />
+              <Route path="/" element={<RecordRoute key={logouts} colours={enabledColours} account={reporter} />} />
               <Route path="/submitted" element={<SubmittedRoute />} />
               <Route path="/tracking" element={<TrackingPage />} />
               <Route path="/about" element={<AboutPage />} />
