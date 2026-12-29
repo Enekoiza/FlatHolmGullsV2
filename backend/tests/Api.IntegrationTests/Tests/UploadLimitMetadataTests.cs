@@ -102,6 +102,7 @@ public sealed class UploadLimitMetadataTests
         "Register",
         "SetPassword",
         "ForgotPassword",
+        "DisownSighting",
         "LookupBird",
         "BirdDocument",
         "BirdDocuments",

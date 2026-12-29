@@ -102,6 +102,11 @@ builder.Services.AddAuthorization(options =>
     // check the token's role, so any authenticated user (present or future) would otherwise
     // get full /admin/* access. The seeded admin account is assigned this role at startup.
     options.AddPolicy(AdminSeeder.AdminRole, policy => policy.RequireRole(AdminSeeder.AdminRole));
+
+    // The administrator is not a public account: it has no profile to show, change or delete.
+    options.AddPolicy(AccountEndpoints.PublicUserPolicy, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => !context.User.IsInRole(AdminSeeder.AdminRole)));
 });
 
 const string corsPolicy = "spa";
@@ -193,6 +198,7 @@ app.UseOutputCache();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapAccountEndpoints();
 app.MapReferenceEndpoints();
 app.MapSightingEndpoints();
 app.MapBirdEndpoints();

@@ -53,4 +53,6 @@ public static class ErrorCodes
     public const string AccountBanned = "account_banned";
 
     public const string SessionExpired = "session_expired";
+
+    public const string AccountNotFound = "account_not_found";
 }
