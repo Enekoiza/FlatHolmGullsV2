@@ -1,5 +1,6 @@
 namespace Api.Endpoints;
 
+using Application.Features.Auth.ForgotPassword;
 using Application.Features.Auth.Login;
 using Application.Features.Auth.Register;
 using Application.Features.Auth.SetPassword;
@@ -46,6 +47,19 @@ public static class AuthEndpoints
             .WithName("SetPassword")
             .WithSummary("Set an account's password with the emailed link, and sign in.")
             .Produces<LoginResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        group.MapPost("/forgot-password", async (ForgotPasswordRequest request, ISender sender, CancellationToken ct) =>
+            {
+                await sender.Send(new ForgotPasswordCommand(request.Email ?? ""), ct);
+                return Results.Accepted();
+            })
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimiting.AccountPolicy)
+            .WithName("ForgotPassword")
+            .WithSummary("Email a link that sets a new password, if the address has an account.")
+            .Produces(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 

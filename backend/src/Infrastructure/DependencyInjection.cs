@@ -88,6 +88,10 @@ public static class DependencyInjection
             {
                 options.User.RequireUniqueEmail = false;
 
+                // Applied to public accounts only; see IdentityService.
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
                 // Length over composition rules, following NIST SP 800-63B.
                 options.Password.RequiredLength = 12;
                 options.Password.RequireDigit = false;

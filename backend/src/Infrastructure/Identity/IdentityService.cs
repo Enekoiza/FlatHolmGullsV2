@@ -14,14 +14,10 @@ public sealed class IdentityService : IIdentityService
     // CheckPasswordAsync's deliberately expensive PBKDF2 comparison — a timing side-channel an
     // attacker could use to enumerate which usernames exist on an anonymous /auth/login endpoint.
     //
-    // Deliberately does NOT also enforce Identity's account lockout: this app has effectively one
-    // admin account, and /auth/login is already rate-limited per IP (RateLimiting.LoginPolicy).
-    // Layering a low-threshold account lockout on top would let anyone who merely knows the admin
-    // username — not even a valid password — lock out the one real admin indefinitely, from a
-    // single IP, well within the rate limiter's own budget (a handful of wrong passwords every
-    // few minutes, forever). That trade — turning "slow down credential stuffing" into "trivial
-    // permanent admin denial of service" — is a net loss for a single-admin deployment; the IP
-    // rate limiter is the actual brute-force defence here.
+    // Account lockout applies to public accounts only, never to the administrator: there is
+    // effectively one admin account, so locking it would let anyone who merely knows its username —
+    // not even a valid password — shut the real admin out indefinitely. The IP rate limiter
+    // (RateLimiting.LoginPolicy) is the brute-force defence there.
     private static readonly string DummyPasswordHash =
         new PasswordHasher<IdentityUser>().HashPassword(new IdentityUser(), Guid.NewGuid().ToString());
 
@@ -48,12 +44,29 @@ public sealed class IdentityService : IIdentityService
             return null;
         }
 
-        if (!await this.userManager.CheckPasswordAsync(user, password))
+        var roles = await this.userManager.GetRolesAsync(user);
+        var canBeLocked = !roles.Contains(AdminSeeder.AdminRole);
+
+        if (canBeLocked && await this.userManager.IsLockedOutAsync(user))
         {
+            this.userManager.PasswordHasher.VerifyHashedPassword(new IdentityUser(), DummyPasswordHash, password);
             return null;
         }
 
-        var roles = await this.userManager.GetRolesAsync(user);
+        if (!await this.userManager.CheckPasswordAsync(user, password))
+        {
+            if (canBeLocked)
+            {
+                await this.userManager.AccessFailedAsync(user);
+            }
+
+            return null;
+        }
+
+        if (canBeLocked && user.AccessFailedCount > 0)
+        {
+            await this.userManager.ResetAccessFailedCountAsync(user);
+        }
 
         return new(
             user.Id,
