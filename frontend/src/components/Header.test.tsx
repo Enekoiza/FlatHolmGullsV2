@@ -24,10 +24,15 @@ function NavigateProbe() {
   return null;
 }
 
-function renderHeader({ signedIn = false, path = '/', onLogout = vi.fn() } = {}) {
+function renderHeader({
+  signedIn = false,
+  role = signedIn ? ('admin' as const) : null,
+  path = '/',
+  onLogout = vi.fn(),
+}: { signedIn?: boolean; role?: 'admin' | 'user' | null; path?: string; onLogout?: () => void } = {}) {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <Header signedIn={signedIn} onLogout={onLogout} />
+      <Header role={role} onLogout={onLogout} />
       <NavigateProbe />
       <p>Page content</p>
       <button type="button">Page action</button>
@@ -355,5 +360,15 @@ describe('Header menu closing', () => {
     change(false);
 
     expectMenuOpen();
+  });
+});
+
+describe('Header for a normal user', () => {
+  it('shows neither the admin link nor the notification bell', () => {
+    renderHeader({ role: 'user' });
+
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(api.getNotifications).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
   });
 });

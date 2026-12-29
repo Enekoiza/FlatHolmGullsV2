@@ -57,7 +57,8 @@ function backgroundFor(pathname: string): string {
 }
 
 export function App() {
-  const [signedIn, setSignedIn] = useState(() => api.isAuthenticated());
+  const [role, setRole] = useState(() => api.getSessionRole());
+  const isAdmin = role === 'admin';
   const [sessionExpired, setSessionExpired] = useState(false);
   const [ringColours, setRingColours] = useState<RingColourOption[]>(defaultRingColours);
   const location = useLocation();
@@ -102,12 +103,17 @@ export function App() {
 
   useEffect(() => {
     api.setUnauthorizedHandler(() => {
-      setSignedIn(false);
+      setRole(null);
       setSessionExpired(true);
       void navigate('/login');
     });
     return () => api.setUnauthorizedHandler(null);
   }, [navigate]);
+
+  useEffect(() => {
+    api.setSessionChangeHandler(() => setRole(api.getSessionRole()));
+    return () => api.setSessionChangeHandler(null);
+  }, []);
 
   const pendingColoursRef = useRef<Set<string>>(new Set());
 
@@ -134,22 +140,27 @@ export function App() {
     }
   };
 
-  const login = async (username: string, password: string) => {
-    await api.login(username, password);
-    setSignedIn(true);
+  const startSession = () => {
+    const signedInRole = api.getSessionRole();
+    setRole(signedInRole);
     setSessionExpired(false);
-    void navigate('/admin/overview');
+    void navigate(signedInRole === 'admin' ? '/admin/overview' : '/');
+  };
+
+  const login = async (username: string, password: string, keepSignedIn = false) => {
+    await api.login(username, password, keepSignedIn);
+    startSession();
   };
 
   const logout = () => {
     api.clearToken();
-    setSignedIn(false);
+    setRole(null);
     void navigate('/');
   };
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-parchment font-sans text-ink">
-      <Header signedIn={signedIn} onLogout={logout} />
+      <Header role={role} onLogout={logout} />
 
       <div
         className="flex-1 bg-cover bg-fixed bg-center"
@@ -168,7 +179,7 @@ export function App() {
               <Route path="/tracking" element={<TrackingPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/statistics" element={<StatisticsPage />} />
-              <Route path="/news" element={<NewsPage signedIn={signedIn} />} />
+              <Route path="/news" element={<NewsPage signedIn={isAdmin} />} />
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/privacy" element={<PrivacyRoute />} />
@@ -185,10 +196,10 @@ export function App() {
                 // chunk — otherwise an unauthenticated visitor's browser downloads the entire
                 // admin bundle (AdminPage, the Leaflet map stack, the gallery, every admin
                 // sub-UI) purely to be told to go to /login.
-                signedIn ? (
-                  <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={(name) => void toggleColour(name)} />
+                isAdmin ? (
+                  <AdminRoute signedIn={isAdmin} ringColours={ringColours} onToggleColour={(name) => void toggleColour(name)} />
                 ) : (
-                  <Navigate to="/login" replace />
+                  <Navigate to={role ? '/' : '/login'} replace />
                 )
               }
             />

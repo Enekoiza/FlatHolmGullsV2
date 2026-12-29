@@ -246,3 +246,35 @@ describe('photo moderation', () => {
     expect(sentHeaders(fetchMock).has('Authorization')).toBe(false);
   });
 });
+
+describe('session role', () => {
+  afterEach(() => localStorage.clear());
+
+  it('treats a token stored without a role as signed out', async () => {
+    localStorage.setItem('fhg_token', 'legacy');
+    vi.resetModules();
+    const fresh = await import('./api');
+
+    expect(fresh.getSessionRole()).toBeNull();
+    expect(fresh.isAuthenticated()).toBe(false);
+  });
+
+  it('keeps the role of the account that signed in', async () => {
+    stubFetch(200, {
+      accessToken: 't',
+      expiresAtUtc: '2099-01-01T00:00:00Z',
+      tokenType: 'Bearer',
+      role: 'user',
+      firstName: 'Ana',
+      surname: 'Bee',
+      email: 'ana@example.org',
+    });
+    vi.resetModules();
+    const fresh = await import('./api');
+
+    await fresh.login('ana@example.org', 'a long password', true);
+
+    expect(fresh.getSessionRole()).toBe('user');
+    expect(fresh.getSession()?.email).toBe('ana@example.org');
+  });
+});

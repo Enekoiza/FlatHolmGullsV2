@@ -4,6 +4,7 @@ import { safeGet, safeRemove, safeSet } from './storage';
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5297';
 const TOKEN_KEY = 'fhg_token';
 const EXPIRY_KEY = 'fhg_token_expiry';
+const SESSION_KEY = 'fhg_session';
 
 const SPECIES_ENUM: Record<Species, string> = {
   'Lesser Black-backed Gull': 'LesserBlackBackedGull',
@@ -30,13 +31,38 @@ export class ApiError extends Error {
 let token: string | null = safeGet(TOKEN_KEY);
 let expiryUtc: string | null = safeGet(EXPIRY_KEY);
 
+export type Role = 'admin' | 'user';
+
+export interface SessionUser {
+  role: Role;
+  firstName: string | null;
+  surname: string | null;
+  email: string | null;
+}
+
+function readStoredSession(): SessionUser | null {
+  try {
+    const stored = JSON.parse(safeGet(SESSION_KEY) ?? 'null') as SessionUser | null;
+    return stored?.role === 'admin' || stored?.role === 'user' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+let session: SessionUser | null = readStoredSession();
+
+// A token stored before roles existed says nothing about who it belongs to, and the API no
+// longer accepts it either.
+if (token && !session) setToken(null);
+
 export function getToken(): string | null {
   return token;
 }
 
-function setToken(value: string | null, expiresAtUtc: string | null = null): void {
+function setToken(value: string | null, expiresAtUtc: string | null = null, user: SessionUser | null = null): void {
   token = value;
   expiryUtc = expiresAtUtc;
+  session = user;
   if (value) {
     safeSet(TOKEN_KEY, value);
   } else {
@@ -47,6 +73,19 @@ function setToken(value: string | null, expiresAtUtc: string | null = null): voi
   } else {
     safeRemove(EXPIRY_KEY);
   }
+  if (user) {
+    safeSet(SESSION_KEY, JSON.stringify(user));
+  } else {
+    safeRemove(SESSION_KEY);
+  }
+}
+
+export function getSession(): SessionUser | null {
+  return isAuthenticated() ? session : null;
+}
+
+export function getSessionRole(): Role | null {
+  return getSession()?.role ?? null;
 }
 
 export function clearToken(): void {
@@ -78,6 +117,13 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
+// Fires when another tab signs in or out, so this one shows the same state.
+let onSessionChange: (() => void) | null = null;
+
+export function setSessionChangeHandler(handler: (() => void) | null): void {
+  onSessionChange = handler;
+}
+
 // The token/expiry are cached in module variables read once at load, so logging in or out in
 // one tab otherwise leaves every other open tab silently using its stale in-memory copy until a
 // reload or a 401. Reacting to the storage event (which only fires in OTHER tabs, never the one
@@ -85,10 +131,12 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 // expired/401 token is already handled here.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key !== TOKEN_KEY && event.key !== EXPIRY_KEY) return;
+    if (event.key !== TOKEN_KEY && event.key !== EXPIRY_KEY && event.key !== SESSION_KEY) return;
     const hadToken = token !== null;
     token = safeGet(TOKEN_KEY);
     expiryUtc = safeGet(EXPIRY_KEY);
+    session = readStoredSession();
+    onSessionChange?.();
     if (hadToken && !token) {
       onUnauthorized?.();
     }
@@ -133,21 +181,26 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(message, res.status, fieldErrors, body?.code);
 }
 
-export interface LoginResult {
+export interface LoginResult extends SessionUser {
   accessToken: string;
   expiresAtUtc: string;
   tokenType: string;
 }
 
-export async function login(username: string, password: string): Promise<LoginResult> {
+function startSession(data: LoginResult): void {
+  const { role, firstName, surname, email } = data;
+  setToken(data.accessToken, data.expiresAtUtc, { role, firstName, surname, email });
+}
+
+export async function login(username: string, password: string, keepSignedIn = false): Promise<LoginResult> {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ emailOrUsername: username, password }),
+    body: JSON.stringify({ emailOrUsername: username, password, keepSignedIn }),
   });
   if (!res.ok) throw await toApiError(res);
   const data = await readJson<LoginResult>(res);
-  setToken(data.accessToken, data.expiresAtUtc);
+  startSession(data);
   return data;
 }
 
