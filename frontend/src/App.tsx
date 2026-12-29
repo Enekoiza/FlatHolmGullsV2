@@ -28,6 +28,13 @@ const AdminRoute = lazy(() => import('./routes/AdminRoute').then((m) => ({ defau
 const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const SetPasswordPage = lazy(() =>
+  import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })),
+);
 const PrivacyRoute = lazy(() => import('./routes/PrivacyRoute').then((m) => ({ default: m.PrivacyRoute })));
 const SupportRoute = lazy(() => import('./routes/SupportRoute').then((m) => ({ default: m.SupportRoute })));
 const UnsubscribeRoute = lazy(() =>
@@ -49,6 +56,9 @@ function backgroundFor(pathname: string): string {
   if (
     pathname.startsWith('/about') ||
     pathname.startsWith('/login') ||
+    pathname.startsWith('/register') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/set-password') ||
     pathname.startsWith('/statistics') ||
     pathname.startsWith('/news')
   )
@@ -147,7 +157,7 @@ export function App() {
     void navigate(signedInRole === 'admin' ? '/admin/overview' : '/');
   };
 
-  const login = async (username: string, password: string, keepSignedIn = false) => {
+  const login = async (username: string, password: string, keepSignedIn: boolean) => {
     await api.login(username, password, keepSignedIn);
     startSession();
   };
@@ -181,6 +191,9 @@ export function App() {
               <Route path="/statistics" element={<StatisticsPage />} />
               <Route path="/news" element={<NewsPage signedIn={isAdmin} />} />
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/set-password" element={<SetPasswordPage onSignedIn={startSession} />} />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/privacy" element={<PrivacyRoute />} />
               <Route path="/support" element={<SupportRoute />} />

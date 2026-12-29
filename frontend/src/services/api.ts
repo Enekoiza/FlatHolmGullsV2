@@ -1107,3 +1107,26 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
   if (!res.ok) throw await toApiError(res);
   return await readJson(res);
 }
+
+async function postAnonymous(path: string, body: unknown): Promise<Response> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await toApiError(res);
+  return res;
+}
+
+export async function register(input: { firstName: string; surname: string; email: string }): Promise<void> {
+  await postAnonymous('/auth/register', input);
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await postAnonymous('/auth/forgot-password', { email });
+}
+
+export async function setPassword(linkToken: string, password: string): Promise<void> {
+  const res = await postAnonymous('/auth/set-password', { token: linkToken, password });
+  startSession(await readJson<LoginResult>(res));
+}
