@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { CONTACT_EMAIL } from '../data/contact';
 
-const LAST_UPDATED = '27 December 2026';
+const LAST_UPDATED = '29 December 2026';
 const RESEND_DPA_URL = 'https://resend.com/legal/dpa';
 const GOOGLE_PRIVACY_URL = 'https://policies.google.com/privacy';
 const GOOGLE_FONTS_PRIVACY_URL = 'https://fonts.google.com/faq#privacy';
@@ -61,6 +61,13 @@ export function PrivacyPage() {
               <strong className="text-ink">Name and email (optional).</strong> If you give them, we store them with your
               sighting so we can credit you and contact you about it. Please don&apos;t put personal information in the
               notes field.
+            </li>
+            <li>
+              <strong className="text-ink">Accounts (optional).</strong> You can create an account on the website. We
+              store your first name, surname and email, when you registered and last signed in, and which sightings you
+              sent while signed in. Your password is stored only in a scrambled form that cannot be read back. We can
+              block an account from signing in; we then note when, and why. You do not need an account to record a
+              sighting.
             </li>
             <li>
               <strong className="text-ink">Email updates (optional).</strong> If you tick the box to be emailed about
@@ -197,6 +204,12 @@ export function PrivacyPage() {
               Email addresses for updates are kept until you unsubscribe or ask us to delete them.
             </li>
             <li>
+              An account is kept until you delete it from &quot;My account&quot; or ask us to. That removes the account
+              and the birds you follow. The sightings you sent keep your name and email unless you ask us to remove them
+              too. An account that is never confirmed is removed once it is over 30 days old, when the next account is
+              requested.
+            </li>
+            <li>
               Visit records, including IP addresses, are not deleted automatically. We keep them until the data is deleted.
             </li>
             <li>
@@ -227,7 +240,8 @@ export function PrivacyPage() {
             filled in next time. Remembering them doesn&apos;t send them anywhere, and switching it off deletes them.
             Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown
             again. On a bird&apos;s record it notes whether you have switched off the journey animation, or switched it
-            back on. Administrators&apos; browsers also store a login token.
+            back on. If you sign in, your browser stores a login token with your name and email until you log out or it
+            expires, after 30 days at the most.
           </p>
         </Section>
 
