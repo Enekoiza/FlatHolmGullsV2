@@ -191,6 +191,7 @@ public sealed class SightingRecorder
                     MetalRing = metalRing,
                     PlaceName = placeName,
                     Email = request.Email,
+                    UserId = request.UserId,
                     Notes = request.Notes,
                     SubmissionId = request.SubmissionId,
                     SubmissionFingerprint = fingerprint,
@@ -295,7 +296,8 @@ public sealed class SightingRecorder
         // the only write in the whole request that can race a concurrent submission for the same
         // email against the unique index, and losing that race must never cost the caller their
         // sighting (mirrors SubscribeToRingAsync below).
-        await this.PairEmailWithNameAsync(request.Email, request.ObserverName, afterCommit);
+        await this.PairEmailWithNameAsync(
+            request.Email, request.ObserverName, fromAccount: request.UserId is not null, afterCommit);
 
         await this.NotifySubscribersAsync(bird, request.Email, afterCommit);
         if (adminDigest is null)
@@ -313,7 +315,8 @@ public sealed class SightingRecorder
         // enrolled to receive future sighting emails for this ring.
         if (request.NotifyOnFutureSightings)
         {
-            await this.SubscribeToRingAsync(metalRing, request.Email, afterCommit);
+            await this.SubscribeToRingAsync(
+                metalRing, request.Email, reactivate: request.UserId is not null, afterCommit);
         }
 
         return new(savedSpotlog.SpotId, bird.PublicId, storedPhotoNames);
@@ -431,18 +434,26 @@ public sealed class SightingRecorder
         }
     }
 
-    private async Task SubscribeToRingAsync(string metalRing, string? email, CancellationToken cancellationToken)
+    private async Task SubscribeToRingAsync(
+        string metalRing, string? email, bool reactivate, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email))
         {
             return;
         }
 
-        var alreadySubscribed = await this.dbContext.RingSubscribers.AsNoTracking()
-            .AnyAsync(r => r.MetalRing == metalRing && r.Email == email, cancellationToken);
+        var subscription = await this.dbContext.RingSubscribers
+            .FirstOrDefaultAsync(r => r.MetalRing == metalRing && r.Email == email, cancellationToken);
 
-        if (alreadySubscribed)
+        if (subscription is not null)
         {
+            // Only a proven owner of the address may undo an unsubscribe.
+            if (reactivate && !subscription.IsActive)
+            {
+                subscription.IsActive = true;
+                await this.dbContext.SaveChangesAsync(cancellationToken);
+            }
+
             return;
         }
 
@@ -767,18 +778,27 @@ public sealed class SightingRecorder
             EmailTemplate.DetailTable(rows);
     }
 
-    private async Task PairEmailWithNameAsync(string? email, string? name, CancellationToken cancellationToken)
+    private async Task PairEmailWithNameAsync(
+        string? email, string? name, bool fromAccount, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(name))
         {
             return;
         }
 
-        var alreadyPaired = await this.dbContext.EmailContacts
-            .AnyAsync(e => e.Address == email, cancellationToken);
+        var paired = await this.dbContext.EmailContacts
+            .FirstOrDefaultAsync(e => e.Address == email, cancellationToken);
 
-        if (alreadyPaired)
+        if (paired is not null)
         {
+            // Anyone can type an address into the public form, so the first name given stands;
+            // only the account that owns the address may correct it.
+            if (fromAccount && paired.Name != name)
+            {
+                paired.Name = name;
+                await this.dbContext.SaveChangesAsync(cancellationToken);
+            }
+
             return;
         }
 

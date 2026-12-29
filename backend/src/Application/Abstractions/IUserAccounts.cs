@@ -11,6 +11,8 @@ public interface IUserAccounts
     /// <summary>Creates an account with no password yet; null when the address was taken meanwhile.</summary>
     Task<UserAccount?> CreateUnconfirmedAsync(string email, CancellationToken cancellationToken);
 
+    Task<UserAccount?> FindByIdAsync(string userId, CancellationToken cancellationToken);
+
     Task DeleteAsync(string userId, CancellationToken cancellationToken);
 
     /// <summary>Whether a token issued with this session key still stands for a usable account.</summary>

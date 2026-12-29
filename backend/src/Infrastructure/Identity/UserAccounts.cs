@@ -30,6 +30,14 @@ public sealed class UserAccounts : IUserAccounts
         return user is null ? null : await this.ToAccountAsync(user);
     }
 
+    public async Task<UserAccount?> FindByIdAsync(string userId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await this.userManager.FindByIdAsync(userId);
+        return user is null ? null : await this.ToAccountAsync(user);
+    }
+
     public bool IsReservedEmail(string email) =>
         string.Equals(email, this.adminOptions.Email?.Trim(), StringComparison.OrdinalIgnoreCase)
         || string.Equals(email, this.adminOptions.UserName?.Trim(), StringComparison.OrdinalIgnoreCase);

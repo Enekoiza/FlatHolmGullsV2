@@ -51,4 +51,6 @@ public static class ErrorCodes
     public const string InvalidToken = "invalid_token";
 
     public const string AccountBanned = "account_banned";
+
+    public const string SessionExpired = "session_expired";
 }
