@@ -83,6 +83,17 @@ describe('MyAccountPage', () => {
     expect(api.changePassword).toHaveBeenCalledWith('the old password', 'a brand new password');
   });
 
+  it('shows deleting the account as a dangerous action', async () => {
+    render(<MyAccountPage onDeleted={vi.fn()} />);
+
+    const button = await screen.findByRole('button', { name: 'Delete my account' });
+    expect(button).toHaveClass('bg-danger', 'text-white');
+    expect(screen.queryByText(/cannot be undone/i)).not.toBeInTheDocument();
+
+    const dialog = await openDelete();
+    expect(dialog.getByRole('button', { name: 'Delete account' })).toHaveClass('bg-danger', 'text-white');
+  });
+
   it('explains what stays before deleting, and asks for the password', async () => {
     const onDeleted = vi.fn();
     render(<MyAccountPage onDeleted={onDeleted} />);

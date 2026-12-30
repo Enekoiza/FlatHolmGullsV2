@@ -6,7 +6,7 @@ import { PageMeta } from '../components/PageMeta';
 import { Field } from '../components/account/Field';
 import { NewPasswordFields } from '../components/account/NewPasswordFields';
 import { passwordProblem } from '../components/account/password-rules';
-import { CARD, ERROR_TEXT, NOTICE, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/account/styles';
+import { CARD, DANGER_BUTTON, ERROR_TEXT, NOTICE, PRIMARY_BUTTON } from '../components/account/styles';
 import * as api from '../services/api';
 
 const HEADING = 'text-[16px] font-bold text-ink';
@@ -169,14 +169,13 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
 
           <div className={`${CARD} flex flex-col gap-3`}>
             <h2 className={HEADING}>Delete account</h2>
-            <p className="text-[13.5px] text-slate">This cannot be undone.</p>
             <button
               type="button"
               onClick={() => {
                 setDeletePassword('');
                 setDeleting(true);
               }}
-              className={SECONDARY_BUTTON}
+              className={DANGER_BUTTON}
             >
               Delete my account
             </button>
@@ -188,6 +187,7 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
         <ConfirmDialog
           title="Delete your account?"
           confirmLabel="Delete account"
+          danger
           onConfirm={remove}
           onClose={() => setDeleting(false)}
         >

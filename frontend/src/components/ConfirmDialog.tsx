@@ -1,18 +1,20 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Modal } from './Modal';
-import { ERROR_TEXT, PRIMARY_BUTTON, SECONDARY_BUTTON } from './account/styles';
+import { DANGER_BUTTON, ERROR_TEXT, PRIMARY_BUTTON, SECONDARY_BUTTON } from './account/styles';
 
 /** Asks before doing something. Stays open, showing why, if it cannot be done. */
 export function ConfirmDialog({
   title,
   confirmLabel,
+  danger = false,
   onConfirm,
   onClose,
   children,
 }: {
   title: string;
   confirmLabel: string;
+  danger?: boolean;
   onConfirm: () => Promise<void>;
   onClose: () => void;
   children: ReactNode;
@@ -55,7 +57,7 @@ export function ConfirmDialog({
           <button type="button" data-autofocus onClick={onClose} className={SECONDARY_BUTTON}>
             Cancel
           </button>
-          <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={busy} className={danger ? DANGER_BUTTON : PRIMARY_BUTTON}>
             {confirmLabel}
           </button>
         </div>
