@@ -46,9 +46,10 @@ function renderAt(path: string) {
 
 // What the API client does when a stored token is refused.
 const rejectSession = () =>
-  act(async () => {
+  act(() => {
     session.role = null;
     session.reject?.();
+    return Promise.resolve();
   });
 
 afterEach(() => {
