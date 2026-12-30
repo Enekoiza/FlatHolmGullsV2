@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { RecordPage } from './RecordPage';
+import { SESSION_ENDED } from '../services/api';
 
 vi.mock('../maps', () => ({
   RecordMap: () => <div />,
@@ -57,5 +58,37 @@ describe('RecordPage with a signed-in account', () => {
     view.rerender(page(null));
 
     expect(screen.getByPlaceholderText<HTMLInputElement>(/e\.g\. F:J64/).value).toBe('J64');
+  });
+
+  it('says that the session has ended', () => {
+    const view = render(page(account));
+
+    view.rerender(page(null));
+
+    expect(screen.getByText(SESSION_ENDED)).toBeInTheDocument();
+  });
+
+  it('closes the batch confirmation when the session ends', async () => {
+    const view = render(page(account));
+    await userEvent.click(screen.getByRole('tab', { name: 'Several gulls' }));
+    const [first, second] = screen.getAllByPlaceholderText(/e\.g\. F:J64/);
+    await userEvent.type(first, 'J64');
+    await userEvent.type(second, 'J65');
+    await userEvent.type(document.querySelector('input[type="date"]') as HTMLInputElement, '2026-10-01');
+    await userEvent.type(screen.getByPlaceholderText(/e\.g\. .*36\.7509/), '36.7509, -4.0527');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save 2 gulls' }));
+    expect(screen.getByRole('button', { name: 'Confirm and save 2 gulls' })).toBeInTheDocument();
+
+    view.rerender(page(null));
+
+    expect(screen.queryByRole('button', { name: 'Confirm and save 2 gulls' })).not.toBeInTheDocument();
+    expect(screen.getByText(SESSION_ENDED)).toBeInTheDocument();
+  });
+
+  it('shows no notice on a form opened while signed out', () => {
+    render(page(null));
+
+    expect(screen.queryByText(SESSION_ENDED)).not.toBeInTheDocument();
   });
 });

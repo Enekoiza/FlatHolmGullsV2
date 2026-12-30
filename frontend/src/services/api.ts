@@ -1088,7 +1088,7 @@ export async function submitSightingBatch(
   return await readJson(res);
 }
 
-const SESSION_ENDED =
+export const SESSION_ENDED =
   'Your session has ended, so nothing was saved. Check your name and email below, or sign in again in a new tab, then save.';
 
 function sessionEnded(): ApiError {

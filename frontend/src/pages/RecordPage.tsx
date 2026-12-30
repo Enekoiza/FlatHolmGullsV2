@@ -26,7 +26,7 @@ import { clearObserverDetails, loadObserverDetails, saveObserverDetails } from '
 import type { ObserverDetails } from '../services/observer-details';
 import { validateBirds, validateShared } from '../services/record-validation';
 import type { BirdErrors, SharedErrors } from '../services/record-validation';
-import { ApiError } from '../services/api';
+import { ApiError, SESSION_ENDED } from '../services/api';
 import { hasSeenBatchGuide, markBatchGuideSeen } from '../services/batch-guide';
 import type { BatchSightingResult, SubmitSightingBatchInput } from '../services/api';
 import { isSavedBird } from '../services/submitted-batch';
@@ -90,19 +90,6 @@ export function RecordPage({
   const [rememberDetails, setRememberDetails] = useState(storedDetails !== null);
   // Values carried over from the previous sighting win over the stored ones.
   const [details, setDetails] = useState<SightingDetails>(() => blankDetails({ ...storedDetails, ...initialValues }));
-  // A session can end while the form is open. The account's name and email then go into the
-  // fields, so that nothing has to be typed again. Adjusted during render, like the menu in Header.
-  const [formerAccount, setFormerAccount] = useState(account);
-  if (account && account.email !== formerAccount?.email) {
-    setFormerAccount(account);
-  } else if (!account && formerAccount) {
-    setFormerAccount(null);
-    setDetails((prev) => ({
-      ...prev,
-      observer: `${formerAccount.firstName} ${formerAccount.surname}`,
-      email: formerAccount.email,
-    }));
-  }
   // The "One gull" form edits the first of these.
   const [birds, setBirds] = useState<BirdDraft[]>(() => [blankBird(defaultColour, initialValues)]);
   const [mode, setMode] = useState<RecordMode>('single');
@@ -120,6 +107,25 @@ export function RecordPage({
   const [blinkMap, setBlinkMap] = useState(false);
   const [coordInput, setCoordInput] = useState('');
   const [coordInputError, setCoordInputError] = useState('');
+  // A session can end while the form is open. The account's name and email then go into the
+  // fields, so that nothing has to be typed again, and the person is told, because from here on the sighting is
+  // sent without the account. Adjusted during render, like the menu in Header.
+  const [formerAccount, setFormerAccount] = useState(account);
+  if (account && account.email !== formerAccount?.email) {
+    setFormerAccount(account);
+  } else if (!account && formerAccount) {
+    setFormerAccount(null);
+    setDetails((prev) => ({
+      ...prev,
+      observer: `${formerAccount.firstName} ${formerAccount.surname}`,
+      email: formerAccount.email,
+    }));
+    setSubmitError(SESSION_ENDED);
+    // That button belongs to the error being replaced.
+    setCanSaveAsNew(false);
+    // An open batch confirmation could otherwise be accepted without seeing the notice.
+    setConfirming(false);
+  }
   const mapRef = useRef<HTMLDivElement>(null);
   const blockedHintId = useId();
   const hasPinRef = useRef(false);

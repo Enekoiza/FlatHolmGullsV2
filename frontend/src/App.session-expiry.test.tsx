@@ -63,4 +63,14 @@ describe('App when a session expires while the page is open', () => {
     expect(await screen.findByText(/session has expired/i)).toBeInTheDocument();
     expect(screen.getByTestId('path').textContent).toBe('/login');
   });
+
+  it('tells an open sighting form that the session has ended', async () => {
+    await renderSignedInAt('/');
+    expect(await screen.findByText(/Recording as/)).toBeInTheDocument();
+
+    await waitPastExpiry();
+
+    expect(await screen.findByText(/Your session has ended, so nothing was saved/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Your name')).toBeInTheDocument();
+  });
 });
