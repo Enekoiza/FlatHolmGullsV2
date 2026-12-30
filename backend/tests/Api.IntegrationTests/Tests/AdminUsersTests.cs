@@ -56,6 +56,27 @@ public sealed class AdminUsersTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Each_account_gets_only_its_own_followed_birds()
+    {
+        var annId = await this.CreateUserAsync(Email);
+        var beaId = await this.CreateUserAsync("bea@example.test", "Bea", "Watcher");
+        await this.SeedAsync(db =>
+        {
+            db.RingSubscribers.Add(new RingSubscriber { MetalRing = "GJ1111", Email = "ANN@Example.test" });
+            db.RingSubscribers.Add(new RingSubscriber { MetalRing = "GJ2222", Email = "bea@example.test" });
+            return Task.CompletedTask;
+        });
+        var admin = await this.CreateAuthenticatedClientAsync();
+
+        var users = (await admin.GetFromJsonAsync<JsonElement>("/admin/users")).EnumerateArray().ToList();
+
+        string? RingOf(string id) => users.Single(u => u.GetProperty("id").GetString() == id)
+            .GetProperty("followedBirds").EnumerateArray().ShouldHaveSingleItem().GetProperty("ring").GetString();
+        RingOf(annId).ShouldBe("GJ1111");
+        RingOf(beaId).ShouldBe("GJ2222");
+    }
+
+    [Fact]
     public async Task Sightings_can_be_filtered_by_account()
     {
         var annId = await this.CreateUserAsync(Email);

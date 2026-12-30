@@ -25,6 +25,7 @@ vi.mock('./services/api', () => ({
     session.reject = handler;
   },
   setSessionChangeHandler: () => {},
+  endExpiredSession: () => {},
   getNews: () => Promise.resolve([]),
   getNotifications: () => Promise.resolve({ total: 0, notifications: [] }),
   getRingColours: () => Promise.resolve([]),

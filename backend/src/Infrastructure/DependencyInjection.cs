@@ -87,6 +87,9 @@ public static class DependencyInjection
         services.AddIdentityCore<IdentityUser>(options =>
             {
                 options.User.RequireUniqueEmail = false;
+                // The email is the user name, so this takes every character an unquoted ASCII address can have.
+                options.User.AllowedUserNameCharacters =
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._@+!#$%&'*/=?^`{|}~";
 
                 // Applied to public accounts only; see IdentityService.
                 options.Lockout.MaxFailedAccessAttempts = 5;

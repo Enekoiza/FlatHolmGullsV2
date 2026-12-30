@@ -54,6 +54,29 @@ public sealed class BanUserTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Banning_discards_pending_links()
+    {
+        var userId = await this.CreateUserAsync(Email);
+        await this.SeedAsync(db =>
+        {
+            db.AccountTokens.Add(new AccountToken
+            {
+                UserId = userId,
+                TokenHash = new string('a', 64),
+                CreatedTs = this.Factory.Clock.UtcNow,
+                ExpiresTs = this.Factory.Clock.UtcNow.AddHours(1),
+            });
+            return Task.CompletedTask;
+        });
+        var admin = await this.CreateAuthenticatedClientAsync();
+
+        var response = await admin.PostAsJsonAsync($"/admin/users/{userId}/ban", new { });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await this.QueryAsync(db => db.AccountTokens.CountAsync())).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task A_banned_email_can_still_send_a_sighting_without_signing_in()
     {
         var userId = await this.CreateUserAsync(Email);

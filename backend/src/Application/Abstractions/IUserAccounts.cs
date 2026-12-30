@@ -8,7 +8,7 @@ public interface IUserAccounts
     /// <summary>Whether the address belongs to the administrator, which nobody may register.</summary>
     bool IsReservedEmail(string email);
 
-    /// <summary>Creates an account with no password yet; null when the address was taken meanwhile.</summary>
+    /// <summary>Creates an account with no password yet; null when the address was already taken or Identity refused it.</summary>
     Task<UserAccount?> CreateUnconfirmedAsync(string email, CancellationToken cancellationToken);
 
     Task<UserAccount?> FindByIdAsync(string userId, CancellationToken cancellationToken);

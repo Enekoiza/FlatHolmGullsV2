@@ -1,6 +1,7 @@
 namespace Application.Features.Auth.Register;
 
 using Application.Abstractions;
+using Application.Features.Account;
 using Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -40,10 +41,34 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand>
         var account = await this.accounts.FindByEmailAsync(email, cancellationToken);
         if (account is null)
         {
-            account = await this.accounts.CreateUnconfirmedAsync(email, cancellationToken);
+            account = await this.CreateAsync(request, email, cancellationToken);
             if (account is null)
             {
                 return;
+            }
+        }
+        else if (!account.IsConfirmed && EmailMatching.IsSameAddress(account.Email, email))
+        {
+            await this.RenameAsync(account.UserId, request, cancellationToken);
+        }
+
+        await this.linkSender.SendAsync(account, cancellationToken);
+    }
+
+    // Together, so that a failed profile does not leave an account without one.
+    private async Task<UserAccount?> CreateAsync(
+        RegisterCommand request, string email, CancellationToken cancellationToken)
+    {
+        return await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            // A retry runs this again from the start, and the tracker still holds the failed attempt.
+            this.dbContext.ChangeTracker.Clear();
+            await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+            var account = await this.accounts.CreateUnconfirmedAsync(email, cancellationToken);
+            if (account is null)
+            {
+                return null;
             }
 
             this.dbContext.UserProfiles.Add(new UserProfile
@@ -54,9 +79,24 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand>
                 RegisteredTs = this.clock.UtcNow,
             });
             await this.dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return account;
+        });
+    }
+
+    // Nobody has proved they own the address yet, so the latest details win.
+    private async Task RenameAsync(string userId, RegisterCommand request, CancellationToken cancellationToken)
+    {
+        var profile = await this.dbContext.UserProfiles
+            .SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+        if (profile is null)
+        {
+            return;
         }
 
-        await this.linkSender.SendAsync(account, cancellationToken);
+        profile.FirstName = request.FirstName.Trim();
+        profile.Surname = request.Surname.Trim();
+        await this.dbContext.SaveChangesAsync(cancellationToken);
     }
 
     // A confirmed account always has a password, so an old profile without one was never confirmed.

@@ -136,9 +136,6 @@ public static class RateLimiting
                 });
             });
 
-            // /birds/lookup is anonymous and can trigger real geocoding calls and DB writes
-            // (backfilling place names) per request — without a limit here, a trivial loop can
-            // burn paid Google Geocoding quota and hammer the DB from an unauthenticated route.
             // Registration and password links send email, and account changes check a password.
             options.AddPolicy(AccountPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
@@ -150,6 +147,9 @@ public static class RateLimiting
                         QueueLimit = 0,
                     }));
 
+            // /birds/lookup is anonymous and can trigger real geocoding calls and DB writes
+            // (backfilling place names) per request — without a limit here, a trivial loop can
+            // burn paid Google Geocoding quota and hammer the DB from an unauthenticated route.
             options.AddPolicy(LookupPolicy, httpContext =>
             {
                 var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";

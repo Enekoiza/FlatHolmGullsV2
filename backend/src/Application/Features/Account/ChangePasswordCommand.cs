@@ -6,6 +6,7 @@ using Application.Features.Auth;
 using Application.Features.Auth.Login;
 using FluentValidation;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Shared.Errors;
 
 public sealed record ChangePasswordCommand(string UserId, string CurrentPassword, string NewPassword, bool KeepSignedIn)
@@ -25,10 +26,14 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
     private readonly IUserAccounts accounts;
     private readonly SessionIssuer sessionIssuer;
 
-    public ChangePasswordCommandHandler(IUserAccounts accounts, SessionIssuer sessionIssuer)
+    private readonly IApplicationDbContext dbContext;
+
+    public ChangePasswordCommandHandler(
+        IUserAccounts accounts, SessionIssuer sessionIssuer, IApplicationDbContext dbContext)
     {
         this.accounts = accounts;
         this.sessionIssuer = sessionIssuer;
+        this.dbContext = dbContext;
     }
 
     public async Task<LoginResponse> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
@@ -37,6 +42,11 @@ public sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePasswor
 
         var user = await this.accounts.SetPasswordAsync(request.UserId, request.NewPassword, cancellationToken)
             ?? throw new NotFoundException(ErrorCodes.AccountNotFound, "We couldn't find that account.");
+
+        // Not cancellable: the password has already changed, and an older link must not outlive it.
+        await this.dbContext.AccountTokens
+            .Where(t => t.UserId == request.UserId)
+            .ExecuteDeleteAsync(CancellationToken.None);
 
         return await this.sessionIssuer.IssueAsync(user, cancellationToken, request.KeepSignedIn);
     }

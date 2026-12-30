@@ -1,7 +1,6 @@
 namespace Application.Features.Admin.Users;
 
 using Application.Abstractions;
-using Application.Features.Account;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Shared.Formatting;
@@ -65,6 +64,7 @@ public sealed class UsersQueryHandler : IRequestHandler<UsersQuery, IReadOnlyLis
                 BirdCode = b != null ? b.ColourRingCode : null,
             })
             .ToListAsync(cancellationToken);
+        var followedByEmail = followed.ToLookup(f => f.Email, StringComparer.OrdinalIgnoreCase);
 
         return profiles
             .Where(p => accountsById.ContainsKey(p.UserId))
@@ -81,8 +81,7 @@ public sealed class UsersQueryHandler : IRequestHandler<UsersQuery, IReadOnlyLis
                     p.BannedTs is not null ? "banned" : account.IsConfirmed ? "active" : "unconfirmed",
                     p.BanReason,
                     sightingCounts.GetValueOrDefault(p.UserId),
-                    followed
-                        .Where(f => EmailMatching.IsSameAddress(f.Email, account.Email))
+                    followedByEmail[account.Email]
                         .Select(f => new FollowedBirdDto(
                             ColourRingCode.DisplayRing(f.BirdColour, f.BirdCode, f.MetalRing), f.BirdPublicId))
                         .ToList());

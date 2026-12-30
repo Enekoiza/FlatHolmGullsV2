@@ -62,6 +62,30 @@ public sealed class MyAccountTests : IntegrationTestBase
     }
 
     [Fact]
+    public async Task Changing_the_password_discards_pending_links()
+    {
+        var userId = await this.CreateUserAsync(Email);
+        var client = await this.SignInAsync(Email);
+        await this.SeedAsync(db =>
+        {
+            db.AccountTokens.Add(new AccountToken
+            {
+                UserId = userId,
+                TokenHash = new string('a', 64),
+                CreatedTs = this.Factory.Clock.UtcNow,
+                ExpiresTs = this.Factory.Clock.UtcNow.AddHours(1),
+            });
+            return Task.CompletedTask;
+        });
+
+        var response = await client.PutAsJsonAsync(
+            "/account/password", new { currentPassword = UserPassword, newPassword = NewPassword });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await this.QueryAsync(db => db.AccountTokens.CountAsync())).ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Changing_the_password_replaces_the_session()
     {
         var client = await this.CreateUserClientAsync(Email);

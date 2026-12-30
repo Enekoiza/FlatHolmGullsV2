@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Api.Common;
 using Api.IntegrationTests.Harness;
+using Application.Features.Auth.Register;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -71,6 +72,52 @@ public sealed class RegistrationTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         this.Factory.EmailQueue.Enqueued.ShouldBeEmpty();
         (await this.QueryAsync(db => db.Users.CountAsync())).ShouldBe(usersBefore);
+    }
+
+    [Fact]
+    public async Task Register_accepts_an_address_with_an_apostrophe()
+    {
+        var response = await this.RegisterAsync("o'brien@example.test");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var user = await this.QueryAsync(db => db.Users.SingleAsync(u => u.Email == "o'brien@example.test"));
+        (await this.QueryAsync(db => db.UserProfiles.AnyAsync(p => p.UserId == user.Id))).ShouldBeTrue();
+        this.Factory.EmailQueue.Enqueued.ShouldHaveSingleItem().To.ShouldBe("o'brien@example.test");
+    }
+
+    [Fact]
+    public async Task A_failed_profile_save_leaves_no_account_behind()
+    {
+        using var scope = this.Factory.Services.CreateScope();
+        // Built by hand to get past validation, which would reject the name before the database does.
+        var handler = ActivatorUtilities.CreateInstance<RegisterCommandHandler>(scope.ServiceProvider);
+        var command = new RegisterCommand(new string('a', 101), "Observer", "long@example.test");
+
+        await Should.ThrowAsync<DbUpdateException>(() => handler.Handle(command, CancellationToken.None));
+
+        (await this.QueryAsync(db => db.Users.AnyAsync(u => u.Email == "long@example.test"))).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Registering_a_pending_address_again_takes_the_newer_name()
+    {
+        await this.RegisterAsync("new@example.test", "Ann", "Observer");
+
+        await this.RegisterAsync("new@example.test", "Bea", "Watcher");
+
+        var profile = await this.QueryAsync(db => db.UserProfiles.SingleAsync());
+        profile.FullName.ShouldBe("Bea Watcher");
+    }
+
+    [Fact]
+    public async Task Registering_a_lookalike_address_does_not_rename_a_pending_account()
+    {
+        await this.RegisterAsync("jose@example.test", "Jose", "Observer");
+
+        await this.RegisterAsync("jos\u00e9@example.test", "Mallory", "Other");
+
+        var profile = await this.QueryAsync(db => db.UserProfiles.SingleAsync());
+        profile.FullName.ShouldBe("Jose Observer");
     }
 
     [Theory]

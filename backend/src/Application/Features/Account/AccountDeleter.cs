@@ -25,20 +25,29 @@ public sealed class AccountDeleter
     {
         var email = await this.accounts.EmailOfAsync(userId, cancellationToken);
 
-        var subscriptions = await this.dbContext.RingSubscribers
-            .Where(r => r.Email == email)
-            .ToListAsync(cancellationToken);
-        this.dbContext.RingSubscribers.RemoveRange(
-            subscriptions.Where(r => EmailMatching.IsSameAddress(r.Email, email)));
+        // Together, so that a failed account delete keeps the subscriptions.
+        await this.dbContext.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            // A retry runs this again from the start, and the tracker still holds the failed attempt.
+            this.dbContext.ChangeTracker.Clear();
+            await using var transaction = await this.dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        var preferenceTokens = await this.dbContext.EmailPreferenceTokens
-            .Where(t => t.Email == email)
-            .ToListAsync(cancellationToken);
-        this.dbContext.EmailPreferenceTokens.RemoveRange(
-            preferenceTokens.Where(t => EmailMatching.IsSameAddress(t.Email, email)));
+            var subscriptions = await this.dbContext.RingSubscribers
+                .Where(r => r.Email == email)
+                .ToListAsync(cancellationToken);
+            this.dbContext.RingSubscribers.RemoveRange(
+                subscriptions.Where(r => EmailMatching.IsSameAddress(r.Email, email)));
 
-        await this.dbContext.SaveChangesAsync(cancellationToken);
-        await this.accounts.DeleteAsync(userId, cancellationToken);
+            var preferenceTokens = await this.dbContext.EmailPreferenceTokens
+                .Where(t => t.Email == email)
+                .ToListAsync(cancellationToken);
+            this.dbContext.EmailPreferenceTokens.RemoveRange(
+                preferenceTokens.Where(t => EmailMatching.IsSameAddress(t.Email, email)));
+
+            await this.dbContext.SaveChangesAsync(cancellationToken);
+            await this.accounts.DeleteAsync(userId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
 
         const string Subject = "Your Flat Holm Gulls account has been deleted";
         await this.emailQueue.EnqueueAsync(

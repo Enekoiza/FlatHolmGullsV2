@@ -43,7 +43,10 @@ public sealed class BanUserCommandHandler : IRequestHandler<BanUserCommand>
         profile.BanReason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
         await this.dbContext.SaveChangesAsync(cancellationToken);
 
-        // So that lifting the ban does not bring an old session back to life.
+        // So that lifting the ban does not bring an old session or password link back to life.
+        await this.dbContext.AccountTokens
+            .Where(t => t.UserId == request.UserId)
+            .ExecuteDeleteAsync(cancellationToken);
         await this.accounts.EndSessionsAsync(request.UserId, cancellationToken);
     }
 }

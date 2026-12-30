@@ -99,22 +99,27 @@ export function clearToken(): void {
 // client believes) — it only avoids a premature client-side logout that the server disagrees with.
 const CLOCK_SKEW_TOLERANCE_MS = 60_000;
 
+function isExpired(): boolean {
+  if (!expiryUtc) return false;
+  const expiresAt = Date.parse(expiryUtc);
+  return !Number.isNaN(expiresAt) && expiresAt <= Date.now() - CLOCK_SKEW_TOLERANCE_MS;
+}
+
 export function isAuthenticated(): boolean {
-  if (!token) return false;
-  if (expiryUtc) {
-    const expiresAt = Date.parse(expiryUtc);
-    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now() - CLOCK_SKEW_TOLERANCE_MS) {
-      clearToken();
-      return false;
-    }
-  }
-  return true;
+  return Boolean(token) && !isExpired();
 }
 
 let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
+}
+
+// Kept apart from isAuthenticated(), which runs during render and so must not change anything.
+export function endExpiredSession(): void {
+  if (!token || !isExpired()) return;
+  clearToken();
+  onUnauthorized?.();
 }
 
 // Fires when another tab signs in or out, so this one shows the same state.
@@ -1095,8 +1100,7 @@ function sessionEnded(): ApiError {
 // Sends the token when there is one. A session that has run out stops the submission here, so
 // that nothing is saved anonymously by surprise.
 function submissionHeaders(): Record<string, string> {
-  const hadSession = session !== null;
-  if (hadSession && !isAuthenticated()) throw sessionEnded();
+  if (session !== null && !isAuthenticated()) throw sessionEnded();
   return authHeaders();
 }
 

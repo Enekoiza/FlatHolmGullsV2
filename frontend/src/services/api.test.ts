@@ -332,3 +332,61 @@ describe('submitting while signed in', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('an expired stored session', () => {
+  afterEach(() => localStorage.clear());
+
+  const stored = async (expiresAtUtc: string) => {
+    localStorage.setItem('fhg_token', 'the-token');
+    localStorage.setItem('fhg_token_expiry', expiresAtUtc);
+    localStorage.setItem('fhg_session', JSON.stringify({ role: 'user' }));
+    vi.resetModules();
+    const fresh = await import('./api');
+    const unauthorized = vi.fn();
+    fresh.setUnauthorizedHandler(unauthorized);
+    return { fresh, unauthorized };
+  };
+
+  const expired = async () => {
+    const result = await stored('2099-01-01T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2100-01-01T00:00:00Z'));
+    return result;
+  };
+
+  it('reads as signed out without changing anything', async () => {
+    const { fresh, unauthorized } = await expired();
+
+    expect(fresh.getSession()).toBeNull();
+    expect(localStorage.getItem('fhg_token')).toBe('the-token');
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
+
+  it('is ended once, with notice', async () => {
+    const { fresh, unauthorized } = await expired();
+
+    fresh.endExpiredSession();
+    fresh.endExpiredSession();
+
+    expect(localStorage.getItem('fhg_token')).toBeNull();
+    expect(unauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a valid session alone', async () => {
+    const { fresh, unauthorized } = await stored('2099-01-01T00:00:00Z');
+
+    fresh.endExpiredSession();
+
+    expect(localStorage.getItem('fhg_token')).toBe('the-token');
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
+
+  it('still stops a submission after the expiry has been noticed', async () => {
+    const { fresh } = await expired();
+    const fetchMock = stubFetch(201, {});
+
+    fresh.getSession();
+
+    await expect(fresh.submitSighting(input)).rejects.toMatchObject({ code: 'session_expired' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

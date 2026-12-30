@@ -4,6 +4,7 @@ using Application.Abstractions;
 using Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 public sealed class UserAccounts : IUserAccounts
@@ -11,15 +12,18 @@ public sealed class UserAccounts : IUserAccounts
     private readonly UserManager<IdentityUser> userManager;
     private readonly AdminSeedOptions adminOptions;
     private readonly FlatHolmGullsDbContext dbContext;
+    private readonly ILogger<UserAccounts> logger;
 
     public UserAccounts(
         UserManager<IdentityUser> userManager,
         IOptions<AdminSeedOptions> adminOptions,
-        FlatHolmGullsDbContext dbContext)
+        FlatHolmGullsDbContext dbContext,
+        ILogger<UserAccounts> logger)
     {
         this.userManager = userManager;
         this.dbContext = dbContext;
         this.adminOptions = adminOptions.Value;
+        this.logger = logger;
     }
 
     public async Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken)
@@ -49,7 +53,18 @@ public sealed class UserAccounts : IUserAccounts
         // The unique index on the user name is what settles two registrations of one address.
         var user = new IdentityUser { UserName = email, Email = email };
         var result = await this.userManager.CreateAsync(user);
-        return result.Succeeded ? await this.ToAccountAsync(user) : null;
+        if (result.Succeeded)
+        {
+            return await this.ToAccountAsync(user);
+        }
+
+        // Codes only: the descriptions can contain the address.
+        if (result.Errors.Any(e => e.Code != nameof(IdentityErrorDescriber.DuplicateUserName)))
+        {
+            this.logger.LogWarning("Could not create an account: {ErrorCodes}", ErrorCodesOf(result));
+        }
+
+        return null;
     }
 
     public async Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken)
@@ -77,7 +92,7 @@ public sealed class UserAccounts : IUserAccounts
         var user = await this.userManager.FindByIdAsync(userId);
         if (user is not null)
         {
-            await this.userManager.UpdateSecurityStampAsync(user);
+            EnsureSucceeded(await this.userManager.UpdateSecurityStampAsync(user), "end the sessions");
         }
     }
 
@@ -88,7 +103,7 @@ public sealed class UserAccounts : IUserAccounts
         var user = await this.userManager.FindByIdAsync(userId);
         if (user is not null)
         {
-            await this.userManager.DeleteAsync(user);
+            EnsureSucceeded(await this.userManager.DeleteAsync(user), "delete the account");
         }
     }
 
@@ -97,9 +112,17 @@ public sealed class UserAccounts : IUserAccounts
         cancellationToken.ThrowIfCancellationRequested();
 
         var user = await this.userManager.FindByIdAsync(userId);
-        if (user is { EmailConfirmed: false })
+        if (user is not { EmailConfirmed: false })
         {
-            await this.userManager.DeleteAsync(user);
+            return;
+        }
+
+        // Housekeeping inside someone else's registration, so a failure must not stop that request.
+        var result = await this.userManager.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            this.logger.LogWarning("Could not purge an unconfirmed account: {ErrorCodes}", ErrorCodesOf(result));
+            this.dbContext.Entry(user).State = EntityState.Detached;
         }
     }
 
@@ -120,12 +143,7 @@ public sealed class UserAccounts : IUserAccounts
         user.LockoutEnd = null;
 
         // Saves the changes above along with the new stamp.
-        var result = await this.userManager.UpdateSecurityStampAsync(user);
-        if (!result.Succeeded)
-        {
-            throw new InvalidOperationException(
-                $"Could not set the password: {string.Join("; ", result.Errors.Select(e => e.Description))}");
-        }
+        EnsureSucceeded(await this.userManager.UpdateSecurityStampAsync(user), "set the password");
 
         var roles = await this.userManager.GetRolesAsync(user);
         return new(user.Id, user.UserName!, user.Email, roles.ToList(), user.SecurityStamp ?? "");
@@ -143,6 +161,17 @@ public sealed class UserAccounts : IUserAccounts
             .SingleOrDefaultAsync(cancellationToken);
 
         return account is { Banned: false } && AuthenticatedUser.SessionKey(account.SecurityStamp) == sessionKey;
+    }
+
+    private static string ErrorCodesOf(IdentityResult result) =>
+        string.Join(", ", result.Errors.Select(e => e.Code));
+
+    private static void EnsureSucceeded(IdentityResult result, string action)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not {action}: {ErrorCodesOf(result)}");
+        }
     }
 
     private async Task<UserAccount> ToAccountAsync(IdentityUser user) =>

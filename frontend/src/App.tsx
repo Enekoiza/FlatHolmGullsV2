@@ -129,6 +129,22 @@ export function App() {
     return () => api.setSessionChangeHandler(null);
   }, []);
 
+  // Administrators are left to the next 401: ending their session in the background would
+  // redirect them out of an unsaved edit.
+  useEffect(() => {
+    if (role !== 'admin') api.endExpiredSession();
+  });
+
+  useEffect(() => {
+    if (role !== 'user') return;
+    const timer = setInterval(api.endExpiredSession, 30_000);
+    document.addEventListener('visibilitychange', api.endExpiredSession);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', api.endExpiredSession);
+    };
+  }, [role]);
+
   // Only an ordinary account is known to the form; the administrator records as anyone else does.
   const session = role === 'user' ? api.getSession() : null;
   const reporter = session?.email
