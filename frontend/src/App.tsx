@@ -118,11 +118,11 @@ export function App() {
   useEffect(() => {
     api.setUnauthorizedHandler(() => {
       setRole(null);
+      // No navigation: private routes redirect to /login by themselves, public pages stay put.
       setSessionExpired(true);
-      void navigate('/login');
     });
     return () => api.setUnauthorizedHandler(null);
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     api.setSessionChangeHandler(() => setRole(api.getSessionRole()));

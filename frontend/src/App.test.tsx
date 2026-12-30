@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { act, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
 
-const session = vi.hoisted(() => ({ role: null as 'admin' | 'user' | null }));
+const session = vi.hoisted(() => ({
+  role: null as 'admin' | 'user' | null,
+  reject: null as (() => void) | null,
+}));
 
 vi.mock('./services/api', () => ({
   isAuthenticated: () => session.role !== null,
   getSessionRole: () => session.role,
   getSession: () => null,
-  setUnauthorizedHandler: () => {},
+  setUnauthorizedHandler: (handler: (() => void) | null) => {
+    session.reject = handler;
+  },
   setSessionChangeHandler: () => {},
   getNews: () => Promise.resolve([]),
   getNotifications: () => Promise.resolve({ total: 0, notifications: [] }),
@@ -17,13 +22,25 @@ vi.mock('./services/api', () => ({
   recordVisit: () => Promise.resolve(),
 }));
 
+function CurrentPath() {
+  return <span data-testid="path">{useLocation().pathname}</span>;
+}
+
 function renderAt(path: string) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />
+      <CurrentPath />
     </MemoryRouter>,
   );
 }
+
+// What the API client does when a stored token is refused.
+const rejectSession = () =>
+  act(async () => {
+    session.role = null;
+    session.reject?.();
+  });
 
 afterEach(() => {
   session.role = null;
@@ -74,5 +91,27 @@ describe('App support route', () => {
       'href',
       'mailto:enizamartin@gmail.com',
     );
+  });
+});
+
+describe('App with a rejected session', () => {
+  it('stays on the record form', async () => {
+    session.role = 'admin';
+    renderAt('/');
+
+    await rejectSession();
+
+    expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
+  it('asks to sign in again on a private page', async () => {
+    session.role = 'user';
+    renderAt('/account');
+
+    await rejectSession();
+
+    expect(screen.getByTestId('path')).toHaveTextContent('/login');
+    expect(await screen.findByText(/session has expired/i)).toBeInTheDocument();
   });
 });
