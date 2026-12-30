@@ -69,6 +69,11 @@ const batchErrorMessage = (err: unknown): string => {
 // No answer, an unreadable one, or a server error: some gulls may have been saved all the same.
 const isOutcomeUnknown = (err: unknown): boolean => !(err instanceof ApiError) || err.status >= 500;
 
+// Not SESSION_ENDED: that one answers a rejected submission. The session can also end after part of a
+// batch was saved, or with a request still in flight, so this says nothing about what was saved.
+const SIGNED_OUT_NOTICE =
+  'Your session has ended. From here on, sightings are sent without your account. To use your account, sign in again in a new tab before saving.';
+
 export function RecordPage({
   account = null,
   onSubmit,
@@ -113,6 +118,7 @@ export function RecordPage({
   const [formerAccount, setFormerAccount] = useState(account);
   if (account && account.email !== formerAccount?.email) {
     setFormerAccount(account);
+    setSubmitError((prev) => (prev === SIGNED_OUT_NOTICE || prev === SESSION_ENDED ? '' : prev));
   } else if (!account && formerAccount) {
     setFormerAccount(null);
     setDetails((prev) => ({
@@ -120,7 +126,8 @@ export function RecordPage({
       observer: `${formerAccount.firstName} ${formerAccount.surname}`,
       email: formerAccount.email,
     }));
-    setSubmitError(SESSION_ENDED);
+    // A rejected submission may already have set its more specific message.
+    setSubmitError((prev) => (prev === SESSION_ENDED ? prev : SIGNED_OUT_NOTICE));
     // That button belongs to the error being replaced.
     setCanSaveAsNew(false);
     // An open batch confirmation could otherwise be accepted without seeing the notice.
@@ -566,7 +573,7 @@ export function RecordPage({
                 )}
 
                 {submitError && (
-                  <div className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
+                  <div role="alert" className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
                     {submitError}
                     {canSaveAsNew && (
                       <div className="mt-2 flex flex-col items-start gap-2">

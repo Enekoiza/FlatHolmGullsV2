@@ -70,7 +70,7 @@ describe('App when a session expires while the page is open', () => {
 
     await waitPastExpiry();
 
-    expect(await screen.findByText(/Your session has ended, so nothing was saved/)).toBeInTheDocument();
+    expect(await screen.findByText(/Your session has ended\. From here on/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Your name')).toBeInTheDocument();
   });
 });
