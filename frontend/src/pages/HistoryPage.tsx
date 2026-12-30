@@ -7,8 +7,8 @@ import { Skeleton } from '../components/Skeleton';
 import { CARD, NOTICE, SECONDARY_BUTTON, TEXT_LINK } from '../components/account/styles';
 import * as api from '../services/api';
 
-const longDate = (value: string) =>
-  new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+// The API sends dates ready to show (dd/MM/yyyy), or a dash when the date is not known.
+const UNKNOWN_DATE = '—';
 
 export function HistoryPage() {
   const [items, setItems] = useState<api.HistoryItem[] | null>(null);
@@ -68,7 +68,7 @@ export function HistoryPage() {
                   {item.ring}
                 </Link>
                 <div className="text-[13.5px] text-ink">
-                  {longDate(item.date)}
+                  {item.date}
                   {item.placeName && ` · ${item.placeName}`}
                 </div>
                 <div className="text-[13px] text-slate">
@@ -96,7 +96,8 @@ export function HistoryPage() {
           onClose={() => setDisowning(null)}
         >
           <p className="text-[14px] text-slate">
-            Your email will be removed from the sighting of {disowning.ring} on {longDate(disowning.date)}. The
+            Your email will be removed from the sighting of {disowning.ring}
+            {disowning.date !== UNKNOWN_DATE && ` on ${disowning.date}`}. The
             sighting itself stays on the site. This cannot be undone.
           </p>
         </ConfirmDialog>
