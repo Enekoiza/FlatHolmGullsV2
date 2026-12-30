@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
 
 const session = vi.hoisted(() => ({
@@ -12,6 +13,14 @@ vi.mock('./services/api', () => ({
   isAuthenticated: () => session.role !== null,
   getSessionRole: () => session.role,
   getSession: () => null,
+  clearToken: () => {
+    session.role = null;
+  },
+  getAccount: () => Promise.resolve({ firstName: 'Ana', surname: 'Bee', email: 'ana@example.org' }),
+  deleteAccount: () => {
+    session.role = null;
+    return Promise.resolve();
+  },
   setUnauthorizedHandler: (handler: (() => void) | null) => {
     session.reject = handler;
   },
@@ -113,5 +122,37 @@ describe('App with a rejected session', () => {
 
     expect(screen.getByTestId('path')).toHaveTextContent('/login');
     expect(await screen.findByText(/session has expired/i)).toBeInTheDocument();
+  });
+});
+
+describe('App when leaving an account', () => {
+  // The browser router navigates in a transition, which a memory router does not reproduce.
+  function renderAccount() {
+    session.role = 'user';
+    window.history.pushState({}, '', '/account');
+    render(
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>,
+    );
+  }
+
+  it('returns to the record form after logging out', async () => {
+    renderAccount();
+
+    await userEvent.click((await screen.findAllByRole('button', { name: /log ?out/i }))[0]);
+
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('returns to the record form after deleting the account', async () => {
+    renderAccount();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete my account' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.type(dialog.getByLabelText('Your password'), 'the password');
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete account' }));
+
+    expect(window.location.pathname).toBe('/');
   });
 });

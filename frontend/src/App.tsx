@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Link,
   Navigate,
@@ -172,10 +172,13 @@ export function App() {
     startSession();
   };
 
-  // Leaving /account for /login as the role goes would hide that the account is gone.
-  const accountDeleted = () => {
-    void navigate('/');
-    setRole(null);
+  // The router navigates in a transition. The role has to change in the same one, or a private
+  // page sees it go first and redirects to /login instead.
+  const leaveAccount = () => {
+    startTransition(() => {
+      void navigate('/');
+      setRole(null);
+    });
   };
 
   // Logging out empties the record form, so the account's details are not left in its fields.
@@ -183,8 +186,7 @@ export function App() {
   const logout = () => {
     setLogouts((count) => count + 1);
     api.clearToken();
-    setRole(null);
-    void navigate('/');
+    leaveAccount();
   };
 
   return (
@@ -217,7 +219,7 @@ export function App() {
               <Route
                 path="/account"
                 element={
-                  role === 'user' ? <MyAccountPage onDeleted={accountDeleted} /> : <Navigate to="/login" replace />
+                  role === 'user' ? <MyAccountPage onDeleted={leaveAccount} /> : <Navigate to="/login" replace />
                 }
               />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
