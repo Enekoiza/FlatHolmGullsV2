@@ -10,7 +10,11 @@ export function Field({ label, ...input }: { label: string } & ComponentProps<'i
       <label htmlFor={id} className={DM_LABEL}>
         {label}
       </label>
-      <input id={id} className={DM_INPUT} {...input} />
+      <input
+        id={id}
+        className={`${DM_INPUT} disabled:cursor-not-allowed disabled:bg-line disabled:text-slate`}
+        {...input}
+      />
     </div>
   );
 }

@@ -16,6 +16,7 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
   const [loadError, setLoadError] = useState('');
   const [saved, setSaved] = useState('');
   const [nameError, setNameError] = useState('');
+  const [editingName, setEditingName] = useState(false);
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -51,6 +52,7 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
     setNameError('');
     try {
       await api.updateAccountName(firstName, surname);
+      setEditingName(false);
       setSaved('Your name has been saved.');
     } catch (err) {
       setNameError(err instanceof Error ? err.message : 'Could not save your name.');
@@ -103,6 +105,7 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
               label="First name"
               autoComplete="given-name"
               maxLength={100}
+              disabled={!editingName}
               value={account.firstName}
               onChange={(e) => setAccount({ ...account, firstName: e.target.value })}
             />
@@ -110,6 +113,7 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
               label="Surname"
               autoComplete="family-name"
               maxLength={100}
+              disabled={!editingName}
               value={account.surname}
               onChange={(e) => setAccount({ ...account, surname: e.target.value })}
             />
@@ -118,9 +122,24 @@ export function MyAccountPage({ onDeleted }: { onDeleted: () => void }) {
                 {nameError}
               </div>
             )}
-            <button type="submit" className={PRIMARY_BUTTON}>
-              Save name
-            </button>
+            {/* Distinct keys: reusing the button would let the click on Edit submit the form. */}
+            {editingName ? (
+              <button key="save" type="submit" className={PRIMARY_BUTTON}>
+                Save
+              </button>
+            ) : (
+              <button
+                key="edit"
+                type="button"
+                onClick={() => {
+                  setSaved('');
+                  setEditingName(true);
+                }}
+                className={PRIMARY_BUTTON}
+              >
+                Edit
+              </button>
+            )}
           </form>
 
           <form noValidate onSubmit={(e) => void savePassword(e)} className={`${CARD} flex flex-col gap-3`}>

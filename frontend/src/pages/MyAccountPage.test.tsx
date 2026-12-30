@@ -24,16 +24,52 @@ const openDelete = async () => {
 };
 
 describe('MyAccountPage', () => {
-  it('saves a new name', async () => {
+  const edit = async () => userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+
+  it('shows the name disabled until Edit is pressed', async () => {
     render(<MyAccountPage onDeleted={vi.fn()} />);
 
-    const surname = await screen.findByLabelText('Surname');
+    expect(await screen.findByLabelText('First name')).toBeDisabled();
+    expect(screen.getByLabelText('Surname')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  it('turns Edit into Save and enables the fields without saving', async () => {
+    render(<MyAccountPage onDeleted={vi.fn()} />);
+
+    await edit();
+
+    expect(screen.getByLabelText('First name')).toBeEnabled();
+    expect(screen.getByLabelText('Surname')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(api.updateAccountName).not.toHaveBeenCalled();
+  });
+
+  it('saves a new name and disables the fields again', async () => {
+    render(<MyAccountPage onDeleted={vi.fn()} />);
+
+    await edit();
+    const surname = screen.getByLabelText('Surname');
     await userEvent.clear(surname);
     await userEvent.type(surname, 'Cee');
-    await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(api.updateAccountName).toHaveBeenCalledWith('Ana', 'Cee');
     expect(await screen.findByRole('status')).toHaveTextContent(/saved/i);
+    expect(surname).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  });
+
+  it('keeps editing when saving fails', async () => {
+    vi.mocked(api.updateAccountName).mockRejectedValue(new Error('Server unavailable.'));
+    render(<MyAccountPage onDeleted={vi.fn()} />);
+
+    await edit();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server unavailable.');
+    expect(screen.getByLabelText('Surname')).toBeEnabled();
   });
 
   it('changes the password with the current one', async () => {
