@@ -106,9 +106,22 @@ describe('ForgotPasswordPage', () => {
 
 describe('LoginPage', () => {
   const signIn = async () => {
-    await userEvent.type(screen.getByLabelText(/email or username/i), 'ana@example.org');
+    await userEvent.type(screen.getByLabelText('Email'), 'ana@example.org');
     await userEvent.type(screen.getByLabelText(/^password/i), 'a long password');
   };
+
+  it('shows only the title and an Email label', () => {
+    render(
+      <MemoryRouter>
+        <LoginPage onLogin={vi.fn()} sessionExpired={false} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(screen.queryByText('Your account')).not.toBeInTheDocument();
+    expect(screen.queryByText(/record sightings faster/i)).not.toBeInTheDocument();
+  });
 
   it('passes on the choice to stay signed in', async () => {
     const onLogin = vi.fn().mockResolvedValue(undefined);

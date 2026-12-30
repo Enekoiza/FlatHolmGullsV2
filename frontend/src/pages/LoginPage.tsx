@@ -23,7 +23,7 @@ export function LoginPage({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
-      setError('Enter your email or username and your password.');
+      setError('Enter your email and your password.');
       return;
     }
     setError('');
@@ -44,14 +44,14 @@ export function LoginPage({
   return (
     <div className="mx-auto flex max-w-[440px] flex-col gap-4 pt-6">
       <PageMeta title="Sign in" path="/login" noindex />
-      <PageHeader eyebrow="Your account" title="Sign in" description="See your history and record sightings faster." align="center" />
+      <PageHeader title="Sign in" align="center" />
 
       {sessionExpired && <div className={NOTICE}>Your session has expired. Please log in again.</div>}
 
       <form noValidate onSubmit={(e) => void submit(e)} className={CARD}>
         <div className="flex flex-col gap-[15px]">
           <Field
-            label="Email or username"
+            label="Email"
             autoComplete="username"
             value={username}
             onChange={(e) => {
