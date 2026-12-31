@@ -9,7 +9,10 @@ public sealed class AuditBehaviour<TRequest, TResponse>
     where TRequest : notnull
 {
     private const int MaxFileNameLength = 100;
-    private const int MaxCauseLength = 300;
+
+    // Fixed System.IO.Packaging text for a missing part. It is the only cause message copied to the
+    // audit log, because any other may quote a cell.
+    private const string MissingPartMessage = "Specified part does not exist in the package.";
 
     private readonly IAuditLogger auditLogger;
 
@@ -70,12 +73,17 @@ public sealed class AuditBehaviour<TRequest, TResponse>
         // (a database error quotes the offending value, an email address included).
         if (ex is not BadRequestException)
         {
-            return $"{prefix} unexpected error ({ex.GetType().Name})";
+            var warning = import.MayFailAfterSaving ? "; some rows may already have been saved" : string.Empty;
+            return $"{prefix} unexpected error ({ex.GetType().Name}){warning}";
         }
 
-        return ex.InnerException is { } cause
-            ? $"{prefix} {ex.Message} (cause: {cause.GetType().Name}: {SingleLine(cause.Message, MaxCauseLength)})"
-            : $"{prefix} {ex.Message}";
+        return ex.InnerException switch
+        {
+            null => $"{prefix} {ex.Message}",
+            InvalidOperationException { Message: MissingPartMessage } =>
+                $"{prefix} {ex.Message} (cause: {nameof(InvalidOperationException)}: {MissingPartMessage})",
+            { } cause => $"{prefix} {ex.Message} (cause: {cause.GetType().Name})",
+        };
     }
 
     private static string SingleLine(string value, int maxLength)

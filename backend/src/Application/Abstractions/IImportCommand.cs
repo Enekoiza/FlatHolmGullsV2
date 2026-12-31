@@ -4,4 +4,7 @@ namespace Application.Abstractions;
 public interface IImportCommand
 {
     string FileName { get; }
+
+    /// <summary>True when rows can already be saved by the time a later step fails.</summary>
+    bool MayFailAfterSaving => false;
 }

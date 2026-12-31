@@ -83,8 +83,8 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     // Cell(i) loops, CellText). ClosedXML materialises lazily enough that scoping the try to just
     // the constructor call would not reliably keep corrupt-file failures inside it, so this is a
     // deliberate choice: a genuine bug in the extraction loops that happens to surface as one of
-    // the matched exception types will be reported to the admin as "That file could not be read
-    // as a spreadsheet." instead of a 500. The narrowed exception-type matching above (rather
+    // the matched exception types will be reported to the admin as
+    // `InvalidExcelMessage` instead of a 500. The narrowed exception-type matching above (rather
     // than a blanket catch) is what keeps that blast radius small.
     private static bool IsSpreadsheetParseFailure(Exception ex) =>
         ex is FormatException or InvalidDataException or System.Xml.XmlException or IOException
