@@ -1,12 +1,16 @@
 namespace Application.Common.Behaviours;
 
 using Application.Abstractions;
+using Application.Common.Exceptions;
 using MediatR;
 
 public sealed class AuditBehaviour<TRequest, TResponse>
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : notnull
 {
+    private const int MaxFileNameLength = 100;
+    private const int MaxCauseLength = 300;
+
     private readonly IAuditLogger auditLogger;
 
     public AuditBehaviour(IAuditLogger auditLogger)
@@ -25,7 +29,7 @@ public sealed class AuditBehaviour<TRequest, TResponse>
         {
             response = await next();
         }
-        catch (Exception ex) when (request is IImportCommand import)
+        catch (Exception ex) when (request is IImportCommand import && ex is not OperationCanceledException)
         {
             // CancellationToken.None: the failure must be recorded even if the client has gone.
             await this.auditLogger.WriteAsync(
@@ -58,7 +62,32 @@ public sealed class AuditBehaviour<TRequest, TResponse>
 
     private static string FailedImportMessage(IImportCommand import, Exception ex)
     {
-        var cause = ex.InnerException ?? ex;
-        return $"Import of \"{import.FileName}\" failed: {ex.Message} (cause: {cause.GetType().Name}: {cause.Message})";
+        // Only the file name: a client may send a full path, which can name a person.
+        var name = import.FileName[(import.FileName.LastIndexOfAny(['/', '\\']) + 1)..];
+        var prefix = $"Import of \"{SingleLine(name, MaxFileNameLength)}\" failed:";
+
+        // Anything but a BadRequestException is unexpected, and its message can carry row data
+        // (a database error quotes the offending value, an email address included).
+        if (ex is not BadRequestException)
+        {
+            return $"{prefix} unexpected error ({ex.GetType().Name})";
+        }
+
+        return ex.InnerException is { } cause
+            ? $"{prefix} {ex.Message} (cause: {cause.GetType().Name}: {SingleLine(cause.Message, MaxCauseLength)})"
+            : $"{prefix} {ex.Message}";
+    }
+
+    private static string SingleLine(string value, int maxLength)
+    {
+        var line = string.Create(value.Length, value, static (chars, source) =>
+        {
+            for (var i = 0; i < chars.Length; i++)
+            {
+                chars[i] = char.IsControl(source[i]) ? ' ' : source[i];
+            }
+        });
+
+        return line.Length <= maxLength ? line : line[..maxLength];
     }
 }
