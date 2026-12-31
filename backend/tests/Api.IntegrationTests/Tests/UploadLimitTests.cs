@@ -275,4 +275,29 @@ public sealed class UploadLimitTests : IntegrationTestBase
         problem!["code"].ToString().ShouldBe("bad_request");
         problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
     }
+
+    [Theory]
+    [InlineData("sheet")]
+    [InlineData("hyperlink")]
+    public async Task A_workbook_using_an_undefined_relationship_id_returns_400_saying_the_excel_file_is_invalid(string reference)
+    {
+        var content = reference switch
+        {
+            "sheet" => BrokenWorkbook.WithUnknownSheetRelationship(),
+            "hyperlink" => BrokenWorkbook.WithUnknownHyperlinkRelationship(),
+            _ => throw new ArgumentOutOfRangeException(nameof(reference), reference, null),
+        };
+        var client = await this.CreateAuthenticatedClientAsync();
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(content), "file", "sightings.xlsx" },
+        };
+
+        var response = await client.PostAsync("/admin/import/preview", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
+    }
 }

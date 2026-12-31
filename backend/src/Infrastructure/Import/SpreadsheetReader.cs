@@ -49,7 +49,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     // on a transitive package's exception types. Everything else (NullReference,
     // InvalidOperation, OperationCanceled, OutOfMemory) stays a 500 on purpose — that's a real
     // bug, not a client mistake — as does the BadRequestException ReadExcelCore throws itself.
-    // The one InvalidOperationException that is the file's fault is handled in OpenWorkbook.
+    // Broken relationships, which are the file's fault, are handled in OpenWorkbook.
     //
     // IOException is defensive and, as of ClosedXML 0.105.1, unverified: no corrupt payload shape
     // tried (random bytes, a hand-crafted truncated ZIP, an empty array, a real .xlsx truncated at
@@ -102,15 +102,17 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     }
 
     // A relationship pointing at a part the package does not contain surfaces as a plain
-    // InvalidOperationException. It is only translated here, around the constructor, so the same
-    // type raised by the extraction loops below still counts as our bug.
+    // InvalidOperationException; a relationship id the rels do not define surfaces as
+    // ArgumentOutOfRangeException (sheet, image) or KeyNotFoundException (hyperlink). All three are
+    // only translated here, around the constructor, so the same types raised by the extraction
+    // loops below still count as our bug.
     private static XLWorkbook OpenWorkbook(Stream stream)
     {
         try
         {
             return new XLWorkbook(stream);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException or KeyNotFoundException)
         {
             throw new BadRequestException(ErrorCodes.BadRequest, InvalidExcelMessage, ex);
         }

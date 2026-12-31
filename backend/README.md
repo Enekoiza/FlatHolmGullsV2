@@ -131,7 +131,9 @@ All errors are RFC 7807 **ProblemDetails** with a stable machine-readable `code`
    is also recorded (`Type = 'ImportFailed'`) with the file name and the reason. The cause of an
    unreadable workbook is recorded by exception type only, except the fixed "missing part" message;
    unexpected errors record only the exception type, and for a sightings import the entry also warns
-   that some rows may already have been saved. Audit failures never break the request.
+   that some rows may already have been saved. Requests rejected before the import starts (no
+   file, not multipart, too large, malformed `mapping` JSON) are not audited, because nothing was
+   imported; they appear only in the application log. Audit failures never break the request.
 9. **Lookup by colour ring code may match multiple birds**; the response is therefore a list of
    birds, each with its own details, history and photos.
 
