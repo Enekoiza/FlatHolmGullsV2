@@ -1,8 +1,9 @@
 namespace Application.Features.Admin.Import;
 
+using Application.Abstractions;
 using MediatR;
 
-public sealed record ImportPreviewCommand(string FileName, byte[] Content) : IRequest<ImportPreviewResponse>;
+public sealed record ImportPreviewCommand(string FileName, byte[] Content) : IRequest<ImportPreviewResponse>, IImportCommand;
 
 public sealed record ImportFieldMapping(
     string Key,

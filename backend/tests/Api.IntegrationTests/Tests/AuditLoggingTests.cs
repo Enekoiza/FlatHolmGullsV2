@@ -66,4 +66,30 @@ public sealed class AuditLoggingTests : IntegrationTestBase
         var entry = entries.ShouldHaveSingleItem();
         entry.Type.ShouldBe("DataChange");
     }
+
+    [Theory]
+    [InlineData("/admin/import/preview", "ImportPreviewCommand")]
+    [InlineData("/admin/import/commit", "ImportBirdsCommand")]
+    [InlineData("/admin/import/spotlogs/preview", "ImportSpotlogsPreviewCommand")]
+    [InlineData("/admin/import/spotlogs/commit", "ImportSpotlogsCommand")]
+    public async Task A_failed_import_writes_one_audit_entry_with_the_file_name_and_cause(string route, string command)
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(BrokenWorkbook.WithMissingPart()), "file", "sightings.xlsx" },
+        };
+
+        await client.PostAsync(route, form);
+
+        using var scope = this.Factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<FlatHolmGullsDbContext>();
+        var className = $"Application.Features.Admin.Import.{command}";
+        var entry = (await dbContext.AuditLogs.Where(a => a.Class == className).ToListAsync()).ShouldHaveSingleItem();
+
+        entry.Type.ShouldBe("ImportFailed");
+        entry.Message.ShouldBe(
+            "Import of \"sightings.xlsx\" failed: The Excel file is invalid. Open it in Excel, save a new copy as .xlsx and try again. "
+            + "(cause: InvalidOperationException: Specified part does not exist in the package.)");
+    }
 }

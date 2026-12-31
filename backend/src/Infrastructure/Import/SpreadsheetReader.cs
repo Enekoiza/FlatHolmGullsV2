@@ -8,6 +8,9 @@ using Shared.Errors;
 
 public sealed class SpreadsheetReader : ISpreadsheetReader
 {
+    private const string InvalidExcelMessage =
+        "The Excel file is invalid. Open it in Excel, save a new copy as .xlsx and try again.";
+
     public SpreadsheetData Read(string fileName, byte[] content)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -29,7 +32,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         {
             throw new BadRequestException(
                 ErrorCodes.BadRequest,
-                "That file could not be read as a spreadsheet.",
+                InvalidExcelMessage,
                 ex);
         }
     }
@@ -46,6 +49,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     // on a transitive package's exception types. Everything else (NullReference,
     // InvalidOperation, OperationCanceled, OutOfMemory) stays a 500 on purpose — that's a real
     // bug, not a client mistake — as does the BadRequestException ReadExcelCore throws itself.
+    // Broken relationships, which are the file's fault, are handled in OpenWorkbook.
     //
     // IOException is defensive and, as of ClosedXML 0.105.1, unverified: no corrupt payload shape
     // tried (random bytes, a hand-crafted truncated ZIP, an empty array, a real .xlsx truncated at
@@ -79,8 +83,8 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     // Cell(i) loops, CellText). ClosedXML materialises lazily enough that scoping the try to just
     // the constructor call would not reliably keep corrupt-file failures inside it, so this is a
     // deliberate choice: a genuine bug in the extraction loops that happens to surface as one of
-    // the matched exception types will be reported to the admin as "That file could not be read
-    // as a spreadsheet." instead of a 500. The narrowed exception-type matching above (rather
+    // the matched exception types will be reported to the admin as
+    // `InvalidExcelMessage` instead of a 500. The narrowed exception-type matching above (rather
     // than a blanket catch) is what keeps that blast radius small.
     private static bool IsSpreadsheetParseFailure(Exception ex) =>
         ex is FormatException or InvalidDataException or System.Xml.XmlException or IOException
@@ -97,10 +101,27 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
             || ns?.StartsWith(rootNamespace + ".", StringComparison.Ordinal) == true;
     }
 
+    // A relationship pointing at a part the package does not contain surfaces as a plain
+    // InvalidOperationException; a relationship id the rels do not define surfaces as
+    // ArgumentOutOfRangeException (sheet, image) or KeyNotFoundException (hyperlink). All three are
+    // only translated here, around the constructor, so the same types raised by the extraction
+    // loops below still count as our bug.
+    private static XLWorkbook OpenWorkbook(Stream stream)
+    {
+        try
+        {
+            return new XLWorkbook(stream);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException or KeyNotFoundException)
+        {
+            throw new BadRequestException(ErrorCodes.BadRequest, InvalidExcelMessage, ex);
+        }
+    }
+
     private static SpreadsheetData ReadExcelCore(byte[] content)
     {
         using var stream = new MemoryStream(content);
-        using var workbook = new XLWorkbook(stream);
+        using var workbook = OpenWorkbook(stream);
         var worksheet = workbook.Worksheets.FirstOrDefault()
             ?? throw new BadRequestException(ErrorCodes.BadRequest, "The workbook has no worksheets.");
 

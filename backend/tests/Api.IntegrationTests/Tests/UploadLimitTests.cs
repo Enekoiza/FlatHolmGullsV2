@@ -15,6 +15,9 @@ using Xunit;
 /// </summary>
 public sealed class UploadLimitTests : IntegrationTestBase
 {
+    private const string InvalidExcelMessage =
+        "The Excel file is invalid. Open it in Excel, save a new copy as .xlsx and try again.";
+
     public UploadLimitTests(FlatHolmGullsWebAppFactory factory) : base(factory)
     {
     }
@@ -140,7 +143,7 @@ public sealed class UploadLimitTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
         problem!["code"].ToString().ShouldBe("bad_request");
-        problem["detail"].ToString().ShouldBe("That file could not be read as a spreadsheet.");
+        problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
     }
 
     [Fact]
@@ -183,7 +186,7 @@ public sealed class UploadLimitTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
         problem!["code"].ToString().ShouldBe("bad_request");
-        problem["detail"].ToString().ShouldBe("That file could not be read as a spreadsheet.");
+        problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
     }
 
     [Fact]
@@ -208,7 +211,7 @@ public sealed class UploadLimitTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
         problem!["code"].ToString().ShouldBe("bad_request");
-        problem["detail"].ToString().ShouldBe("That file could not be read as a spreadsheet.");
+        problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
     }
 
     [Fact]
@@ -252,5 +255,49 @@ public sealed class UploadLimitTests : IntegrationTestBase
         // rejection path would produce, which would mean the pre-buffer check never fired.
         var errors = (System.Text.Json.JsonElement)problem["errors"];
         errors.TryGetProperty("Photos", out _).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("/admin/import/preview")]
+    [InlineData("/admin/import/spotlogs/preview")]
+    public async Task A_workbook_with_a_broken_part_reference_returns_400_saying_the_excel_file_is_invalid(string route)
+    {
+        var client = await this.CreateAuthenticatedClientAsync();
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(BrokenWorkbook.WithMissingPart()), "file", "sightings.xlsx" },
+        };
+
+        var response = await client.PostAsync(route, form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
+    }
+
+    [Theory]
+    [InlineData("sheet")]
+    [InlineData("hyperlink")]
+    public async Task A_workbook_using_an_undefined_relationship_id_returns_400_saying_the_excel_file_is_invalid(string reference)
+    {
+        var content = reference switch
+        {
+            "sheet" => BrokenWorkbook.WithUnknownSheetRelationship(),
+            "hyperlink" => BrokenWorkbook.WithUnknownHyperlinkRelationship(),
+            _ => throw new ArgumentOutOfRangeException(nameof(reference), reference, null),
+        };
+        var client = await this.CreateAuthenticatedClientAsync();
+        var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(content), "file", "sightings.xlsx" },
+        };
+
+        var response = await client.PostAsync("/admin/import/preview", form);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        problem!["code"].ToString().ShouldBe("bad_request");
+        problem["detail"].ToString().ShouldBe(InvalidExcelMessage);
     }
 }

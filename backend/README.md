@@ -127,8 +127,13 @@ All errors are RFC 7807 **ProblemDetails** with a stable machine-readable `code`
    because authentication is stateless JWT — the cookie/sign-in machinery of `AddIdentity` is not
    needed. Login supports either email or username. No registration endpoint is exposed.
 8. **Auditing** — a MediatR pipeline behaviour writes an entry to `auditlogs` after each successful
-   command (login, sighting submission); read queries are not audited. Audit failures never break
-   the request.
+   command (login, sighting submission); read queries are not audited. A failed spreadsheet import
+   is also recorded (`Type = 'ImportFailed'`) with the file name and the reason. The cause of an
+   unreadable workbook is recorded by exception type only, except the fixed "missing part" message;
+   unexpected errors record only the exception type, and for a sightings import the entry also warns
+   that some rows may already have been saved. Requests rejected before the import starts (no
+   file, not multipart, too large, malformed `mapping` JSON) are not audited, because nothing was
+   imported; they appear only in the application log. Audit failures never break the request.
 9. **Lookup by colour ring code may match multiple birds**; the response is therefore a list of
    birds, each with its own details, history and photos.
 

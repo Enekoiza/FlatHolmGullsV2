@@ -1,11 +1,12 @@
 namespace Application.Features.Admin.Import;
 
+using Application.Abstractions;
 using MediatR;
 
 public sealed record ImportBirdsCommand(
     string FileName,
     byte[] Content,
-    IReadOnlyDictionary<string, string> Mapping) : IRequest<ImportBirdsResponse>;
+    IReadOnlyDictionary<string, string> Mapping) : IRequest<ImportBirdsResponse>, IImportCommand;
 
 public sealed record ImportRowError(int Row, string Message);
 
