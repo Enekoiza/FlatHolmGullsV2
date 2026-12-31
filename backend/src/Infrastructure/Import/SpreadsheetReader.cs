@@ -8,6 +8,9 @@ using Shared.Errors;
 
 public sealed class SpreadsheetReader : ISpreadsheetReader
 {
+    private const string InvalidExcelMessage =
+        "The Excel file is invalid. Open it in Excel, save a new copy as .xlsx and try again.";
+
     public SpreadsheetData Read(string fileName, byte[] content)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -29,7 +32,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
         {
             throw new BadRequestException(
                 ErrorCodes.BadRequest,
-                "That file could not be read as a spreadsheet.",
+                InvalidExcelMessage,
                 ex);
         }
     }
@@ -46,6 +49,7 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
     // on a transitive package's exception types. Everything else (NullReference,
     // InvalidOperation, OperationCanceled, OutOfMemory) stays a 500 on purpose — that's a real
     // bug, not a client mistake — as does the BadRequestException ReadExcelCore throws itself.
+    // The one InvalidOperationException that is the file's fault is handled in OpenWorkbook.
     //
     // IOException is defensive and, as of ClosedXML 0.105.1, unverified: no corrupt payload shape
     // tried (random bytes, a hand-crafted truncated ZIP, an empty array, a real .xlsx truncated at
@@ -97,10 +101,25 @@ public sealed class SpreadsheetReader : ISpreadsheetReader
             || ns?.StartsWith(rootNamespace + ".", StringComparison.Ordinal) == true;
     }
 
+    // A relationship pointing at a part the package does not contain surfaces as a plain
+    // InvalidOperationException. It is only translated here, around the constructor, so the same
+    // type raised by the extraction loops below still counts as our bug.
+    private static XLWorkbook OpenWorkbook(Stream stream)
+    {
+        try
+        {
+            return new XLWorkbook(stream);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new BadRequestException(ErrorCodes.BadRequest, InvalidExcelMessage, ex);
+        }
+    }
+
     private static SpreadsheetData ReadExcelCore(byte[] content)
     {
         using var stream = new MemoryStream(content);
-        using var workbook = new XLWorkbook(stream);
+        using var workbook = OpenWorkbook(stream);
         var worksheet = workbook.Worksheets.FirstOrDefault()
             ?? throw new BadRequestException(ErrorCodes.BadRequest, "The workbook has no worksheets.");
 
