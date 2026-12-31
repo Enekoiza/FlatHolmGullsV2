@@ -19,9 +19,25 @@ public sealed class AuditBehaviour<TRequest, TResponse>
         RequestHandlerDelegate<TResponse> next,
         CancellationToken cancellationToken)
     {
-        var response = await next();
-
         var requestType = typeof(TRequest);
+        TResponse response;
+        try
+        {
+            response = await next();
+        }
+        catch (Exception ex) when (request is IImportCommand import)
+        {
+            // CancellationToken.None: the failure must be recorded even if the client has gone.
+            await this.auditLogger.WriteAsync(
+                new AuditEntry(
+                    Message: FailedImportMessage(import, ex),
+                    Type: "ImportFailed",
+                    Class: requestType.FullName ?? requestType.Name,
+                    Method: "Handle"),
+                CancellationToken.None);
+            throw;
+        }
+
         if (requestType.Name.EndsWith("Command", StringComparison.Ordinal) && request is not IAuditExempt && request is not ISelfAudited)
         {
             // CancellationToken.None: this runs after next(), i.e. after the command has already
@@ -38,5 +54,11 @@ public sealed class AuditBehaviour<TRequest, TResponse>
         }
 
         return response;
+    }
+
+    private static string FailedImportMessage(IImportCommand import, Exception ex)
+    {
+        var cause = ex.InnerException ?? ex;
+        return $"Import of \"{import.FileName}\" failed: {ex.Message} (cause: {cause.GetType().Name}: {cause.Message})";
     }
 }

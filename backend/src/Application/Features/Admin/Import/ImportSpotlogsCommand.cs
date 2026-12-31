@@ -1,11 +1,12 @@
 namespace Application.Features.Admin.Import;
 
+using Application.Abstractions;
 using MediatR;
 
 public sealed record ImportSpotlogsCommand(
     string FileName,
     byte[] Content,
-    IReadOnlyDictionary<string, string> Mapping) : IRequest<ImportSpotlogsResponse>;
+    IReadOnlyDictionary<string, string> Mapping) : IRequest<ImportSpotlogsResponse>, IImportCommand;
 
 public sealed record ImportSpotlogsResponse(
     int Inserted,
