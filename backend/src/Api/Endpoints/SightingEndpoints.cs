@@ -12,6 +12,9 @@ using Domain.Enums;
 using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
+using Application.Abstractions;
+using Application.Features.Account;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +34,11 @@ public static partial class SightingEndpoints
 
         app.MapPost("/sightings", async (HttpRequest request, ISender sender, PhotoUploadOptions uploadOptions, CancellationToken ct) =>
             {
+                if (HasUnusableToken(request))
+                {
+                    return SessionExpired();
+                }
+
                 if (!request.HasFormContentType)
                 {
                     throw new ValidationException(
@@ -49,6 +57,11 @@ public static partial class SightingEndpoints
                 if (failures.Count > 0)
                 {
                     throw new ValidationException(failures);
+                }
+
+                if (await SignedInObserverAsync(request.HttpContext, sender, ct) is { } observer)
+                {
+                    command = command! with { ObserverName = observer.FullName, Email = observer.Email, UserId = observer.UserId };
                 }
 
                 var response = await sender.Send(command!, ct);
@@ -73,6 +86,7 @@ public static partial class SightingEndpoints
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<SubmitSightingResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         var maxBatchBodySize = RequestLimits.BatchBodyBytes(uploadOptionsForLimit.MaxBatchSizeBytes);
@@ -84,6 +98,11 @@ public static partial class SightingEndpoints
                 SightingBatchLimiter limiter,
                 CancellationToken ct) =>
             {
+                if (HasUnusableToken(request))
+                {
+                    return SessionExpired();
+                }
+
                 if (!request.HasFormContentType)
                 {
                     throw new ValidationException(
@@ -103,6 +122,11 @@ public static partial class SightingEndpoints
                 }
 
                 var command = await BuildBatchCommandAsync(form, batch, uploadOptions, ct);
+                if (await SignedInObserverAsync(request.HttpContext, sender, ct) is { } observer)
+                {
+                    command = command with { ObserverName = observer.FullName, Email = observer.Email, UserId = observer.UserId };
+                }
+
                 var response = await sender.Send(command, ct);
 
                 await MarkVisitorAsync(
@@ -125,9 +149,32 @@ public static partial class SightingEndpoints
             .WithSummary("Submit several gulls seen on the same date and place (multipart/form-data).")
             .Accepts<IFormFile>("multipart/form-data")
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
+    }
+
+    // These routes are anonymous, so a rejected token would otherwise be ignored and a signed-in
+    // user's sighting saved without their account, with nothing to tell them.
+    private static bool HasUnusableToken(HttpRequest request) =>
+        request.Headers.Authorization.Count > 0 && request.HttpContext.User.Identity?.IsAuthenticated != true;
+
+    private static ProblemHttpResult SessionExpired() =>
+        TypedResults.Problem(
+            detail: "Your session has expired. Please sign in again and resend your sighting.",
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: "Session expired.",
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.SessionExpired });
+
+    // The administrator records sightings on other people's behalf, so theirs keep the form's details.
+    private static async Task<AccountIdentity?> SignedInObserverAsync(
+        HttpContext httpContext, ISender sender, CancellationToken cancellationToken)
+    {
+        var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return userId is null || httpContext.User.IsInRole(AuthenticatedUser.AdminRoleName)
+            ? null
+            : await sender.Send(new AccountIdentityQuery(userId), cancellationToken);
     }
 
     private static ProblemHttpResult TooManySightings(int permitLimit) =>

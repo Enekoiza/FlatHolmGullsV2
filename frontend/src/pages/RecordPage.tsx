@@ -11,6 +11,7 @@ import { BirdList } from '../components/record/BirdList';
 import { PhotoPicker } from '../components/record/PhotoPicker';
 import { RecordModeTabs } from '../components/record/RecordModeTabs';
 import { DateField, ObserverFields } from '../components/record/SharedFields';
+import type { ReporterAccount } from '../components/record/SharedFields';
 import { LOCKED } from '../components/record/styles';
 import {
   MAX_BATCH_BYTES,
@@ -25,7 +26,7 @@ import { clearObserverDetails, loadObserverDetails, saveObserverDetails } from '
 import type { ObserverDetails } from '../services/observer-details';
 import { validateBirds, validateShared } from '../services/record-validation';
 import type { BirdErrors, SharedErrors } from '../services/record-validation';
-import { ApiError } from '../services/api';
+import { ApiError, SESSION_ENDED } from '../services/api';
 import { hasSeenBatchGuide, markBatchGuideSeen } from '../services/batch-guide';
 import type { BatchSightingResult, SubmitSightingBatchInput } from '../services/api';
 import { isSavedBird } from '../services/submitted-batch';
@@ -68,13 +69,20 @@ const batchErrorMessage = (err: unknown): string => {
 // No answer, an unreadable one, or a server error: some gulls may have been saved all the same.
 const isOutcomeUnknown = (err: unknown): boolean => !(err instanceof ApiError) || err.status >= 500;
 
+// Not SESSION_ENDED: that one answers a rejected submission. The session can also end after part of a
+// batch was saved, or with a request still in flight, so this says nothing about what was saved.
+const SIGNED_OUT_NOTICE =
+  'Your session has ended. From here on, sightings are sent without your account. To use your account, sign in again in a new tab before saving.';
+
 export function RecordPage({
+  account = null,
   onSubmit,
   onSubmitBatch,
   onBatchSaved,
   colours,
   initialValues,
 }: {
+  account?: ReporterAccount | null;
   onSubmit: (payload: SubmitPayload) => Promise<void>;
   onSubmitBatch: (batch: SubmitSightingBatchInput) => Promise<BatchSightingResult[]>;
   /** Called once no gull of a group is left to save. */
@@ -104,6 +112,27 @@ export function RecordPage({
   const [blinkMap, setBlinkMap] = useState(false);
   const [coordInput, setCoordInput] = useState('');
   const [coordInputError, setCoordInputError] = useState('');
+  // A session can end while the form is open. The account's name and email then go into the
+  // fields, so that nothing has to be typed again, and the person is told, because from here on the sighting is
+  // sent without the account. Adjusted during render, like the menu in Header.
+  const [formerAccount, setFormerAccount] = useState(account);
+  if (account && account.email !== formerAccount?.email) {
+    setFormerAccount(account);
+    setSubmitError((prev) => (prev === SIGNED_OUT_NOTICE || prev === SESSION_ENDED ? '' : prev));
+  } else if (!account && formerAccount) {
+    setFormerAccount(null);
+    setDetails((prev) => ({
+      ...prev,
+      observer: `${formerAccount.firstName} ${formerAccount.surname}`,
+      email: formerAccount.email,
+    }));
+    // A rejected submission may already have set its more specific message.
+    setSubmitError((prev) => (prev === SESSION_ENDED ? prev : SIGNED_OUT_NOTICE));
+    // That button belongs to the error being replaced.
+    setCanSaveAsNew(false);
+    // An open batch confirmation could otherwise be accepted without seeing the notice.
+    setConfirming(false);
+  }
   const mapRef = useRef<HTMLDivElement>(null);
   const blockedHintId = useId();
   const hasPinRef = useRef(false);
@@ -261,12 +290,12 @@ export function RecordPage({
   };
 
   // The details as they are sent to the API, shared by one gull and several.
-  const observer = details.observer.trim();
-  const email = details.email.trim();
+  const observer = account ? `${account.firstName} ${account.surname}` : details.observer.trim();
+  const email = (account?.email ?? details.email).trim();
   const notifyOnFutureSightings = email !== '' && details.notifyOnFutureSightings;
 
   const rememberObserver = () => {
-    if (rememberDetails) saveObserverDetails({ observer, email });
+    if (rememberDetails && !account) saveObserverDetails({ observer, email });
   };
 
   // Everything but the observer's name and email is blank for the next sighting.
@@ -303,7 +332,7 @@ export function RecordPage({
       lat: +parsedLat.toFixed(4),
       lon: +parsedLon.toFixed(4),
       observer: observer || 'Anonymous',
-      email: details.email,
+      email,
       note: bird.notes,
       status: 'Pending',
     };
@@ -447,6 +476,7 @@ export function RecordPage({
   );
   const observerFields = (
     <ObserverFields
+      account={account}
       details={details}
       onChange={changeDetails}
       rememberDetails={rememberDetails}
@@ -543,7 +573,7 @@ export function RecordPage({
                 )}
 
                 {submitError && (
-                  <div className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
+                  <div role="alert" className="rounded-[10px] border border-[#e0b4a8] bg-[#fbeae5] px-3.5 py-2.5 text-[13px] text-[#9c3a24]">
                     {submitError}
                     {canSaveAsNew && (
                       <div className="mt-2 flex flex-col items-start gap-2">

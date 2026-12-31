@@ -39,6 +39,7 @@ export type AdminTab =
   | 'sightings'
   | 'gallery'
   | 'observers'
+  | 'users'
   | 'subscribers'
   | 'visitors'
   | 'import'

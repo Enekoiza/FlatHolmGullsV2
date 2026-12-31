@@ -1,5 +1,5 @@
 {
- "updated": "27 December 2026",
+ "updated": "29 December 2026",
  "blocks": [
   {
    "kind": "h2",
@@ -18,6 +18,7 @@
    "items": [
     "**Sighting details.** When you record a sighting we store the ring code, date, location (the pin you drop, plus the place name we look up for it), the bird's condition and any notes you write. This is the scientific record of where our birds travel, and we keep it as such.",
     "**Name and email (optional).** If you give them, we store them with your sighting so we can credit you and contact you about it. Please don't put personal information in the notes field.",
+    "**Accounts (optional).** You can create an account on the website. We store your first name, surname and email, when you registered and last signed in, and which sightings you sent while signed in. Your password is stored only in a scrambled form that cannot be read back. We can block an account from signing in; we then note when, and why. You do not need an account to record a sighting.",
     "**Email updates (optional).** If you tick the box to be emailed about future sightings of a gull, we store your address against that bird and send you a message whenever someone else reports it. Every email has a link to change or stop them. We do this only because you asked us to.",
     "**Photos (optional).** See \"Photos\" below.",
     "**Visits.** When the website is opened, or when you send a sighting from the app, we record your IP address, the country and city it maps to, the time, and whether you submitted a sighting, a photo or an email address during that visit. We also record whether you used a mobile device, and sightings sent from the app count as sent from one. We do not store your browser's identification string. We use this to count visitors, see where they come from and keep the service secure, including for sightings sent from the app. Administrators can see these records, including the IP address.",
@@ -104,6 +105,7 @@
    "items": [
     "Sightings are kept as part of the scientific record. If you ask us to remove your name and email, we delete them and keep the sighting itself without them.",
     "Email addresses for updates are kept until you unsubscribe or ask us to delete them.",
+    "An account is kept until you delete it from \"My account\" or ask us to. That removes the account and the birds you follow. The sightings you sent keep your name and email unless you ask us to remove them too. An account that is never confirmed is removed once it is over 30 days old, when the next account is requested.",
     "Visit records, including IP addresses, are not deleted automatically. We keep them until the data is deleted.",
     "Our application log files are kept for up to 14 days. The server's system journal also keeps a copy until it is rotated. When something goes wrong, these logs can include IP addresses, email addresses and coordinates.",
     "The data we collect lives on our server and with the services listed above. When our server is deleted, the data on it is deleted. We keep no separate backups.",
@@ -117,7 +119,7 @@
   },
   {
    "kind": "p",
-   "text": "We do not use cookies. When you record a sighting you can switch on \"Remember my name and email on this device\". If you do, your name and email are saved in your browser's local storage so the form is filled in next time. Remembering them doesn't send them anywhere, and switching it off deletes them. Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown again. On a bird's record it notes whether you have switched off the journey animation, or switched it back on. Administrators' browsers also store a login token."
+   "text": "We do not use cookies. When you record a sighting you can switch on \"Remember my name and email on this device\". If you do, your name and email are saved in your browser's local storage so the form is filled in next time. Remembering them doesn't send them anywhere, and switching it off deletes them. Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown again. On a bird's record it notes whether you have switched off the journey animation, or switched it back on. If you sign in, your browser stores a login token with your name and email until you log out or it expires, after 30 days at the most."
   },
   {
    "kind": "h2",

@@ -4,6 +4,7 @@ import { safeGet, safeRemove, safeSet } from './storage';
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5297';
 const TOKEN_KEY = 'fhg_token';
 const EXPIRY_KEY = 'fhg_token_expiry';
+const SESSION_KEY = 'fhg_session';
 
 const SPECIES_ENUM: Record<Species, string> = {
   'Lesser Black-backed Gull': 'LesserBlackBackedGull',
@@ -30,13 +31,38 @@ export class ApiError extends Error {
 let token: string | null = safeGet(TOKEN_KEY);
 let expiryUtc: string | null = safeGet(EXPIRY_KEY);
 
+export type Role = 'admin' | 'user';
+
+export interface SessionUser {
+  role: Role;
+  firstName: string | null;
+  surname: string | null;
+  email: string | null;
+}
+
+function readStoredSession(): SessionUser | null {
+  try {
+    const stored = JSON.parse(safeGet(SESSION_KEY) ?? 'null') as SessionUser | null;
+    return stored?.role === 'admin' || stored?.role === 'user' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+let session: SessionUser | null = readStoredSession();
+
+// A token stored before roles existed says nothing about who it belongs to, and the API no
+// longer accepts it either.
+if (token && !session) setToken(null);
+
 export function getToken(): string | null {
   return token;
 }
 
-function setToken(value: string | null, expiresAtUtc: string | null = null): void {
+function setToken(value: string | null, expiresAtUtc: string | null = null, user: SessionUser | null = null): void {
   token = value;
   expiryUtc = expiresAtUtc;
+  session = user;
   if (value) {
     safeSet(TOKEN_KEY, value);
   } else {
@@ -47,6 +73,19 @@ function setToken(value: string | null, expiresAtUtc: string | null = null): voi
   } else {
     safeRemove(EXPIRY_KEY);
   }
+  if (user) {
+    safeSet(SESSION_KEY, JSON.stringify(user));
+  } else {
+    safeRemove(SESSION_KEY);
+  }
+}
+
+export function getSession(): SessionUser | null {
+  return isAuthenticated() ? session : null;
+}
+
+export function getSessionRole(): Role | null {
+  return getSession()?.role ?? null;
 }
 
 export function clearToken(): void {
@@ -60,22 +99,34 @@ export function clearToken(): void {
 // client believes) — it only avoids a premature client-side logout that the server disagrees with.
 const CLOCK_SKEW_TOLERANCE_MS = 60_000;
 
+function isExpired(): boolean {
+  if (!expiryUtc) return false;
+  const expiresAt = Date.parse(expiryUtc);
+  return !Number.isNaN(expiresAt) && expiresAt <= Date.now() - CLOCK_SKEW_TOLERANCE_MS;
+}
+
 export function isAuthenticated(): boolean {
-  if (!token) return false;
-  if (expiryUtc) {
-    const expiresAt = Date.parse(expiryUtc);
-    if (!Number.isNaN(expiresAt) && expiresAt <= Date.now() - CLOCK_SKEW_TOLERANCE_MS) {
-      clearToken();
-      return false;
-    }
-  }
-  return true;
+  return Boolean(token) && !isExpired();
 }
 
 let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
+}
+
+// Kept apart from isAuthenticated(), which runs during render and so must not change anything.
+export function endExpiredSession(): void {
+  if (!token || !isExpired()) return;
+  clearToken();
+  onUnauthorized?.();
+}
+
+// Fires when another tab signs in or out, so this one shows the same state.
+let onSessionChange: (() => void) | null = null;
+
+export function setSessionChangeHandler(handler: (() => void) | null): void {
+  onSessionChange = handler;
 }
 
 // The token/expiry are cached in module variables read once at load, so logging in or out in
@@ -85,10 +136,12 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 // expired/401 token is already handled here.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key !== TOKEN_KEY && event.key !== EXPIRY_KEY) return;
+    if (event.key !== TOKEN_KEY && event.key !== EXPIRY_KEY && event.key !== SESSION_KEY) return;
     const hadToken = token !== null;
     token = safeGet(TOKEN_KEY);
     expiryUtc = safeGet(EXPIRY_KEY);
+    session = readStoredSession();
+    onSessionChange?.();
     if (hadToken && !token) {
       onUnauthorized?.();
     }
@@ -133,21 +186,26 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(message, res.status, fieldErrors, body?.code);
 }
 
-export interface LoginResult {
+export interface LoginResult extends SessionUser {
   accessToken: string;
   expiresAtUtc: string;
   tokenType: string;
 }
 
-export async function login(username: string, password: string): Promise<LoginResult> {
+function startSession(data: LoginResult): void {
+  const { role, firstName, surname, email } = data;
+  setToken(data.accessToken, data.expiresAtUtc, { role, firstName, surname, email });
+}
+
+export async function login(username: string, password: string, keepSignedIn = false): Promise<LoginResult> {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ emailOrUsername: username, password }),
+    body: JSON.stringify({ emailOrUsername: username, password, keepSignedIn }),
   });
   if (!res.ok) throw await toApiError(res);
   const data = await readJson<LoginResult>(res);
-  setToken(data.accessToken, data.expiresAtUtc);
+  startSession(data);
   return data;
 }
 
@@ -375,8 +433,9 @@ export interface SightingsPage {
   pageSize: number;
 }
 
-export async function getAdminSightings(page = 1, pageSize = 200): Promise<SightingsPage> {
-  const res = await fetch(`${API_BASE}/admin/sightings?page=${page}&pageSize=${pageSize}`, {
+export async function getAdminSightings(page = 1, pageSize = 200, userId?: string): Promise<SightingsPage> {
+  const filter = userId ? `&userId=${encodeURIComponent(userId)}` : '';
+  const res = await fetch(`${API_BASE}/admin/sightings?page=${page}&pageSize=${pageSize}${filter}`, {
     headers: authHeaders(),
   });
   if (!res.ok) throw await authedError(res);
@@ -1024,9 +1083,30 @@ export async function submitSightingBatch(
     }
   });
 
-  const res = await fetch(`${API_BASE}/sightings/batch`, { method: 'POST', body: form });
-  if (!res.ok) throw await toApiError(res);
+  const res = await fetch(`${API_BASE}/sightings/batch`, { method: 'POST', headers: submissionHeaders(), body: form });
+  if (!res.ok) throw await submissionError(res);
   return await readJson(res);
+}
+
+export const SESSION_ENDED =
+  'Your session has ended, so nothing was saved. Check your name and email below, or sign in again in a new tab, then save.';
+
+function sessionEnded(): ApiError {
+  clearToken();
+  onSessionChange?.();
+  return new ApiError(SESSION_ENDED, 401, {}, 'session_expired');
+}
+
+// Sends the token when there is one. A session that has run out stops the submission here, so
+// that nothing is saved anonymously by surprise.
+function submissionHeaders(): Record<string, string> {
+  if (session !== null && !isAuthenticated()) throw sessionEnded();
+  return authHeaders();
+}
+
+// Unlike other requests, a rejected token must not leave the page: the form is still filled in.
+async function submissionError(res: Response): Promise<ApiError> {
+  return res.status === 401 ? sessionEnded() : await toApiError(res);
 }
 
 export async function submitSighting(input: SubmitSightingInput): Promise<SubmitSightingResult> {
@@ -1048,9 +1128,122 @@ export async function submitSighting(input: SubmitSightingInput): Promise<Submit
 
   const res = await fetch(`${API_BASE}/sightings`, {
     method: 'POST',
-    headers: input.submissionId ? { 'Idempotency-Key': input.submissionId } : undefined,
+    headers: {
+      ...submissionHeaders(),
+      ...(input.submissionId ? { 'Idempotency-Key': input.submissionId } : {}),
+    },
     body: form,
   });
-  if (!res.ok) throw await toApiError(res);
+  if (!res.ok) throw await submissionError(res);
   return await readJson(res);
+}
+
+async function postAnonymous(path: string, body: unknown): Promise<Response> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await submissionError(res);
+  return res;
+}
+
+export async function register(input: { firstName: string; surname: string; email: string }): Promise<void> {
+  await postAnonymous('/auth/register', input);
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await postAnonymous('/auth/forgot-password', { email });
+}
+
+export async function setPassword(linkToken: string, password: string): Promise<void> {
+  const res = await postAnonymous('/auth/set-password', { token: linkToken, password });
+  startSession(await readJson<LoginResult>(res));
+}
+
+async function authed(path: string, method = 'GET', body?: unknown): Promise<Response> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { ...authHeaders(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw await authedError(res);
+  return res;
+}
+
+export interface Account {
+  firstName: string;
+  surname: string;
+  email: string;
+}
+
+export async function getAccount(): Promise<Account> {
+  return await readJson(await authed('/account'));
+}
+
+export async function updateAccountName(firstName: string, surname: string): Promise<void> {
+  await authed('/account', 'PUT', { firstName, surname });
+  if (token && session) setToken(token, expiryUtc, { ...session, firstName, surname });
+}
+
+// Changing the password ends every other session; the answer carries the one that replaces this.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  // A session with more than a day left was started with "keep me signed in": it stays that way.
+  const keepSignedIn = expiryUtc !== null && Date.parse(expiryUtc) - Date.now() > 24 * 60 * 60 * 1000;
+  const res = await authed('/account/password', 'PUT', { currentPassword, newPassword, keepSignedIn });
+  startSession(await readJson<LoginResult>(res));
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  await authed('/account/delete', 'POST', { password });
+  clearToken();
+}
+
+export interface HistoryItem {
+  spotId: number;
+  ring: string;
+  birdPublicId: string | null;
+  species: string | null;
+  date: string;
+  ts: string;
+  placeName: string | null;
+  isAlive: boolean;
+  sentWithAccount: boolean;
+}
+
+export async function getHistory(): Promise<HistoryItem[]> {
+  return await readJson(await authed('/account/history'));
+}
+
+export async function disownSighting(spotId: number): Promise<void> {
+  await authed(`/account/history/${spotId}/email`, 'DELETE');
+}
+
+export interface AdminUser {
+  id: string;
+  firstName: string;
+  surname: string;
+  email: string;
+  registeredAtUtc: string;
+  lastLoginAtUtc: string | null;
+  status: 'unconfirmed' | 'active' | 'banned';
+  banReason: string | null;
+  sightingCount: number;
+  followedBirds: { ring: string; birdPublicId: string | null }[];
+}
+
+export async function getAdminUsers(): Promise<AdminUser[]> {
+  return await readJson(await authed('/admin/users'));
+}
+
+export async function banUser(id: string, reason: string): Promise<void> {
+  await authed(`/admin/users/${encodeURIComponent(id)}/ban`, 'POST', { reason: reason || null });
+}
+
+export async function unbanUser(id: string): Promise<void> {
+  await authed(`/admin/users/${encodeURIComponent(id)}/unban`, 'POST');
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  await authed(`/admin/users/${encodeURIComponent(id)}`, 'DELETE');
 }

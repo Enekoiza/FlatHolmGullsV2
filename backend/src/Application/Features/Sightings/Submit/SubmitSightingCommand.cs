@@ -16,4 +16,5 @@ public sealed record SubmitSightingCommand(
     string? Notes,
     bool NotifyOnFutureSightings,
     IReadOnlyList<UploadedPhoto> Photos,
-    Guid? SubmissionId = null) : IRequest<SubmitSightingResponse>;
+    Guid? SubmissionId = null,
+    string? UserId = null) : IRequest<SubmitSightingResponse>;

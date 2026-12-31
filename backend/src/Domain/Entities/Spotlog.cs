@@ -42,4 +42,7 @@ public sealed class Spotlog
     /// 0025_spotlog_submission_fingerprint.sql. Admin paths must never update it.
     /// </summary>
     public string? SubmissionFingerprint { get; set; }
+
+    /// <summary>The account that sent the sighting; null when it was sent without signing in.</summary>
+    public string? UserId { get; set; }
 }

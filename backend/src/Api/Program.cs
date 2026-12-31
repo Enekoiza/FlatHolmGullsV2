@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using Api.Common;
 using Api.Endpoints;
 using Application;
+using Application.Abstractions;
 using Infrastructure;
 using Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -75,6 +77,24 @@ builder.Services
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1),
         };
+
+        // A signature alone would keep a banned, deleted or re-passworded account signed in until
+        // its token expired, so every authenticated request is checked against the account.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var sessionKey = context.Principal?.FindFirstValue(AuthenticatedUser.SessionClaim);
+                var accounts = context.HttpContext.RequestServices.GetRequiredService<IUserAccounts>();
+
+                if (userId is null || sessionKey is null
+                    || !await accounts.IsSessionValidAsync(userId, sessionKey, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("The session is no longer valid.");
+                }
+            },
+        };
     });
 builder.Services.AddAuthorization(options =>
 {
@@ -82,6 +102,11 @@ builder.Services.AddAuthorization(options =>
     // check the token's role, so any authenticated user (present or future) would otherwise
     // get full /admin/* access. The seeded admin account is assigned this role at startup.
     options.AddPolicy(AdminSeeder.AdminRole, policy => policy.RequireRole(AdminSeeder.AdminRole));
+
+    // The administrator is not a public account: it has no profile to show, change or delete.
+    options.AddPolicy(AccountEndpoints.PublicUserPolicy, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => !context.User.IsInRole(AdminSeeder.AdminRole)));
 });
 
 const string corsPolicy = "spa";
@@ -173,6 +198,7 @@ app.UseOutputCache();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapAccountEndpoints();
 app.MapReferenceEndpoints();
 app.MapSightingEndpoints();
 app.MapBirdEndpoints();

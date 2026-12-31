@@ -24,6 +24,7 @@ public sealed class SpotlogConfiguration : IEntityTypeConfiguration<Spotlog>
         builder.Property(s => s.Notes).HasColumnName("Notes").HasColumnType("text");
         builder.Property(s => s.IsAlive).HasColumnName("IsAlive").HasColumnType("tinyint(1)").HasDefaultValue(true);
 
+        builder.Property(s => s.UserId).HasColumnName("UserId").HasColumnType("varchar(255)");
         builder.Property(s => s.SubmissionId).HasColumnName("SubmissionId").HasColumnType("char(36)");
         builder.Property(s => s.SubmissionFingerprint).HasColumnName("SubmissionFingerprint").HasColumnType("varchar(72)");
 

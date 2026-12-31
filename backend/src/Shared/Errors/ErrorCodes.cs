@@ -47,4 +47,16 @@ public static class ErrorCodes
     public const string RateLimited = "rate_limited";
 
     public const string Unexpected = "unexpected_error";
+
+    public const string InvalidToken = "invalid_token";
+
+    public const string AccountBanned = "account_banned";
+
+    public const string SessionExpired = "session_expired";
+
+    public const string AccountNotFound = "account_not_found";
+
+    public const string WrongPassword = "wrong_password";
+
+    public const string ObserverHasAccount = "observer_has_account";
 }

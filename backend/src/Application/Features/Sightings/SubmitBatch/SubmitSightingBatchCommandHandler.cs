@@ -108,7 +108,8 @@ public sealed class SubmitSightingBatchCommandHandler
             bird.Notes,
             batch.NotifyOnFutureSightings,
             bird.Photos,
-            bird.SubmissionId);
+            bird.SubmissionId,
+            batch.UserId);
 
         try
         {

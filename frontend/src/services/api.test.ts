@@ -246,3 +246,147 @@ describe('photo moderation', () => {
     expect(sentHeaders(fetchMock).has('Authorization')).toBe(false);
   });
 });
+
+describe('session role', () => {
+  afterEach(() => localStorage.clear());
+
+  it('treats a token stored without a role as signed out', async () => {
+    localStorage.setItem('fhg_token', 'legacy');
+    vi.resetModules();
+    const fresh = await import('./api');
+
+    expect(fresh.getSessionRole()).toBeNull();
+    expect(fresh.isAuthenticated()).toBe(false);
+  });
+
+  it('keeps the role of the account that signed in', async () => {
+    stubFetch(200, {
+      accessToken: 't',
+      expiresAtUtc: '2099-01-01T00:00:00Z',
+      tokenType: 'Bearer',
+      role: 'user',
+      firstName: 'Ana',
+      surname: 'Bee',
+      email: 'ana@example.org',
+    });
+    vi.resetModules();
+    const fresh = await import('./api');
+
+    await fresh.login('ana@example.org', 'a long password', true);
+
+    expect(fresh.getSessionRole()).toBe('user');
+    expect(fresh.getSession()?.email).toBe('ana@example.org');
+  });
+});
+
+describe('submitting while signed in', () => {
+  afterEach(() => localStorage.clear());
+
+  const signedIn = async () => {
+    localStorage.setItem('fhg_token', 'the-token');
+    localStorage.setItem('fhg_token_expiry', '2099-01-01T00:00:00Z');
+    localStorage.setItem('fhg_session', JSON.stringify({ role: 'user' }));
+    vi.resetModules();
+    return await import('./api');
+  };
+
+  const batch = { date: '2026-10-01', lat: 51, lon: -3, observer: '', email: '', notifyOnFutureSightings: false, birds: [] };
+
+  it('sends the token with one gull and with several', async () => {
+    const fresh = await signedIn();
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response('{"results":[]}', { status: 201 })));
+
+    await fresh.submitSighting(input);
+    await fresh.submitSightingBatch(batch);
+
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer the-token');
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends the session without leaving the page when the API rejects the token', async () => {
+    const fresh = await signedIn();
+    const changed = vi.fn();
+    const unauthorized = vi.fn();
+    fresh.setSessionChangeHandler(changed);
+    fresh.setUnauthorizedHandler(unauthorized);
+    stubFetch(401, { code: 'session_expired' });
+
+    await expect(fresh.submitSighting(input)).rejects.toMatchObject({ code: 'session_expired' });
+
+    expect(fresh.getSessionRole()).toBeNull();
+    expect(changed).toHaveBeenCalled();
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
+
+  it('does not send anonymously once the session has expired on this device', async () => {
+    const fresh = await signedIn();
+    const fetchMock = stubFetch(201, {});
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2100-01-01T00:00:00Z'));
+
+    await expect(fresh.submitSighting(input)).rejects.toMatchObject({ code: 'session_expired' });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('an expired stored session', () => {
+  afterEach(() => localStorage.clear());
+
+  const stored = async (expiresAtUtc: string) => {
+    localStorage.setItem('fhg_token', 'the-token');
+    localStorage.setItem('fhg_token_expiry', expiresAtUtc);
+    localStorage.setItem('fhg_session', JSON.stringify({ role: 'user' }));
+    vi.resetModules();
+    const fresh = await import('./api');
+    const unauthorized = vi.fn();
+    fresh.setUnauthorizedHandler(unauthorized);
+    return { fresh, unauthorized };
+  };
+
+  const expired = async () => {
+    const result = await stored('2099-01-01T00:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2100-01-01T00:00:00Z'));
+    return result;
+  };
+
+  it('reads as signed out without changing anything', async () => {
+    const { fresh, unauthorized } = await expired();
+
+    expect(fresh.getSession()).toBeNull();
+    expect(localStorage.getItem('fhg_token')).toBe('the-token');
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
+
+  it('is ended once, with notice', async () => {
+    const { fresh, unauthorized } = await expired();
+
+    fresh.endExpiredSession();
+    fresh.endExpiredSession();
+
+    expect(localStorage.getItem('fhg_token')).toBeNull();
+    expect(unauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a valid session alone', async () => {
+    const { fresh, unauthorized } = await stored('2099-01-01T00:00:00Z');
+
+    fresh.endExpiredSession();
+
+    expect(localStorage.getItem('fhg_token')).toBe('the-token');
+    expect(unauthorized).not.toHaveBeenCalled();
+  });
+
+  it('still stops a submission after the expiry has been noticed', async () => {
+    const { fresh } = await expired();
+    const fetchMock = stubFetch(201, {});
+
+    fresh.getSession();
+
+    await expect(fresh.submitSighting(input)).rejects.toMatchObject({ code: 'session_expired' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

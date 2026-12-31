@@ -8,6 +8,7 @@ public static class RateLimiting
 {
     public const string SightingsPolicy = "sightings";
     public const string LoginPolicy = "login";
+    public const string AccountPolicy = "account";
     public const string LookupPolicy = "lookup";
     public const string VisitsPolicy = "visits";
     public const string SubscriptionsPolicy = "subscriptions";
@@ -26,6 +27,7 @@ public static class RateLimiting
         var windowSeconds = section.GetValue("WindowSeconds", 60);
         var queueLimit = section.GetValue("QueueLimit", 0);
 
+        var accountSection = section.GetSection("Account");
         var loginSection = section.GetSection("Login");
         var loginPermitLimit = loginSection.GetValue("PermitLimit", 10);
         var loginWindowSeconds = loginSection.GetValue("WindowSeconds", 900);
@@ -133,6 +135,17 @@ public static class RateLimiting
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 });
             });
+
+            // Registration and password links send email, and account changes check a password.
+            options.AddPolicy(AccountPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = accountSection.GetValue("PermitLimit", 10),
+                        Window = TimeSpan.FromSeconds(accountSection.GetValue("WindowSeconds", 900)),
+                        QueueLimit = 0,
+                    }));
 
             // /birds/lookup is anonymous and can trigger real geocoding calls and DB writes
             // (backfilling place names) per request — without a limit here, a trivial loop can

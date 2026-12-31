@@ -103,6 +103,20 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 badRequestEx.Message,
                 null),
 
+            ConflictException conflict => (
+                StatusCodes.Status409Conflict,
+                conflict.Code,
+                "The request conflicts with the current state.",
+                conflict.Message,
+                null),
+
+            AccountBannedException banned => (
+                StatusCodes.Status403Forbidden,
+                ErrorCodes.AccountBanned,
+                "Account suspended.",
+                banned.Message,
+                null),
+
             InvalidCredentialsException invalid => (
                 StatusCodes.Status401Unauthorized,
                 ErrorCodes.InvalidCredentials,

@@ -24,10 +24,15 @@ function NavigateProbe() {
   return null;
 }
 
-function renderHeader({ signedIn = false, path = '/', onLogout = vi.fn() } = {}) {
+function renderHeader({
+  signedIn = false,
+  role = signedIn ? ('admin' as const) : null,
+  path = '/',
+  onLogout = vi.fn(),
+}: { signedIn?: boolean; role?: 'admin' | 'user' | null; path?: string; onLogout?: () => void } = {}) {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <Header signedIn={signedIn} onLogout={onLogout} />
+      <Header role={role} onLogout={onLogout} />
       <NavigateProbe />
       <p>Page content</p>
       <button type="button">Page action</button>
@@ -355,5 +360,30 @@ describe('Header menu closing', () => {
     change(false);
 
     expectMenuOpen();
+  });
+});
+
+describe('Header for a normal user', () => {
+  it('shows neither the admin link nor the notification bell', () => {
+    renderHeader({ role: 'user' });
+
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(api.getNotifications).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
+  });
+});
+
+describe('Header account links', () => {
+  it('offers History and My account to a signed-in user only', () => {
+    renderHeader({ role: 'user' });
+
+    expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
+    expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/account');
+  });
+
+  it.each([null, 'admin' as const])('shows no History link for role %s', (role) => {
+    renderHeader({ role });
+
+    expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
   });
 });

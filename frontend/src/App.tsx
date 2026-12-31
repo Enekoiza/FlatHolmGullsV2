@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Link,
   Navigate,
@@ -28,6 +28,15 @@ const AdminRoute = lazy(() => import('./routes/AdminRoute').then((m) => ({ defau
 const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
 const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const SetPasswordPage = lazy(() =>
+  import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })),
+);
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })));
+const MyAccountPage = lazy(() => import('./pages/MyAccountPage').then((m) => ({ default: m.MyAccountPage })));
 const PrivacyRoute = lazy(() => import('./routes/PrivacyRoute').then((m) => ({ default: m.PrivacyRoute })));
 const SupportRoute = lazy(() => import('./routes/SupportRoute').then((m) => ({ default: m.SupportRoute })));
 const UnsubscribeRoute = lazy(() =>
@@ -49,6 +58,11 @@ function backgroundFor(pathname: string): string {
   if (
     pathname.startsWith('/about') ||
     pathname.startsWith('/login') ||
+    pathname.startsWith('/register') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/set-password') ||
+    pathname.startsWith('/history') ||
+    pathname.startsWith('/account') ||
     pathname.startsWith('/statistics') ||
     pathname.startsWith('/news')
   )
@@ -57,7 +71,8 @@ function backgroundFor(pathname: string): string {
 }
 
 export function App() {
-  const [signedIn, setSignedIn] = useState(() => api.isAuthenticated());
+  const [role, setRole] = useState(() => api.getSessionRole());
+  const isAdmin = role === 'admin';
   const [sessionExpired, setSessionExpired] = useState(false);
   const [ringColours, setRingColours] = useState<RingColourOption[]>(defaultRingColours);
   const location = useLocation();
@@ -102,12 +117,39 @@ export function App() {
 
   useEffect(() => {
     api.setUnauthorizedHandler(() => {
-      setSignedIn(false);
+      setRole(null);
+      // No navigation: private routes redirect to /login by themselves, public pages stay put.
       setSessionExpired(true);
-      void navigate('/login');
     });
     return () => api.setUnauthorizedHandler(null);
-  }, [navigate]);
+  }, []);
+
+  useEffect(() => {
+    api.setSessionChangeHandler(() => setRole(api.getSessionRole()));
+    return () => api.setSessionChangeHandler(null);
+  }, []);
+
+  // Administrators are left to the next 401: ending their session in the background would
+  // redirect them out of an unsaved edit.
+  useEffect(() => {
+    if (role !== 'admin') api.endExpiredSession();
+  });
+
+  useEffect(() => {
+    if (role !== 'user') return;
+    const timer = setInterval(api.endExpiredSession, 30_000);
+    document.addEventListener('visibilitychange', api.endExpiredSession);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', api.endExpiredSession);
+    };
+  }, [role]);
+
+  // Only an ordinary account is known to the form; the administrator records as anyone else does.
+  const session = role === 'user' ? api.getSession() : null;
+  const reporter = session?.email
+    ? { firstName: session.firstName ?? '', surname: session.surname ?? '', email: session.email }
+    : null;
 
   const pendingColoursRef = useRef<Set<string>>(new Set());
 
@@ -134,22 +176,38 @@ export function App() {
     }
   };
 
-  const login = async (username: string, password: string) => {
-    await api.login(username, password);
-    setSignedIn(true);
+  const startSession = () => {
+    const signedInRole = api.getSessionRole();
+    setRole(signedInRole);
     setSessionExpired(false);
-    void navigate('/admin/overview');
+    void navigate(signedInRole === 'admin' ? '/admin/overview' : '/');
   };
 
+  const login = async (username: string, password: string, keepSignedIn: boolean) => {
+    await api.login(username, password, keepSignedIn);
+    startSession();
+  };
+
+  // The router navigates in a transition. The role has to change in the same one, or a private
+  // page sees it go first and redirects to /login instead.
+  const leaveAccount = () => {
+    startTransition(() => {
+      void navigate('/');
+      setRole(null);
+    });
+  };
+
+  // Logging out empties the record form, so the account's details are not left in its fields.
+  const [logouts, setLogouts] = useState(0);
   const logout = () => {
+    setLogouts((count) => count + 1);
     api.clearToken();
-    setSignedIn(false);
-    void navigate('/');
+    leaveAccount();
   };
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-hidden bg-parchment font-sans text-ink">
-      <Header signedIn={signedIn} onLogout={logout} />
+      <Header role={role} onLogout={logout} />
 
       <div
         className="flex-1 bg-cover bg-fixed bg-center"
@@ -163,13 +221,23 @@ export function App() {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<PublicLayout />}>
-              <Route path="/" element={<RecordRoute colours={enabledColours} />} />
+              <Route path="/" element={<RecordRoute key={logouts} colours={enabledColours} account={reporter} />} />
               <Route path="/submitted" element={<SubmittedRoute />} />
               <Route path="/tracking" element={<TrackingPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/statistics" element={<StatisticsPage />} />
-              <Route path="/news" element={<NewsPage signedIn={signedIn} />} />
+              <Route path="/news" element={<NewsPage signedIn={isAdmin} />} />
               <Route path="/login" element={<LoginPage onLogin={login} sessionExpired={sessionExpired} />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/set-password" element={<SetPasswordPage onSignedIn={startSession} />} />
+              <Route path="/history" element={role === 'user' ? <HistoryPage /> : <Navigate to="/login" replace />} />
+              <Route
+                path="/account"
+                element={
+                  role === 'user' ? <MyAccountPage onDeleted={leaveAccount} /> : <Navigate to="/login" replace />
+                }
+              />
               <Route path="/bird/:ring" element={<BirdRecordRoute />} />
               <Route path="/privacy" element={<PrivacyRoute />} />
               <Route path="/support" element={<SupportRoute />} />
@@ -185,10 +253,10 @@ export function App() {
                 // chunk — otherwise an unauthenticated visitor's browser downloads the entire
                 // admin bundle (AdminPage, the Leaflet map stack, the gallery, every admin
                 // sub-UI) purely to be told to go to /login.
-                signedIn ? (
-                  <AdminRoute signedIn={signedIn} ringColours={ringColours} onToggleColour={(name) => void toggleColour(name)} />
+                isAdmin ? (
+                  <AdminRoute signedIn={isAdmin} ringColours={ringColours} onToggleColour={(name) => void toggleColour(name)} />
                 ) : (
-                  <Navigate to="/login" replace />
+                  <Navigate to={role ? '/' : '/login'} replace />
                 )
               }
             />

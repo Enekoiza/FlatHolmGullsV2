@@ -9,7 +9,8 @@ public sealed record SubmitSightingBatchCommand(
     string? ObserverName,
     string? Email,
     bool NotifyOnFutureSightings,
-    IReadOnlyList<BatchBird> Birds) : IRequest<SubmitSightingBatchResponse>
+    IReadOnlyList<BatchBird> Birds,
+    string? UserId = null) : IRequest<SubmitSightingBatchResponse>
 {
     public const int MaxBirds = 50;
 }

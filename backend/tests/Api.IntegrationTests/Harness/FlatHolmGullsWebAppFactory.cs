@@ -84,6 +84,8 @@ public sealed class FlatHolmGullsWebAppFactory : WebApplicationFactory<Program>,
         // applies — without raising it here the same way PermitLimit is raised above, the full
         // suite's combined request volume across 200+ tests sharing one (unforwarded) IP
         // partition would trip it well before any individual test's own policy.
+        // Every account test comes from one address, so this stays out of their way.
+        Environment.SetEnvironmentVariable("RateLimiting__Account__PermitLimit", "100000");
         Environment.SetEnvironmentVariable("RateLimiting__Global__PermitLimit", "100000");
         Environment.SetEnvironmentVariable("RateLimiting__Global__WindowSeconds", "1");
         // HealthRateLimitTests relies on Health's own small default (30/60s, see RateLimiting.cs)

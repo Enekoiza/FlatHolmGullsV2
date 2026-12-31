@@ -140,4 +140,14 @@ describe('PrivacyPage', () => {
       screen.getByText(/count visitors, see where they come from and keep the service secure, including/i),
     ).toBeInTheDocument();
   });
+
+  it('explains optional accounts, blocking and what deleting one keeps', () => {
+    render(<PrivacyPage />);
+
+    expect(screen.getByText(/password is stored only in a scrambled form/i)).toBeInTheDocument();
+    expect(screen.getByText(/we can block an account/i)).toBeInTheDocument();
+    expect(screen.getByText(/sightings you sent keep your name and email/i)).toBeInTheDocument();
+    expect(screen.getByText(/never confirmed/i)).toBeInTheDocument();
+    expect(screen.getByText(/if you sign in, your browser stores a login token/i)).toBeInTheDocument();
+  });
 });

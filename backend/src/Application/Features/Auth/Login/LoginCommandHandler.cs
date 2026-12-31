@@ -8,12 +8,12 @@ public sealed class LoginCommandHandler
     : IRequestHandler<LoginCommand, LoginResponse>
 {
     private readonly IIdentityService identityService;
-    private readonly IJwtTokenGenerator tokenGenerator;
+    private readonly SessionIssuer sessionIssuer;
 
-    public LoginCommandHandler(IIdentityService identityService, IJwtTokenGenerator tokenGenerator)
+    public LoginCommandHandler(IIdentityService identityService, SessionIssuer sessionIssuer)
     {
         this.identityService = identityService;
-        this.tokenGenerator = tokenGenerator;
+        this.sessionIssuer = sessionIssuer;
     }
 
     public async Task<LoginResponse> Handle(LoginCommand request, CancellationToken cancellationToken)
@@ -28,7 +28,6 @@ public sealed class LoginCommandHandler
             throw new InvalidCredentialsException("The username or password is incorrect.");
         }
 
-        var token = this.tokenGenerator.Generate(user);
-        return new(token.AccessToken, token.ExpiresAtUtc);
+        return await this.sessionIssuer.IssueAsync(user, cancellationToken, request.KeepSignedIn);
     }
 }

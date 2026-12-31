@@ -4,12 +4,13 @@ import { clearCarriedObserver, peekCarriedObserver, setCarriedObserver } from '.
 import * as api from '../services/api';
 import { PageMeta } from '../components/PageMeta';
 import { RecordPage } from '../pages/RecordPage';
+import type { ReporterAccount } from '../components/record/SharedFields';
 import type { SubmitPayload } from '../pages/RecordPage';
 import { setSubmittedBatch } from '../services/submitted-batch';
 import type { SubmittedBatch } from '../services/submitted-batch';
 import type { RepeatSighting } from '../types';
 
-export function RecordRoute({ colours }: { colours: string[] }) {
+export function RecordRoute({ colours, account = null }: { colours: string[]; account?: ReporterAccount | null }) {
   const navigate = useNavigate();
   const navState = useLocation().state as { repeatSighting?: RepeatSighting; recordMore?: boolean } | null;
   const fromState = navState?.repeatSighting;
@@ -59,7 +60,8 @@ export function RecordRoute({ colours }: { colours: string[] }) {
     // Routed by PublicId — unique to this exact bird — rather than colour ring code, which a
     // reused ring could share with another bird. BirdRecordRoute stays on this URL (it never
     // rewrites an already-safe one), so this is also the sighting's final address.
-    setCarriedObserver({ observer, email });
+    // An account's details are never carried over: they must not outlive the session.
+    setCarriedObserver(account ? { observer: '', email: '' } : { observer, email });
     void navigate(`/bird/${encodeURIComponent(result.publicId)}`, {
       state: {
         newSpotId: result.spotId,
@@ -84,6 +86,7 @@ export function RecordRoute({ colours }: { colours: string[] }) {
         path="/"
       />
       <RecordPage
+      account={account}
         onSubmit={submitSighting}
         onSubmitBatch={submitBatch}
         onBatchSaved={showSummary}

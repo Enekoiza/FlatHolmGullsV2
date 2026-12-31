@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ADMIN_TABS } from '../data/adminTabs';
 import { NotificationBell } from './NotificationBell';
+import type { Role } from '../services/api';
 import { CloseIcon, MenuIcon, SignOutIcon } from './icons';
 
 interface HeaderProps {
-  signedIn: boolean;
+  role: Role | null;
   onLogout: () => void;
 }
 
@@ -17,13 +18,15 @@ const RECORD_BTN =
 // Matches Tailwind's default `lg` breakpoint; keep in sync with the `lg:` classes below.
 const DESKTOP_QUERY = '(min-width: 64rem)';
 
-export function Header({ signedIn, onLogout }: HeaderProps) {
+export function Header({ role, onLogout }: HeaderProps) {
+  const signedIn = role !== null;
+  const isAdmin = role === 'admin';
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuLocationKey, setMenuLocationKey] = useState(location.key);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const inAdmin = signedIn && location.pathname.startsWith('/admin');
+  const inAdmin = isAdmin && location.pathname.startsWith('/admin');
   const logoutButton = (
     <button onClick={onLogout} className={`${NAV_OUTLINE} flex items-center justify-center gap-2`}>
       <SignOutIcon />
@@ -165,13 +168,26 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
               <Link to="/statistics" className={NAV_OUTLINE}>
                 Statistics
               </Link>
+
+              {role === 'user' && (
+                <Link to="/history" className={NAV_OUTLINE}>
+                  History
+                </Link>
+              )}
             </nav>
 
             {signedIn ? (
               <nav aria-label="Account" className="flex flex-col gap-3 text-center lg:flex-row lg:items-center lg:gap-2">
-                <Link to="/admin/overview" className={NAV_OUTLINE}>
-                  Admin
-                </Link>
+                {isAdmin && (
+                  <Link to="/admin/overview" className={NAV_OUTLINE}>
+                    Admin
+                  </Link>
+                )}
+                {role === 'user' && (
+                  <Link to="/account" className={NAV_OUTLINE}>
+                    My account
+                  </Link>
+                )}
                 {logoutButton}
               </nav>
             ) : (
@@ -185,7 +201,7 @@ export function Header({ signedIn, onLogout }: HeaderProps) {
         )}
       </div>
 
-      {signedIn && <NotificationBell />}
+      {isAdmin && <NotificationBell />}
     </header>
   );
 }

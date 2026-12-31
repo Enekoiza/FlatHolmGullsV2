@@ -2,6 +2,8 @@ namespace Application;
 
 using System.Reflection;
 using Application.Common.Behaviours;
+using Application.Features.Account;
+using Application.Features.Auth;
 using Application.Features.Sightings;
 using FluentValidation;
 using MediatR;
@@ -18,6 +20,9 @@ public static class DependencyInjection
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehaviour<,>));
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(AuditBehaviour<,>));
         services.AddScoped<SightingRecorder>();
+        services.AddScoped<PasswordLinkSender>();
+        services.AddScoped<SessionIssuer>();
+        services.AddScoped<AccountDeleter>();
 
         return services;
     }
