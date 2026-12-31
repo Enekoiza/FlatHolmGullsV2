@@ -53,8 +53,11 @@ const rejectSession = () =>
     return Promise.resolve();
   });
 
+const introduction = () => screen.queryByRole('dialog', { name: 'New: create a free account' });
+
 afterEach(() => {
   session.role = null;
+  localStorage.clear();
 });
 
 describe('App with a normal user signed in', () => {
@@ -139,12 +142,26 @@ describe('App when leaving an account', () => {
     );
   }
 
+  it('introduces accounts to a signed-out visitor', () => {
+    renderAt('/');
+
+    expect(introduction()).toBeInTheDocument();
+  });
+
+  it('does not introduce accounts to an administrator', () => {
+    session.role = 'admin';
+    renderAt('/');
+
+    expect(introduction()).not.toBeInTheDocument();
+  });
+
   it('returns to the record form after logging out', async () => {
     renderAccount();
 
     await userEvent.click((await screen.findAllByRole('button', { name: /log ?out/i }))[0]);
 
     expect(window.location.pathname).toBe('/');
+    expect(introduction()).not.toBeInTheDocument();
   });
 
   it('returns to the record form after deleting the account', async () => {
@@ -156,5 +173,6 @@ describe('App when leaving an account', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Delete account' }));
 
     expect(window.location.pathname).toBe('/');
+    expect(introduction()).not.toBeInTheDocument();
   });
 });
