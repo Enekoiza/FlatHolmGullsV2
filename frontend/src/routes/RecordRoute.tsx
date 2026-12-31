@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { clearCarriedObserver, peekCarriedObserver, setCarriedObserver } from '../services/carried-observer';
 import * as api from '../services/api';
 import { PageMeta } from '../components/PageMeta';
+import { AccountIntroModal } from '../components/record/AccountIntroModal';
+import { hasSeenAccountIntro, markAccountIntroSeen } from '../services/account-intro';
 import { RecordPage } from '../pages/RecordPage';
 import type { ReporterAccount } from '../components/record/SharedFields';
 import type { SubmitPayload } from '../pages/RecordPage';
@@ -10,7 +12,16 @@ import { setSubmittedBatch } from '../services/submitted-batch';
 import type { SubmittedBatch } from '../services/submitted-batch';
 import type { RepeatSighting } from '../types';
 
-export function RecordRoute({ colours, account = null }: { colours: string[]; account?: ReporterAccount | null }) {
+export function RecordRoute({
+  colours,
+  account = null,
+  offerAccount = false,
+}: {
+  colours: string[];
+  account?: ReporterAccount | null;
+  /** Whether this visitor may be told about accounts: nobody is signed in. */
+  offerAccount?: boolean;
+}) {
   const navigate = useNavigate();
   const navState = useLocation().state as { repeatSighting?: RepeatSighting; recordMore?: boolean } | null;
   const fromState = navState?.repeatSighting;
@@ -26,6 +37,15 @@ export function RecordRoute({ colours, account = null }: { colours: string[]; ac
   useEffect(() => {
     clearCarriedObserver();
   }, []);
+  const [introOpen, setIntroOpen] = useState(() => offerAccount && !hasSeenAccountIntro());
+  // A sign-in in another tab ends the offer. It must not come back if that session then ends.
+  if (introOpen && !offerAccount) setIntroOpen(false);
+
+  // Closing it by any route counts as having seen it.
+  const closeIntro = () => {
+    markAccountIntroSeen();
+    setIntroOpen(false);
+  };
 
   const submitSighting = async ({
     ring,
@@ -93,6 +113,7 @@ export function RecordRoute({ colours, account = null }: { colours: string[]; ac
         colours={colours}
         initialValues={initialValues}
       />
+      {introOpen && <AccountIntroModal onClose={closeIntro} />}
     </>
   );
 }
