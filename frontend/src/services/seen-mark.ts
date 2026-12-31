@@ -7,7 +7,7 @@ export function createSeenMark(key: string) {
 
   return {
     hasSeen: (): boolean => seenThisVisit || safeGet(key) !== null,
-    markSeen(): void {
+    markSeen: (): void => {
       safeSet(key, '1');
       if (safeGet(key) === null) seenThisVisit = true;
     },
