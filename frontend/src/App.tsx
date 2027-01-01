@@ -16,6 +16,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Skeleton } from './components/Skeleton';
 import { PublicLayout } from './routes/PublicLayout';
 import * as api from './services/api';
+import { markAccountIntroSeen } from './services/account-intro';
 
 // Code-split every route: without this, a visitor landing on /login or /about downloaded the
 // admin panel, the import/export UI and the whole Leaflet map stack in the single entry bundle.
@@ -145,6 +146,11 @@ export function App() {
     };
   }, [role]);
 
+  // Someone who has signed in here needs no introduction to accounts, after logging out either.
+  useEffect(() => {
+    if (role !== null) markAccountIntroSeen();
+  }, [role]);
+
   // Only an ordinary account is known to the form; the administrator records as anyone else does.
   const session = role === 'user' ? api.getSession() : null;
   const reporter = session?.email
@@ -221,7 +227,10 @@ export function App() {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<PublicLayout />}>
-              <Route path="/" element={<RecordRoute key={logouts} colours={enabledColours} account={reporter} />} />
+              <Route
+                path="/"
+                element={<RecordRoute key={logouts} colours={enabledColours} account={reporter} offerAccount={role === null} />}
+              />
               <Route path="/submitted" element={<SubmittedRoute />} />
               <Route path="/tracking" element={<TrackingPage />} />
               <Route path="/about" element={<AboutPage />} />

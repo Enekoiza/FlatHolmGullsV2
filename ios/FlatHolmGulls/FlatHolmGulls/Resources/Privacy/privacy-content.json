@@ -1,5 +1,5 @@
 {
- "updated": "29 December 2026",
+ "updated": "31 December 2026",
  "blocks": [
   {
    "kind": "h2",
@@ -119,7 +119,7 @@
   },
   {
    "kind": "p",
-   "text": "We do not use cookies. When you record a sighting you can switch on \"Remember my name and email on this device\". If you do, your name and email are saved in your browser's local storage so the form is filled in next time. Remembering them doesn't send them anywhere, and switching it off deletes them. Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown again. On a bird's record it notes whether you have switched off the journey animation, or switched it back on. If you sign in, your browser stores a login token with your name and email until you log out or it expires, after 30 days at the most."
+   "text": "We do not use cookies. When you record a sighting you can switch on \"Remember my name and email on this device\". If you do, your name and email are saved in your browser's local storage so the form is filled in next time. Remembering them doesn't send them anywhere, and switching it off deletes them. Your browser also notes whether you have seen the guide to recording several gulls, so it is not shown again. It also notes whether you have seen the introduction to accounts, or have signed in, so the introduction is not shown again. On a bird's record it notes whether you have switched off the journey animation, or switched it back on. If you sign in, your browser stores a login token with your name and email until you log out or it expires, after 30 days at the most."
   },
   {
    "kind": "h2",

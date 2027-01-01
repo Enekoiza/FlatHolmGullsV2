@@ -24,6 +24,11 @@ describe('PrivacyPage', () => {
     expect(screen.getByText(/whether you have seen the guide to recording several gulls/i)).toBeInTheDocument();
   });
 
+  it('mentions that the account introduction is remembered', () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/whether you have seen the introduction to accounts, or have signed in/i)).toBeInTheDocument();
+  });
+
   it('mentions that the journey animation choice is remembered', () => {
     render(<PrivacyPage />);
     expect(screen.getByText(/whether you have switched off the journey animation/i)).toBeInTheDocument();

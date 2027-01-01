@@ -159,3 +159,46 @@ describe('RecordRoute observer handoff', () => {
     expect(peekCarriedObserver()).toEqual({ observer: 'Ann', email: 'ann@example.com' });
   });
 });
+
+describe('RecordRoute account introduction', () => {
+  const tree = (offerAccount?: boolean) => (
+    <MemoryRouter>
+      <RecordRoute colours={['Blue']} offerAccount={offerAccount} />
+    </MemoryRouter>
+  );
+  const introduction = () => screen.queryByRole('dialog', { name: 'New: create a free account' });
+
+  it('introduces accounts on the first visit', () => {
+    render(tree(true));
+
+    expect(introduction()).toBeInTheDocument();
+  });
+
+  it('does not introduce accounts again once closed', async () => {
+    const { unmount } = render(tree(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(introduction()).not.toBeInTheDocument();
+    unmount();
+
+    render(tree(true));
+
+    expect(introduction()).not.toBeInTheDocument();
+  });
+
+  it('does not introduce accounts unless offered', () => {
+    render(tree());
+
+    expect(introduction()).not.toBeInTheDocument();
+  });
+
+  it('closes the introduction for good when someone signs in', () => {
+    const { rerender } = render(tree(true));
+    expect(introduction()).toBeInTheDocument();
+
+    rerender(tree(false));
+    expect(introduction()).not.toBeInTheDocument();
+    rerender(tree(true));
+
+    expect(introduction()).not.toBeInTheDocument();
+  });
+});

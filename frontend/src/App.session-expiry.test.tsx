@@ -52,6 +52,7 @@ describe('App when a session expires while the page is open', () => {
     expect(screen.getByTestId('path').textContent).toBe('/');
     expect(screen.queryByRole('link', { name: 'My account' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'History' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'New: create a free account' })).not.toBeInTheDocument();
   });
 
   it('sends a private page to the sign in page and says why', async () => {
